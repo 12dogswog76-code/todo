@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v128';
+const APP_VER = 'v130';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -70,11 +70,15 @@ const PRIO_RU = {
   'passive 1':'Пассивка 1', 'passive 2':'Пассивка 2'
 };
 function prioRu(s) {
-  return String(s || '').split(/(\s*(?:>>|>|=)\s*)/).map(p => {
+  return String(s || '')
+    // у prydwen перенос строки стёрт: «…Support Skill Passive 1» — возвращаем разделитель
+    .replace(/(Support Skill|Support|Basics?|Skill|Ultimate|Ult)(\*?)\s+(?=Passive [12]\b)/g, '$1$2 > ')
+    .split(/(\s*(?:>>|>|=)\s*)/).map(p => {
     if (/^[\s>=]*$/.test(p)) return p;
     const t = p.trim().replace(/\s+/g, ' ');
-    const ru = PRIO_RU[t.toLowerCase()];
-    return ru ? p.replace(t, ru) : p;
+    const star = /\*$/.test(t) ? '*' : '';
+    const ru = PRIO_RU[t.replace(/\*$/, '').toLowerCase()];
+    return ru ? p.replace(t, ru + star) : p;
   }).join('');
 }
 const RATE_RU = { Damage:'Урон', Support:'Поддержка', Hybrid:'Гибрид',
@@ -3745,7 +3749,14 @@ function bindSwap(slug) {
 // ── карточка эспера ────────────────────────────────────────────────────────
 function prioHtml(s) {
   if (!s) return '';
-  return esc(prioRu(s)).replace(/(&gt;&gt;|&gt;|=)/g, '<span class="gt">$1</span>');
+  // заглушка prydwen «…skill priority information aren't available yet…»
+  if (/skill priority information/i.test(s)) return 'Приоритеты прокачки пока не опубликованы — ждём разбор prydwen.';
+  // примечание приклеено к последнему токену без разделителя («Passive 2When playing…»)
+  let note = '';
+  const cut = String(s).search(/(?:When |The |If |For |With |While )/);
+  if (cut > 0) { note = String(s).slice(cut).trim(); s = String(s).slice(0, cut).trim(); }
+  return esc(prioRu(s)).replace(/(&gt;&gt;|&gt;|=)/g, '<span class="gt">$1</span>') +
+    (note ? '<br><span class="hint">' + esc(tr(note)) + '</span>' : '');
 }
 // Значки характеристик — родные игровые, из UI_Icon/Attribute. Качает их
 // build-nte-db.ps1; пока картинок нет, подписи просто остаются без значка.
@@ -4032,7 +4043,7 @@ function shBody(slug, g, a) {
     (g.goals && Object.keys(g.goals).length ?
       cap('Куда стремиться', 'уровень 60') + goalsHtml(g, a) : '') +
     (g.skills ? cap('Порядок прокачки') + '<div class="prio">' + prioHtml(g.skills) + '</div>' +
-      (g.skillNote ? '<div class="hint">' + esc(g.skillNote) + '</div>' : '') : '');
+      (g.skillNote ? '<div class="hint">' + esc(tr(g.skillNote)) + '</div>' : '') : '');
 }
 
 // ── пробуждения ─────────────────────────────────────────────────────────────
