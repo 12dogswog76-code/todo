@@ -63,7 +63,7 @@
   // строкой в консоли, и браузер спокойно отдаёт его из кэша — прогон на пять
   // минут уходил впустую на старом коде, а понять это было можно только по
   // готовому файлу.
-  const VER = 'v4.6';
+  const VER = 'v4.7';
   const PAUSE = 5000;          // пауза между страницами
   const TIER_URL = '/zenless/tier-list';
 
@@ -99,9 +99,18 @@
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
 
   const getDoc = async url => {
-    const r = await fetch(url, { credentials: 'include' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return new DOMParser().parseFromString(await r.text(), 'text/html');
+    let last;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const r = await fetch(url, { credentials: 'include', cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return new DOMParser().parseFromString(await r.text(), 'text/html');
+      } catch (e) {
+        last = e;
+        if (attempt < 3) await sleep(1500 * attempt);
+      }
+    }
+    throw last;
   };
 
   // ── HTML в построчный текст ───────────────────────────────────────────────

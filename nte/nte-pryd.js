@@ -42,7 +42,7 @@
  */
 
 (async () => {
-  const VER = 'v1.9';
+  const VER = 'v2.0';
   const PAUSE = 4000;                 // пауза между страницами
   const BASE = '/neverness-to-everness';
 
@@ -66,9 +66,18 @@
   const txtOf = el => clean(el ? el.textContent : '');
 
   const getDoc = async url => {
-    const r = await fetch(url, { credentials: 'include' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return new DOMParser().parseFromString(await r.text(), 'text/html');
+    let last;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const r = await fetch(url, { credentials: 'include', cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return new DOMParser().parseFromString(await r.text(), 'text/html');
+      } catch (e) {
+        last = e;
+        if (attempt < 3) await sleep(1500 * attempt);
+      }
+    }
+    throw last;
   };
 
   // кусок текста от подписи раздела до ближайшей из следующих подписей
