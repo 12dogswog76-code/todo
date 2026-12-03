@@ -223,7 +223,8 @@ function показатьПопап(т, sx, sy) {
 }
 function попадание(sx, sy) {
   const в = холст.видно || [];
-  let лучш = null, д = 14 * 14;
+  const радиус = matchMedia('(pointer: coarse)').matches ? 22 : 14;
+  let лучш = null, д = радиус * радиус;
   for (let i = в.length - 1; i >= 0; i--) {
     const [x, y, т] = в[i];
     const dd = (x - sx) * (x - sx) + (y - sy) * (y - sy);
@@ -303,6 +304,11 @@ function подключить() {
   const отпустить = e => {
     указатели.delete(e.pointerId);
     box.classList.remove('drag');
+    if (указатели.size === 1) {
+      const [, p] = [...указатели.entries()][0];
+      старт = { p, x: вид.x, y: вид.y };
+      щипок = 0; тянул = true;
+    }
     if (указатели.size === 0) {
       if (!тянул && старт) {
         const p = позиция(e);

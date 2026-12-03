@@ -1337,7 +1337,8 @@
     .top-in{justify-content:center;gap:9px}
     .tabs{justify-content:center}
     .top-in .srch{margin-left:0;flex:1 1 100%;min-width:0}
-    .logo{width:100%;justify-content:center}
+    .logo{width:auto;min-width:0;justify-content:center}
+    #ver{display:none!important}
     /* значки стихии и роли на плитке эспера были почти с портрет */
     .card-e img{width:16px;height:16px;padding:1.5px}
     .card-t{font-size:10px;padding:2px 6px}
@@ -1362,9 +1363,9 @@
     /* на телефоне карта сверху, колонка категорий под ней */
     .maprow{grid-template-columns:minmax(0,1fr)}
     /* на телефоне окно по ширине экрана: квадрат полотна в него как раз влезает */
-    .mapwrap{height:96vw;min-height:300px;order:-1}
-    .mapside{position:static;max-height:none}
-    .mapside{max-height:none}
+    .mapwrap{height:96vw;min-height:300px;order:-1;touch-action:none}
+    .mapside{position:static;max-height:min(55vh,480px);overscroll-behavior:contain}
+    .mapzoom button{width:44px;height:44px}
     .grid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
     .sh-title h2{font-size:22px}
     .sheet{padding:10px 8px}
@@ -1377,6 +1378,16 @@
     .inp{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
     .team{gap:8px}
     .team-n{flex:1 1 100%}
+    .bcards{grid-template-columns:minmax(0,1fr)}
+    .bc{width:100%;min-width:0}
+    .code{display:grid;grid-template-columns:26px minmax(0,1fr) auto;
+      gap:8px 9px;align-items:center;min-width:0}
+    .code>.ck{grid-column:1;grid-row:1}
+    .code>b{grid-column:2;grid-row:1;min-width:0;overflow-wrap:anywhere}
+    .code>button{grid-column:3;grid-row:1}
+    .code-r{grid-column:2/-1;min-width:0;margin-top:0}
+    .code .code-d{grid-column:2/-1;min-width:0;margin-top:0;
+      white-space:normal;overflow-wrap:anywhere;line-height:1.45}
     .tgrid{font-size:12px}
     /* sticky здесь считался от десктопной шапки (top:56px) — на телефоне она
        вдвое выше, и подпись роли зависала прямо над портретами. Липкость на
@@ -1388,9 +1399,12 @@
      нельзя — тогда ячейки разъезжаются по строкам и тир перестаёт совпадать с
      ролью. Поэтому оставляем таблицу как есть и даём листать её вбок. */
   @media(max-width:560px){
-    #body{overflow-x:auto}
     /* 540 не хватало: в колонке помещался ровно один портрет, и тир-лист
-       вытягивался в узкие полосы. 640 дают по два в ряд. */
+       вытягивался в узкие полосы. 640 дают по два в ряд. Прокручивается только
+       таблица, а не вся страница и не шапка. */
+    #body:has(> .tgrid){max-width:100%;overflow-x:auto;
+      overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+      scrollbar-width:thin}
     .tgrid{min-width:640px}
     .thead > div{font-size:10.5px;padding:5px}
     .ta{width:64px}
@@ -1533,8 +1547,8 @@
 
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 
-<script src="app.js?v=130" defer></script>
-<script src="bid.js?v=130" defer></script>
+<script src="app.js?v=131" defer></script>
+<script src="bid.js?v=131" defer></script>
 <script src="../menu.js?v=7" defer></script>
 <script src="../install.js?v=3" defer></script>
 <script src="../states.js?v=1" defer></script>

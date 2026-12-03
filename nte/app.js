@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v130';
+const APP_VER = 'v131';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -2625,6 +2625,7 @@ function bindMapDots() {
   });
 
   wrap.addEventListener('click', e => {
+    if (wrap.__mapTouchDragged) { wrap.__mapTouchDragged = false; return; }
     if (moved > 3) return;               // это было перетаскивание, а не клик
     const p = mapHit(e.clientX, e.clientY);
     // Shift + клик по пустому месту — поставить свою точку
@@ -3081,7 +3082,7 @@ function drawMap() {
        (sdN ? 'Ещё ' + sdN + ' — сундуки, находки, еженедельные точки и противники — ' +
               'со StarDB (nte.stardb.gg), с разрешения разработчика; ' +
               'привязка карты тоже их. ' : '') +
-       'Свои находки можно отмечать самому: Shift + клик. Тяни мышью, колесо приближает; ' +
+       'Свои находки можно отмечать самому: Shift + клик. Тяни мышью или пальцем, колесо и щипок приближают; ' +
        'Alt + перетаскивание двигает значки, если они не совпали с картой.');
 }
 // Перетаскивание и зум. Колесо над картой не должно прокручивать страницу,
@@ -3130,6 +3131,77 @@ function bindMapDrag() {
     wrap.classList.remove('grab');
     if (wasAlt) draw();          // перерисовываем, чтобы обновились поля привязки
   });
+  const touches = new Map();
+  let touchPan = null, pinch = null, touchDragged = false;
+  const touchPos = e => {
+    const m = mapScale(wrap);
+    return { x: (e.clientX - m.r.left) / m.kx - wrap.clientLeft,
+             y: (e.clientY - m.r.top) / m.ky - wrap.clientTop };
+  };
+  const pinchStart = () => {
+    const [a, b] = [...touches.values()];
+    const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    const side = mapSide0() * mapView.z;
+    pinch = { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), z: mapView.z,
+              fx: (cx - mapView.x) / side, fy: (cy - mapView.y) / side };
+    touchPan = null;
+    touchDragged = true;
+    wrap.__mapTouchDragged = true;
+  };
+  wrap.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || e.target.closest('button,input,select,a,label,summary')) return;
+    e.preventDefault();
+    touches.set(e.pointerId, touchPos(e));
+    try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
+    if (touches.size === 1) {
+      const p = touches.get(e.pointerId);
+      touchPan = { sx: p.x, sy: p.y, x: mapView.x, y: mapView.y };
+      touchDragged = false;
+      wrap.__mapTouchDragged = false;
+    } else if (touches.size === 2) pinchStart();
+    wrap.classList.add('grab');
+  });
+  wrap.addEventListener('pointermove', e => {
+    if (!touches.has(e.pointerId)) return;
+    e.preventDefault();
+    touches.set(e.pointerId, touchPos(e));
+    if (touches.size >= 2) {
+      if (!pinch) pinchStart();
+      const [a, b] = [...touches.values()];
+      const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      const z2 = Math.min(MAP_ZMAX, Math.max(1, pinch.z * d / pinch.d));
+      mapView.x = (a.x + b.x) / 2 - pinch.fx * mapSide0() * z2;
+      mapView.y = (a.y + b.y) / 2 - pinch.fy * mapSide0() * z2;
+      mapView.z = z2;
+    } else if (touchPan) {
+      const p = touches.get(e.pointerId), dx = p.x - touchPan.sx, dy = p.y - touchPan.sy;
+      if (Math.hypot(dx, dy) > 4) {
+        touchDragged = true;
+        wrap.__mapTouchDragged = true;
+      }
+      mapView.x = touchPan.x + dx;
+      mapView.y = touchPan.y + dy;
+    }
+    mapApply();
+  });
+  const touchEnd = e => {
+    if (!touches.has(e.pointerId)) return;
+    touches.delete(e.pointerId);
+    pinch = null;
+    if (touches.size === 1) {
+      const [id, p] = [...touches.entries()][0];
+      touchPan = { sx: p.x, sy: p.y, x: mapView.x, y: mapView.y, id };
+      touchDragged = true;
+      wrap.__mapTouchDragged = true;
+    } else if (!touches.size) {
+      touchPan = null;
+      wrap.classList.remove('grab');
+      if (touchDragged) setTimeout(() => { wrap.__mapTouchDragged = false; }, 350);
+      touchDragged = false;
+    }
+  };
+  wrap.addEventListener('pointerup', touchEnd);
+  wrap.addEventListener('pointercancel', touchEnd);
   wrap.addEventListener('wheel', e => {
     e.preventDefault();
     if (e.altKey) {

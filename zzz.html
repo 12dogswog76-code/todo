@@ -2193,6 +2193,38 @@
     /* переключатели режимов в «Кого качать» переносим, а не жмём */
     .td-head{gap:5px}
     .td-sw{padding:5px 10px;font-size:10.5px}
+    html[data-sec="zzz"] .mmwrap.page .mmbox.open .mmnav{position:static;flex-direction:row;
+      flex-wrap:nowrap;width:100%!important;max-width:100%;height:auto;max-height:none;
+      flex:0 0 auto;align-self:stretch;overflow-x:auto;overflow-y:hidden;
+      margin:0 0 4px;padding:7px 8px!important;scrollbar-width:none}
+    html[data-sec="zzz"] .mmwrap.page .mmbox.open .mmnav::-webkit-scrollbar{display:none}
+    html[data-sec="zzz"] .mmwrap.page .mmbox.open .mmnav .mmi{flex:0 0 auto;
+      padding:6px 11px!important}
+    html[data-sec="zzz"] .mmwrap.page .mmbox.open .mmnav .mmi b{white-space:nowrap;
+      font-size:12px!important}
+    html[data-sec="zzz"] .mmwrap.page .mmbox{align-items:stretch}
+    html[data-sec="zzz"] .mmwrap.page .mmbody{height:auto!important;width:100%;max-width:100%;
+      min-height:0;flex:1}
+    html[data-sec="zzz"] .mmwrap.page .mmhead{flex-wrap:wrap;gap:4px 10px}
+    html[data-sec="zzz"] .mmwrap.page .ptop .pnote{flex:1 1 100%;min-width:0}
+    html[data-sec="zzz"] .mmwrap.page .ptop .mini{max-width:100%;white-space:normal}
+    html[data-sec="zzz"] .mmwrap.page .csec{padding:12px}
+    html[data-sec="zzz"] .mmwrap.page .crow{grid-template-columns:26px minmax(0,1fr) auto;
+      gap:7px 9px;min-width:0}
+    html[data-sec="zzz"] .mmwrap.page .crow .cchk{grid-column:1;grid-row:1}
+    html[data-sec="zzz"] .mmwrap.page .crow .ccode{grid-column:2;grid-row:1;min-width:0;
+      overflow-wrap:anywhere}
+    html[data-sec="zzz"] .mmwrap.page .crow .cgo{grid-column:3;grid-row:1;margin:0;padding:0 10px}
+    html[data-sec="zzz"] .mmwrap.page .crow .crew{grid-column:2/-1;min-width:0;line-height:1.45}
+    html[data-sec="zzz"] .mmwrap.page .crow .cnote{grid-column:2/-1;min-width:0;margin:0;
+      white-space:normal;line-height:1.4}
+    html[data-sec="zzz"] .mmwrap.page :is(#endPanel,#endBox){height:auto!important}
+    html[data-sec="zzz"] .eg-cols{height:auto;min-width:0;
+      grid-template-columns:minmax(0,1fr)!important}
+    html[data-sec="zzz"] .eg-cols :is(.eg-l,.eg-r){min-width:0;max-height:none;
+      overflow:visible;padding-right:0}
+    html[data-sec="zzz"] .mmslot :is(.ban-rem,.eg-rem){flex-wrap:wrap}
+    html[data-sec="zzz"] .mmslot :is(.ban-rem,.eg-rem) span{flex:1 1 100%;min-width:0}
     .mmx{top:8px;right:8px;width:32px;height:32px}
   }
   .panel input[type=text]{width:100%;background:var(--pan2);border:1px solid var(--line);border-radius:8px;
@@ -2307,7 +2339,8 @@
     /* ── шапка и кнопки панелей ── */
     .top{justify-content:center;gap:10px}
     .top .sp{display:none}                 /* распорка растаскивала кнопки по краям */
-    .logo{width:100%;justify-content:center;text-align:center}
+    .logo{width:auto;flex:1 1 auto!important;min-width:0;justify-content:flex-start;text-align:left}
+    .top>.tools{flex:none!important}
     .tbtn{flex:1 1 auto;min-width:140px;text-align:center}
 
     /* ── сводка: длинная подпись едет строкой, а не обрезается многоточием ── */
@@ -2796,7 +2829,7 @@
   </div>
 </div></div>
 
-<script src="zzz-app.js?v=307" defer></script>
+<script src="zzz-app.js?v=308" defer></script>
 <script src="menu.js?v=7" defer></script>
 <script src="install.js?v=3" defer></script>
 <script src="states.js?v=1" defer></script>
