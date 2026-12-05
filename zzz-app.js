@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v310';
+const APP_VER = 'v311';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -3400,48 +3400,67 @@ function adviceResultCompare(x, y) {
   return (x.m.manualMiss - y.m.manualMiss) || (x.m.upperMiss - y.m.upperMiss) ||
          (x.changes.length - y.changes.length) || (y.m.gain - x.m.gain) || (y.quality - x.quality);
 }
-function adviceDonors(a, p, state) {
-  const by = {};
-  state.changes.filter(c => +c.owner !== +a.id).forEach(c => (by[c.owner] || (by[c.owner] = [])).push(c));
-  const out = { ok: true, list: [] };
-  Object.keys(by).forEach(id => {
-    const da = DB.byId[id], dp = prog[id];
-    if (!da || !dp) return;
-    let discs = (dp.discs || []).slice();
-    by[id].forEach(c => {
-      discs = discs.filter(d => +d.slot !== +c.slot);
-      const old = (p.discs || []).filter(d => +d.slot === +c.slot)[0];
-      if (old) discs.push(JSON.parse(JSON.stringify(old)));
-    });
-    const beforeT = nowTotals(da, dp), afterT = adviceTotals(da, Object.assign({}, dp, { plan: { w: null, discs: [] } }), discs);
-    const targets = adviceTargets(da, dp), row = { id: +id, a: da, beforeT: beforeT, afterT: afterT,
-      targets: targets, unknown: !Object.keys(targets).length, ok: true,
-      qualityBefore: adviceQuality(da, dp, dp.discs), qualityAfter: adviceQuality(da, dp, discs) };
-    Object.keys(targets).forEach(k => {
-      const t = targets[k], before = +beforeT[k] || 0, after = +afterT[k] || 0;
-      const eps = GOAL_PCT[k] ? 0.051 : (k === 'er' ? 0.001 : 0.51);
-      if (before >= t.min ? after < t.min - eps : after < before - eps) row.ok = false;
-    });
-    if (!row.ok) out.ok = false;
-    out.list.push(row);
-  });
+function adviceGoalPids(k) {
+  return {
+    hp: ['11102', '11103'], hpp: ['11102', '11103'], atk: ['12102', '12103'], atkp: ['12102', '12103'],
+    def: ['13102', '13103'], defp: ['13102', '13103'], cr: ['20103'], cd: ['21103'],
+    ap: ['31203'], pen: ['23203']
+  }[k] || [];
+}
+function adviceSubPids(a, p, targets) {
+  const out = [], add = pid => { if (pid && subBase(pid) && out.indexOf(pid) < 0) out.push(pid); };
+  (prydSubs(a.id) || []).slice().sort((x, y) => x.rank - y.rank).forEach(s => adviceGoalPids(s.k).forEach(add));
+  Object.keys(targets).forEach(k => adviceGoalPids(k).forEach(add));
+  const w = statWeights(a, p);
+  SUB_OPTS.map(o => o[0]).sort((x, y) => (w[PROP2STAT[y]] || 0) - (w[PROP2STAT[x]] || 0)).forEach(add);
   return out;
+}
+function adviceRollProfile(pid, rolls, priority) {
+  const out = [{ p: pid, v: subBase(pid), l: rolls }], others = priority.filter(x => x !== pid).slice(0, 3);
+  SUB_OPTS.forEach(o => { if (others.length < 3 && others.indexOf(o[0]) < 0 && o[0] !== pid) others.push(o[0]); });
+  others.forEach(x => out.push({ p: x, v: subBase(x), l: 1 }));
+  let left = 6 - rolls;
+  for (let i = 1; left > 0 && i < out.length; i++) {
+    const add = Math.min(left, 5);
+    out[i].l += add;
+    left -= add;
+  }
+  return out;
+}
+function adviceProfiles(a, p, old, targets) {
+  const priority = adviceSubPids(a, p, targets), out = [], seen = {};
+  const add = subs => {
+    const key = JSON.stringify((subs || []).map(s => [s.p, s.l]).sort());
+    if (!seen[key]) { seen[key] = 1; out.push(subs); }
+  };
+  if (old && old.subs && old.subs.length) add(JSON.parse(JSON.stringify(old.subs)));
+  priority.slice(0, 6).forEach(pid => { for (let rolls = 1; rolls <= 6; rolls++) add(adviceRollProfile(pid, rolls, priority)); });
+  const top = priority.slice(0, 4);
+  if (top.length === 4) for (let i = 0; i < 4; i++) add(top.map((pid, ix) => ({ p: pid, v: subBase(pid), l: ix === i ? 3 : 2 })));
+  return out;
+}
+function adviceCandidateSets(cfg, old) {
+  if (cfg.setMode === 'current') return old && old.suit ? [+old.suit] : [];
+  if (cfg.setMode === 'guide') {
+    const ids = [cfg.set4, cfg.set2, old && +old.suit].filter(Boolean);
+    return ids.filter((id, ix) => ids.indexOf(id) === ix);
+  }
+  return DB.suits.map(s => +s.id);
 }
 function adviceCandidates(a, p, cfg, base, targets, baseT) {
   const bySlot = {};
   for (let slot = 1; slot <= 6; slot++) {
-    const all = [];
-    DB.agents.forEach(da => {
-      const dp = prog[da.id];
-      if (!dp || !dp.have) return;
-      const d = (dp.discs || []).filter(x => x && +x.slot === slot)[0];
-      if (!d || !adviceMainOk(a, p, cfg, d) || adviceFingerprint(d) === adviceFingerprint(base.filter(x => x.slot === slot)[0])) return;
-      const copy = JSON.parse(JSON.stringify(d)), discs = base.filter(x => x.slot !== slot).concat(copy);
+    const all = [], old = base.filter(x => x.slot === slot)[0] || null;
+    const mains = (MAIN_OPTS[slot] || []).filter(o => adviceMainOk(a, p, cfg, { slot: slot, mainP: o[0] }));
+    const sets = adviceCandidateSets(cfg, old), profiles = adviceProfiles(a, p, old, targets);
+    sets.forEach(suit => mains.forEach(main => profiles.forEach(subs => {
+      const d = { slot: slot, suit: +suit, lvl: 15, mainP: main[0], mainV: main[2], subs: JSON.parse(JSON.stringify(subs)) };
+      if (adviceFingerprint(d) === adviceFingerprint(old)) return;
+      const discs = base.filter(x => x.slot !== slot).concat(d);
       const T = adviceTotals(a, p, discs), m = adviceMetrics(a, p, targets, T, baseT);
       const state = { m: m, setPenalty: adviceSetPenalty(discs, cfg, a, p) };
-      all.push({ d: copy, owner: +da.id, key: da.id + ':' + slot, T: T, m: m,
-                 score: adviceBeamScore(state) });
-    });
+      all.push({ d: d, key: adviceFingerprint(d), T: T, m: m, score: adviceBeamScore(state) });
+    })));
     all.sort((x, y) => x.score - y.score);
     const picked = all.slice(0, 12), seen = {};
     picked.forEach(c => { seen[c.key] = 1; });
@@ -3481,7 +3500,7 @@ function adviceSearch(a, p) {
           next.push({ discs: discs, used: used, mask: state.mask | (1 << slot), T: T, m: m,
             setPenalty: adviceSetPenalty(discs, cfg, a, p),
             changes: state.changes.concat({ slot: slot, old: state.discs.filter(x => x.slot === slot)[0] || null,
-              d: d, owner: c.owner, key: c.key }) });
+              d: d, key: c.key }) });
         });
       }
     });
@@ -3490,9 +3509,6 @@ function adviceSearch(a, p) {
     all = all.concat(beam.filter(x => !x.setPenalty));
   }
   const finish = state => {
-    const donors = adviceDonors(a, p, state);
-    if (!donors.ok) return null;
-    state.donors = donors.list;
     state.quality = adviceQuality(a, p, state.discs);
     return state;
   };
@@ -3507,8 +3523,7 @@ function adviceSearch(a, p) {
 }
 function adviceCached(a, p) {
   const cfg = adviceConfig(a, p);
-  const roster = DB.agents.filter(x => prog[x.id] && prog[x.id].have).map(x => x.id + ':' + prog[x.id].mod).join(',');
-  const key = JSON.stringify([a.id, p.mod, gameSig(p), p.plan, p.goal, cfg, roster]);
+  const key = JSON.stringify([a.id, p.mod, gameSig(p), p.plan, p.goal, cfg]);
   if (ADVICE_CACHE.key !== key) ADVICE_CACHE = { key: key, result: adviceSearch(a, p) };
   return ADVICE_CACHE.result;
 }
@@ -3540,26 +3555,38 @@ function adviceChoices(r) {
 function adviceConfigHtml(a, p, cfg) {
   const modes = [['guide', 'По гайду'], ['current', 'Как сейчас'], ['custom', 'Свои 4+2'], ['any', 'Любые']];
   const mainModes = [['guide', 'По гайду'], ['current', 'Как сейчас'], ['custom', 'Выбрать'], ['any', 'Любые']];
-  const suitOpts = selected => '<option value="0">— без требования —</option>' + DB.suits.slice()
-    .sort((x, y) => (x.ru || x.en || '').localeCompare(y.ru || y.en || '', 'ru'))
-    .map(s => '<option value="' + s.id + '"' + (+selected === +s.id ? ' selected' : '') + '>' +
-      esc(s.ru || s.en || ('#' + s.id)) + '</option>').join('');
-  let h = '<details class="adv-settings"' + (ui.advCfgOpen ? ' open' : '') + '><summary>Комплекты и мейн-статы</summary>' +
-    '<div class="adv-cfg"><label>Комплекты<select id="advSetMode">' + modes.map(m =>
-      '<option value="' + m[0] + '"' + (cfg.setMode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') +
-    '</select></label><label>Мейн-статы 4–6<select id="advMainMode">' + mainModes.map(m =>
-      '<option value="' + m[0] + '"' + (cfg.mainMode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') +
-    '</select></label></div>';
-  if (cfg.setMode === 'guide' || cfg.setMode === 'custom') {
-    h += '<div class="adv-cfg"><label>Четыре предмета<select id="advSet4">' + suitOpts(cfg.set4) +
-      '</select></label><label>Два предмета<select id="advSet2">' + suitOpts(cfg.set2) + '</select></label></div>';
-  }
+  const modeHtml = (kind, current, list) => '<div class="adv-modes">' + list.map(m =>
+    '<button type="button" class="adv-mode' + (current === m[0] ? ' on' : '') + '" data-' + kind + '="' + m[0] + '">' +
+      m[1] + '</button>').join('') + '</div>';
+  const suitBtn = (kind, s, selected) => '<button type="button" class="adv-suit' + (+selected === +s.id ? ' on' : '') +
+    '" data-adv-suit="' + kind + '" data-id="' + s.id + '" title="' + esc(s.ru || s.en) + '">' +
+    (s.icon ? img(imgUrl('discs', s.icon), 'adv-suit-ic', s.ru || s.en, true) : '') +
+    '<span>' + esc(s.ru || s.en || ('#' + s.id)) + '</span></button>';
+  const suitGroup = (kind, selected) => '<div class="adv-suit-group"><div class="adv-cap">' +
+      (kind === 'set4' ? 'Четыре предмета' : 'Два предмета') + '</div><div class="adv-suits">' +
+      '<button type="button" class="adv-suit adv-any' + (!selected ? ' on' : '') + '" data-adv-suit="' + kind +
+        '" data-id="0">без требования</button>' +
+      DB.suits.slice().sort((x, y) => {
+        const rec = s => suitRecommended(a.id, s.id) === false ? 1 : 0;
+        return rec(x) - rec(y) || (x.ru || x.en || '').localeCompare(y.ru || y.en || '', 'ru');
+      }).map(s => suitBtn(kind, s, selected)).join('') + '</div></div>';
+  let h = '<details class="adv-settings"' + (ui.advCfgOpen ? ' open' : '') + '><summary>' +
+    '<span>Комплекты и мейн-статы</span><span class="adv-summary-icons">' + [cfg.set4, cfg.set2].map(id => {
+      const s = id && DB.suitById[id];
+      return s && s.icon ? img(imgUrl('discs', s.icon), 'adv-summary-ic', s.ru || s.en, true) : '';
+    }).join('') + '</span></summary>' +
+    '<div class="adv-cap">Комплекты</div>' + modeHtml('adv-setmode', cfg.setMode, modes);
+  if (cfg.setMode === 'guide' || cfg.setMode === 'custom') h += suitGroup('set4', cfg.set4) + suitGroup('set2', cfg.set2);
+  h += '<div class="adv-cap">Мейн-статы 4–6</div>' + modeHtml('adv-mainmode', cfg.mainMode, mainModes);
   if (cfg.mainMode === 'custom') {
     h += '<div class="adv-main-picks">' + [4, 5, 6].map(slot =>
-      '<label>Слот ' + slot + '<select class="adv-main" data-slot="' + slot + '">' +
-      '<option value="">— любой —</option>' + (MAIN_OPTS[slot] || []).map(o =>
-        '<option value="' + o[0] + '"' + (String(cfg.main[slot]) === o[0] ? ' selected' : '') + '>' +
-        esc(o[1]) + '</option>').join('') + '</select></label>').join('') + '</div>';
+      '<div class="adv-main-row"><span class="adv-slot">' + slot + '</span><div class="adv-main-options">' +
+      '<button type="button" class="adv-main-opt' + (!cfg.main[slot] ? ' on' : '') + '" data-adv-main="' + slot +
+        '" data-p="">любой</button>' +
+      (MAIN_OPTS[slot] || []).map(o => '<button type="button" class="adv-main-opt' +
+        (String(cfg.main[slot]) === o[0] ? ' on' : '') + '" data-adv-main="' + slot + '" data-p="' + o[0] + '">' +
+        statIcon(PROP2STAT[o[0]] || '', 13) + '<span>' + esc(o[1]) + '</span></button>').join('') +
+      '</div></div>').join('') + '</div>';
   }
   return h + '<div class="adv-cfg-foot"><span>Ручные поля «Цель» выше имеют приоритет над гайдом.</span>' +
     '<button type="button" id="advReset">По гайду</button></div></details>';
@@ -3574,15 +3601,18 @@ function adviceVariantHtml(a, p, r, item, ix) {
       (s.m.gain > 0 ? '+' : '') + s.m.gain.toFixed(2).replace('.', ',') + '<s>прирост</s></u></div>' +
     '<div class="adv-changes">' + s.changes.map(c => {
       const su = DB.suitById[c.d.suit], oldSu = c.old && DB.suitById[c.old.suit];
-      const owner = +c.owner === +a.id ? 'текущий диск' : 'у ' + shortRu((DB.byId[c.owner] || {}).ru || ('#' + c.owner));
-      const sc = discScore(c.d, modKeys(a.id, p), priOf(a.id, p), statWeights(a, p));
-      const why = sc && sc.by.length ? sc.by.slice(0, 2).map(x => x.replace(/\s*\(\d+%\)$/, '')).join(', ') : 'без нужных доп. статов';
+      const oldSc = c.old && discScore(c.old, modKeys(a.id, p), priOf(a.id, p), statWeights(a, p));
+      const oldText = oldSu ? (oldSu.ru || oldSu.en) : 'пусто';
+      const subs = (c.d.subs || []).map(sp => '<span>' + statIcon(PROP2STAT[String(sp.p)] || '', 12) +
+        '<b>' + esc(shortName(sp.p)) + ' ×' + (sp.l || 1) + '</b><em>' + esc(subVal(sp)) + '</em></span>').join('');
       return '<div class="adv-change"><span class="adv-slot">' + c.slot + '</span>' +
         (su && su.icon ? img(imgUrl('discs', su.icon), 'adv-ic', su.ru || su.en, true) : '<span class="adv-ic"></span>') +
-        '<span class="adv-disc"><b>' + esc(su ? (su.ru || su.en) : '#' + c.d.suit) + '</b>' +
-        '<i>' + esc(mainText(c.d.mainP, c.d.mainV, c.d.lvl)) + ' · ' + esc(shortName(c.d.mainP)) +
-        ' · +' + (c.d.lvl || 0) + '</i><u>' + esc(why) + '</u></span>' +
-        '<span class="adv-from">' + esc(owner) + '<i>было: ' + esc(oldSu ? (oldSu.ru || oldSu.en) : 'пусто') + '</i></span></div>';
+        '<span class="adv-disc"><b>' + esc(su ? (su.ru || su.en) : '#' + c.d.suit) + '<small>искать +15</small></b>' +
+        '<i>' + esc(mainText(c.d.mainP, c.d.mainV, c.d.lvl)) + ' · ' + esc(shortName(c.d.mainP)) + '</i>' +
+        '<span class="adv-subs">' + (subs || '<span>доп. статы не заданы</span>') + '</span>' +
+        '<span class="adv-old">Заменяет: ' + esc(oldText) +
+          (c.old ? ' · ' + esc(shortName(c.old.mainP)) + ' ' + esc(mainText(c.old.mainP, c.old.mainV, c.old.lvl)) : '') +
+          (oldSc ? ' · оценка ' + esc(oldSc.grade) : '') + '</span></span></div>';
     }).join('') + '</div>' +
     '<div class="adv-stat-head"><span>Характеристика</span><span>Было → станет</span><span>Цель</span></div>' +
     Object.keys(r.targets).map(k => {
@@ -3591,11 +3621,6 @@ function adviceVariantHtml(a, p, r, item, ix) {
         esc(statRu(k)) + (t.manual ? '<i>ручная</i>' : '') + '</span><b>' + esc(adviceFmt(k, r.baseT[k])) +
         ' → ' + esc(adviceFmt(k, cur)) + '</b><u>' + esc(adviceGoalText(k, t)) + '</u></div>';
     }).join('') +
-    (s.donors.length ? '<div class="adv-donors">' + s.donors.map(d =>
-      '<span' + (d.unknown ? ' class="warn"' : '') + '>' + esc(shortRu(d.a.ru)) + ': ' +
-      (d.unknown ? 'нет целей для проверки' : 'цели сохранены') +
-      (d.qualityAfter !== d.qualityBefore ? ' · оценка ' + (d.qualityAfter > d.qualityBefore ? '+' : '') +
-        Math.round((d.qualityAfter - d.qualityBefore) * 10) / 10 : '') + '</span>').join('') + '</div>' : '') +
     '<div class="adv-actions"><button type="button" class="pri" data-adv-apply="' + ix + '">Применить к плану</button>' +
     '<span>Текущая сборка не изменится</span></div></div>';
   return h;
@@ -3617,12 +3642,12 @@ function adviceHtml(a, p) {
     h += ADVICE_VIEW.map((item, ix) => adviceVariantHtml(a, p, r, item, ix)).join('');
   } else {
     h += '<div class="hint adv-empty">' + (r.baseM.exact
-      ? 'Текущая сборка уже закрывает цели. Полезных замен среди известных дисков не найдено.'
-      : 'Подходящих замен среди известных дисков не найдено. Попробуй разрешить другие комплекты или мейн-статы.') + '</div>';
+      ? 'Текущая сборка уже закрывает цели. Полезных замен не требуется.'
+      : 'Подходящего сочетания не найдено. Попробуй разрешить другие комплекты или мейн-статы.') + '</div>';
   }
-  return h + '<div class="adv-note">Используются реальные диски импортированных агентов с их текущим уровнем и прокрутками. ' +
-    'Свободный инвентарь игра не отдаёт. У доноров проверяются их цели: уже достигнутые не должны падать ниже порога, ' +
-    'недостигнутые — ухудшаться. Пассивки четырёх предметов и условные боевые бафы в характеристиках профиля не моделируются. ' +
+  return h + '<div class="adv-note">Это целевые диски для фарма, а не предметы из инвентаря. Уровень +15; ' +
+    '×N — сколько раз характеристика выпала вместе с первой прокруткой. Пассивки четырёх предметов и ' +
+    'условные боевые бафы в характеристиках профиля не моделируются. ' +
     (r.ms ? 'Расчёт: ' + r.candidates + ' кандидатов, ' + r.ms + ' мс.' : '') + '</div></div>';
 }
 function adviceApply(ix) {
@@ -3632,7 +3657,6 @@ function adviceApply(ix) {
   if (!p.plan) p.plan = { w: null, discs: [] };
   item.state.changes.forEach(c => {
     const rec = JSON.parse(JSON.stringify(c.d));
-    rec._adviceFrom = +c.owner;
     p.plan.discs = p.plan.discs.filter(x => +x.slot !== +c.slot);
     p.plan.discs.push(rec);
   });
@@ -3652,16 +3676,19 @@ function adviceBind(a, p) {
     ui.discAdvice[a.id] = cfg;
     save(); renderSheet();
   };
-  const mode = $('advSetMode');
-  if (mode) mode.onchange = () => change(cfg => { cfg.setMode = mode.value; });
-  const mainMode = $('advMainMode');
-  if (mainMode) mainMode.onchange = () => change(cfg => { cfg.mainMode = mainMode.value; });
-  const s4 = $('advSet4');
-  if (s4) s4.onchange = () => change(cfg => { cfg.set4 = +s4.value; cfg.setMode = 'custom'; });
-  const s2 = $('advSet2');
-  if (s2) s2.onchange = () => change(cfg => { cfg.set2 = +s2.value; cfg.setMode = 'custom'; });
-  document.querySelectorAll('.adv-main').forEach(el => el.onchange = () => change(cfg => {
-    cfg.main[el.dataset.slot] = el.value; cfg.mainMode = 'custom';
+  document.querySelectorAll('[data-adv-setmode]').forEach(el => el.onclick = () => change(cfg => {
+    cfg.setMode = el.dataset.advSetmode;
+  }));
+  document.querySelectorAll('[data-adv-mainmode]').forEach(el => el.onclick = () => change(cfg => {
+    cfg.mainMode = el.dataset.advMainmode;
+  }));
+  document.querySelectorAll('[data-adv-suit]').forEach(el => el.onclick = () => change(cfg => {
+    cfg[el.dataset.advSuit] = +el.dataset.id;
+    cfg.setMode = 'custom';
+  }));
+  document.querySelectorAll('[data-adv-main]').forEach(el => el.onclick = () => change(cfg => {
+    cfg.main[el.dataset.advMain] = el.dataset.p;
+    cfg.mainMode = 'custom';
   }));
   const reset = $('advReset');
   if (reset) reset.onclick = () => {
