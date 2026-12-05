@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v309';
+const APP_VER = 'v310';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -2606,7 +2606,7 @@ function planDiscs(p) {
     const q = pl.find(x => x.slot === s);
     const c = cur.find(x => x.slot === s);
     // доп. характеристики берём заданные в плане, а если их не задавали — текущие
-    if (q) out.push({ slot: s, suit: q.suit, lvl: 15, mainP: q.mainP, mainV: q.mainV,
+    if (q) out.push({ slot: s, suit: q.suit, lvl: q.lvl != null ? q.lvl : 15, mainP: q.mainP, mainV: q.mainV,
                       subs: (q.subs && q.subs.length) ? q.subs : ((c && c.subs) || []) });
     else if (c) out.push(c);
   }
@@ -2659,6 +2659,59 @@ function goalNum(k, v) {
   return (k === 'er' && v % 1) ? String(Math.round(v * 100) / 100).replace('.', ',') : nfmt(v);
 }
 function nfmt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+
+const ADVICE_STATS = ['hp', 'atk', 'def', 'cr', 'cd', 'ap', 'am', 'im', 'pen', 'penp', 'er', 'dmg'];
+function adviceTargets(a, p) {
+  const g = a && guideOf(a.id), goals = (g && g.goals) || {}, own = (p && p.goal) || {};
+  const out = {};
+  ADVICE_STATS.forEach(k => {
+    const manual = own[k] != null && own[k] !== '' && isFinite(+own[k]);
+    const range = goals[k];
+    if (!manual && (!Array.isArray(range) || !isFinite(+range[0]))) return;
+    const lo = manual ? +own[k] : +range[0];
+    const hi = manual ? lo : (range[1] == null || !isFinite(+range[1]) ? lo : +range[1]);
+    out[k] = { min: Math.min(lo, hi), want: Math.max(lo, hi), manual: manual,
+               note: manual ? '' : ((g.goalNotes || {})[k] || '') };
+  });
+  return out;
+}
+function adviceStep(k, target) {
+  if (ROLL[k]) return (k === 'cr' || k === 'cd') ? ROLL[k] / 100 : ROLL[k];
+  if (k === 'er') return 0.1;
+  if (GOAL_PCT[k]) return 1;
+  return Math.max(1, Math.abs(+target || 0) / 100);
+}
+function adviceMetrics(a, p, targets, T, baseT) {
+  const out = { miss: 0, floorMiss: 0, manualMiss: 0, upperMiss: 0,
+                gain: 0, floorOk: true, exact: true, deficits: {} };
+  Object.keys(targets || {}).forEach(k => {
+    const t = targets[k], cur = +((T || {})[k]);
+    if (!isFinite(cur)) { out.floorOk = out.exact = false; return; }
+    const step = adviceStep(k, t.want), floor = Math.max(0, t.min - cur) / step;
+    const miss = Math.max(0, t.want - cur) / step;
+    out.floorMiss += floor;
+    out.miss += miss;
+    if (t.manual) out.manualMiss += miss; else out.upperMiss += miss;
+    if (floor > 0.001) out.floorOk = false;
+    if (miss > 0.001) out.exact = false;
+    out.deficits[k] = { floor: floor, miss: miss, current: cur };
+  });
+  const w = statWeights(a, p), base = baseT || {};
+  ADVICE_STATS.forEach(k => {
+    if (!isFinite(+((T || {})[k])) || !isFinite(+base[k])) return;
+    let wt = w[k] || 0;
+    if (k === 'atk') wt = Math.max(w.atkp || 0, w.atk || 0);
+    if (k === 'hp') wt = Math.max(w.hpp || 0, w.hp || 0);
+    if (k === 'def') wt = Math.max(w.defp || 0, w.def || 0);
+    if (k === 'im') wt = w.imp || 0;
+    if (k === 'er') wt = w.erp || 0;
+    if (!wt) return;
+    const target = targets[k] ? targets[k].want : base[k];
+    out.gain += wt * (+T[k] - +base[k]) / adviceStep(k, target);
+  });
+  out.gain = Math.round(out.gain * 100) / 100;
+  return out;
+}
 
 // Короткие подписи для строк с дисками: там их по три-четыре в ряд,
 // и полные названия не помещаются.
@@ -3269,6 +3322,358 @@ function teamHtml(a) {
   return h;
 }
 
+const ADVICE_BEAM = 100;
+let ADVICE_CACHE = { key: '', result: null };
+
+function adviceConfig(a, p) {
+  const g = guideOf(a.id), on = suitsOn({ discs: planDiscs(p) });
+  const four = on.filter(x => x.n >= 4)[0], two = on.filter(x => x.n >= 2 && (!four || x.sid !== four.sid))[0];
+  const s4 = g && g.set4 && g.set4.length ? suitByName(g.set4[0]) : null;
+  const rec2 = g && g.set2 && (g.set2.filter(x => x && x.rec)[0] || g.set2[0]);
+  const s2 = rec2 ? suitByName((rec2 && rec2.n) || rec2) : null;
+  const base = planDiscs(p), main = {};
+  [4, 5, 6].forEach(slot => {
+    const d = base.filter(x => x.slot === slot)[0];
+    main[slot] = d ? String(d.mainP) : String(((MAIN_OPTS[slot] || [])[0] || [])[0] || '');
+  });
+  const def = { setMode: g ? 'guide' : 'any', set4: s4 ? +s4.id : (four ? +four.sid : 0),
+                set2: s2 ? +s2.id : (two ? +two.sid : 0), mainMode: g ? 'guide' : 'current', main: main };
+  const own = ui.discAdvice && ui.discAdvice[a.id] || {};
+  const cfg = Object.assign({}, def, own);
+  cfg.main = Object.assign({}, main, own.main || {});
+  return cfg;
+}
+function adviceCounts(discs) {
+  const cnt = {};
+  (discs || []).forEach(d => { if (d && d.suit) cnt[d.suit] = (cnt[d.suit] || 0) + 1; });
+  return cnt;
+}
+function adviceSetPenalty(discs, cfg, a, p) {
+  const cnt = adviceCounts(discs);
+  if (cfg.setMode === 'any') return 0;
+  if (cfg.setMode === 'current') {
+    const before = adviceCounts(planDiscs(p)), keys = Object.keys(Object.assign({}, before, cnt));
+    return keys.reduce((n, sid) => n + Math.abs((before[sid] || 0) - (cnt[sid] || 0)) / 2, 0);
+  }
+  let n = 0;
+  if (cfg.set4) n += Math.max(0, 4 - (cnt[cfg.set4] || 0));
+  if (cfg.set2 && +cfg.set2 !== +cfg.set4) n += Math.max(0, 2 - (cnt[cfg.set2] || 0));
+  return n;
+}
+function adviceMainOk(a, p, cfg, d) {
+  if (!d || !d.mainP) return false;
+  const slot = +d.slot;
+  if (slot <= 3) return true;
+  if (!dmgFits(a, d.mainP)) return false;
+  if (cfg.mainMode === 'any') return true;
+  if (cfg.mainMode === 'custom') return !cfg.main[slot] || String(d.mainP) === String(cfg.main[slot]);
+  if (cfg.mainMode === 'current') {
+    const old = planDiscs(p).filter(x => x.slot === slot)[0];
+    return !old || String(old.mainP) === String(d.mainP);
+  }
+  const want = guideMain(a.id, slot), k = PROP2STAT[String(d.mainP)] || '';
+  return !want || !want.length || want.some(x => mainKey(x) === mainKey(k));
+}
+function adviceFingerprint(d) {
+  return d ? JSON.stringify([d.slot, d.suit, d.lvl, d.mainP, d.mainV,
+    (d.subs || []).map(s => [s.p, s.v, s.l]).sort()]) : '';
+}
+function adviceTotals(a, p, discs) {
+  const t = calcTotals(a, planProg(p), discs), calcNow = calcTotals(a, p, p.discs), G = gameStats(p);
+  if (G) ADVICE_STATS.forEach(k => {
+    if (G[k] != null) t[k] = G[k] + ((+t[k] || 0) - (+calcNow[k] || 0));
+  });
+  return t;
+}
+function adviceQuality(a, p, discs) {
+  const keys = modKeys(a.id, p), pri = priOf(a.id, p), w = statWeights(a, p);
+  return Math.round((discs || []).reduce((sum, d) => {
+    const sc = discScore(d, keys, pri, w);
+    return sum + (sc ? sc.good : 0);
+  }, 0) * 10) / 10;
+}
+function adviceBeamScore(state) {
+  return state.m.manualMiss * 100 + state.m.floorMiss * 20 + state.m.upperMiss * 5 +
+         state.setPenalty * 3 - state.m.gain * 0.02;
+}
+function adviceResultCompare(x, y) {
+  return (x.m.manualMiss - y.m.manualMiss) || (x.m.upperMiss - y.m.upperMiss) ||
+         (x.changes.length - y.changes.length) || (y.m.gain - x.m.gain) || (y.quality - x.quality);
+}
+function adviceDonors(a, p, state) {
+  const by = {};
+  state.changes.filter(c => +c.owner !== +a.id).forEach(c => (by[c.owner] || (by[c.owner] = [])).push(c));
+  const out = { ok: true, list: [] };
+  Object.keys(by).forEach(id => {
+    const da = DB.byId[id], dp = prog[id];
+    if (!da || !dp) return;
+    let discs = (dp.discs || []).slice();
+    by[id].forEach(c => {
+      discs = discs.filter(d => +d.slot !== +c.slot);
+      const old = (p.discs || []).filter(d => +d.slot === +c.slot)[0];
+      if (old) discs.push(JSON.parse(JSON.stringify(old)));
+    });
+    const beforeT = nowTotals(da, dp), afterT = adviceTotals(da, Object.assign({}, dp, { plan: { w: null, discs: [] } }), discs);
+    const targets = adviceTargets(da, dp), row = { id: +id, a: da, beforeT: beforeT, afterT: afterT,
+      targets: targets, unknown: !Object.keys(targets).length, ok: true,
+      qualityBefore: adviceQuality(da, dp, dp.discs), qualityAfter: adviceQuality(da, dp, discs) };
+    Object.keys(targets).forEach(k => {
+      const t = targets[k], before = +beforeT[k] || 0, after = +afterT[k] || 0;
+      const eps = GOAL_PCT[k] ? 0.051 : (k === 'er' ? 0.001 : 0.51);
+      if (before >= t.min ? after < t.min - eps : after < before - eps) row.ok = false;
+    });
+    if (!row.ok) out.ok = false;
+    out.list.push(row);
+  });
+  return out;
+}
+function adviceCandidates(a, p, cfg, base, targets, baseT) {
+  const bySlot = {};
+  for (let slot = 1; slot <= 6; slot++) {
+    const all = [];
+    DB.agents.forEach(da => {
+      const dp = prog[da.id];
+      if (!dp || !dp.have) return;
+      const d = (dp.discs || []).filter(x => x && +x.slot === slot)[0];
+      if (!d || !adviceMainOk(a, p, cfg, d) || adviceFingerprint(d) === adviceFingerprint(base.filter(x => x.slot === slot)[0])) return;
+      const copy = JSON.parse(JSON.stringify(d)), discs = base.filter(x => x.slot !== slot).concat(copy);
+      const T = adviceTotals(a, p, discs), m = adviceMetrics(a, p, targets, T, baseT);
+      const state = { m: m, setPenalty: adviceSetPenalty(discs, cfg, a, p) };
+      all.push({ d: copy, owner: +da.id, key: da.id + ':' + slot, T: T, m: m,
+                 score: adviceBeamScore(state) });
+    });
+    all.sort((x, y) => x.score - y.score);
+    const picked = all.slice(0, 12), seen = {};
+    picked.forEach(c => { seen[c.key] = 1; });
+    const add = c => { if (c && !seen[c.key]) { seen[c.key] = 1; picked.push(c); } };
+    Object.keys(targets).forEach(k => {
+      all.slice().sort((x, y) => ((+y.T[k] || 0) - (+x.T[k] || 0))).slice(0, 2).forEach(add);
+    });
+    [cfg.set4, cfg.set2].forEach(sid => { if (sid) add(all.filter(c => +c.d.suit === +sid)[0]); });
+    bySlot[slot] = picked;
+  }
+  return bySlot;
+}
+function adviceSearch(a, p) {
+  const started = Date.now(), targets = adviceTargets(a, p), base = planDiscs(p), baseT = adviceTotals(a, p, base);
+  const cfg = adviceConfig(a, p), baseM = adviceMetrics(a, p, targets, baseT, baseT);
+  const empty = { targets: targets, cfg: cfg, base: base, baseT: baseT, baseM: baseM,
+                  exact: [], acceptable: [], near: [], candidates: 0, ms: 0 };
+  if (!Object.keys(targets).length) return empty;
+  const candidates = adviceCandidates(a, p, cfg, base, targets, baseT);
+  const count = Object.keys(candidates).reduce((n, slot) => n + candidates[slot].length, 0);
+  let beam = [{ discs: base, changes: [], used: {}, mask: 0, T: baseT, m: baseM,
+                setPenalty: adviceSetPenalty(base, cfg, a, p) }];
+  let all = beam[0].setPenalty ? [] : beam.slice();
+  for (let depth = 1; depth <= 6 && beam.length; depth++) {
+    const next = [], seen = {};
+    beam.forEach(state => {
+      for (let slot = 1; slot <= 6; slot++) {
+        if (state.mask & (1 << slot)) continue;
+        (candidates[slot] || []).forEach(c => {
+          if (state.used[c.key]) return;
+          const used = Object.assign({}, state.used); used[c.key] = 1;
+          const signature = (state.mask | (1 << slot)) + '|' + Object.keys(used).sort().join(',');
+          if (seen[signature]) return;
+          seen[signature] = 1;
+          const d = JSON.parse(JSON.stringify(c.d)), discs = state.discs.filter(x => x.slot !== slot).concat(d);
+          const T = adviceTotals(a, p, discs), m = adviceMetrics(a, p, targets, T, baseT);
+          next.push({ discs: discs, used: used, mask: state.mask | (1 << slot), T: T, m: m,
+            setPenalty: adviceSetPenalty(discs, cfg, a, p),
+            changes: state.changes.concat({ slot: slot, old: state.discs.filter(x => x.slot === slot)[0] || null,
+              d: d, owner: c.owner, key: c.key }) });
+        });
+      }
+    });
+    next.sort((x, y) => adviceBeamScore(x) - adviceBeamScore(y));
+    beam = next.slice(0, ADVICE_BEAM);
+    all = all.concat(beam.filter(x => !x.setPenalty));
+  }
+  const finish = state => {
+    const donors = adviceDonors(a, p, state);
+    if (!donors.ok) return null;
+    state.donors = donors.list;
+    state.quality = adviceQuality(a, p, state.discs);
+    return state;
+  };
+  const ready = all.map(finish).filter(Boolean);
+  empty.exact = ready.filter(x => x.m.exact && x.changes.length).sort(adviceResultCompare);
+  empty.acceptable = ready.filter(x => !x.m.exact && x.m.floorOk && x.changes.length).sort(adviceResultCompare);
+  empty.near = ready.filter(x => !x.m.floorOk && x.changes.length).sort((x, y) =>
+    (x.m.floorMiss - y.m.floorMiss) || adviceResultCompare(x, y));
+  empty.candidates = count;
+  empty.ms = Date.now() - started;
+  return empty;
+}
+function adviceCached(a, p) {
+  const cfg = adviceConfig(a, p);
+  const roster = DB.agents.filter(x => prog[x.id] && prog[x.id].have).map(x => x.id + ':' + prog[x.id].mod).join(',');
+  const key = JSON.stringify([a.id, p.mod, gameSig(p), p.plan, p.goal, cfg, roster]);
+  if (ADVICE_CACHE.key !== key) ADVICE_CACHE = { key: key, result: adviceSearch(a, p) };
+  return ADVICE_CACHE.result;
+}
+
+let ADVICE_VIEW = [];
+function adviceFmt(k, v) {
+  if (v == null || !isFinite(+v)) return '—';
+  if (GOAL_PCT[k]) return (+v).toFixed(1) + '%';
+  if (k === 'er') return (+v).toFixed(2);
+  return nfmt(Math.round(+v));
+}
+function adviceGoalText(k, t) {
+  const range = t.min === t.want ? adviceFmt(k, t.want) : adviceFmt(k, t.min) + '–' + adviceFmt(k, t.want);
+  return (t.manual ? 'ручная: ' : '') + range;
+}
+function adviceChoices(r) {
+  const baseQuality = adviceQuality(DB.byId[curId], P(curId), r.base);
+  const useful = x => r.baseM.exact ? (x.m.gain > 0.001 || x.quality > baseQuality) :
+    (r.baseM.floorOk ? x.m.miss < r.baseM.miss - 0.001 : x.m.floorMiss < r.baseM.floorMiss - 0.001);
+  let pool = (r.exact.length ? r.exact : (r.acceptable.length ? r.acceptable : r.near)).filter(useful);
+  const out = [];
+  const add = (x, label) => { if (x && !out.some(y => y.state === x) && out.length < 3) out.push({ state: x, label: label }); };
+  add(pool[0], r.exact.length ? 'минимум замен' : 'ближайший к целям');
+  add(pool.slice().sort((x, y) => (y.m.gain - x.m.gain) || adviceResultCompare(x, y))[0], 'максимум статов');
+  add(pool.slice().sort((x, y) => (y.quality - x.quality) || adviceResultCompare(x, y))[0], 'лучшие диски');
+  pool.forEach(x => add(x, 'вариант'));
+  return out;
+}
+function adviceConfigHtml(a, p, cfg) {
+  const modes = [['guide', 'По гайду'], ['current', 'Как сейчас'], ['custom', 'Свои 4+2'], ['any', 'Любые']];
+  const mainModes = [['guide', 'По гайду'], ['current', 'Как сейчас'], ['custom', 'Выбрать'], ['any', 'Любые']];
+  const suitOpts = selected => '<option value="0">— без требования —</option>' + DB.suits.slice()
+    .sort((x, y) => (x.ru || x.en || '').localeCompare(y.ru || y.en || '', 'ru'))
+    .map(s => '<option value="' + s.id + '"' + (+selected === +s.id ? ' selected' : '') + '>' +
+      esc(s.ru || s.en || ('#' + s.id)) + '</option>').join('');
+  let h = '<details class="adv-settings"' + (ui.advCfgOpen ? ' open' : '') + '><summary>Комплекты и мейн-статы</summary>' +
+    '<div class="adv-cfg"><label>Комплекты<select id="advSetMode">' + modes.map(m =>
+      '<option value="' + m[0] + '"' + (cfg.setMode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') +
+    '</select></label><label>Мейн-статы 4–6<select id="advMainMode">' + mainModes.map(m =>
+      '<option value="' + m[0] + '"' + (cfg.mainMode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') +
+    '</select></label></div>';
+  if (cfg.setMode === 'guide' || cfg.setMode === 'custom') {
+    h += '<div class="adv-cfg"><label>Четыре предмета<select id="advSet4">' + suitOpts(cfg.set4) +
+      '</select></label><label>Два предмета<select id="advSet2">' + suitOpts(cfg.set2) + '</select></label></div>';
+  }
+  if (cfg.mainMode === 'custom') {
+    h += '<div class="adv-main-picks">' + [4, 5, 6].map(slot =>
+      '<label>Слот ' + slot + '<select class="adv-main" data-slot="' + slot + '">' +
+      '<option value="">— любой —</option>' + (MAIN_OPTS[slot] || []).map(o =>
+        '<option value="' + o[0] + '"' + (String(cfg.main[slot]) === o[0] ? ' selected' : '') + '>' +
+        esc(o[1]) + '</option>').join('') + '</select></label>').join('') + '</div>';
+  }
+  return h + '<div class="adv-cfg-foot"><span>Ручные поля «Цель» выше имеют приоритет над гайдом.</span>' +
+    '<button type="button" id="advReset">По гайду</button></div></details>';
+}
+function adviceVariantHtml(a, p, r, item, ix) {
+  const s = item.state, exact = s.m.exact, status = exact ? 'все цели достигнуты' :
+    (s.m.floorOk ? 'допустимый минимум достигнут' : 'остаётся недобор');
+  let h = '<div class="adv-card' + (exact ? ' ok' : (s.m.floorOk ? ' mid' : ' bad')) + '">' +
+    '<div class="adv-card-head"><span><b>' + esc(item.label) + '</b><i>' + s.changes.length + ' ' +
+      plural(s.changes.length, 'замена', 'замены', 'замен') + ' · ' + status + '</i></span>' +
+      '<u title="Взвешенный прирост характеристик сверху не ограничивается">' +
+      (s.m.gain > 0 ? '+' : '') + s.m.gain.toFixed(2).replace('.', ',') + '<s>прирост</s></u></div>' +
+    '<div class="adv-changes">' + s.changes.map(c => {
+      const su = DB.suitById[c.d.suit], oldSu = c.old && DB.suitById[c.old.suit];
+      const owner = +c.owner === +a.id ? 'текущий диск' : 'у ' + shortRu((DB.byId[c.owner] || {}).ru || ('#' + c.owner));
+      const sc = discScore(c.d, modKeys(a.id, p), priOf(a.id, p), statWeights(a, p));
+      const why = sc && sc.by.length ? sc.by.slice(0, 2).map(x => x.replace(/\s*\(\d+%\)$/, '')).join(', ') : 'без нужных доп. статов';
+      return '<div class="adv-change"><span class="adv-slot">' + c.slot + '</span>' +
+        (su && su.icon ? img(imgUrl('discs', su.icon), 'adv-ic', su.ru || su.en, true) : '<span class="adv-ic"></span>') +
+        '<span class="adv-disc"><b>' + esc(su ? (su.ru || su.en) : '#' + c.d.suit) + '</b>' +
+        '<i>' + esc(mainText(c.d.mainP, c.d.mainV, c.d.lvl)) + ' · ' + esc(shortName(c.d.mainP)) +
+        ' · +' + (c.d.lvl || 0) + '</i><u>' + esc(why) + '</u></span>' +
+        '<span class="adv-from">' + esc(owner) + '<i>было: ' + esc(oldSu ? (oldSu.ru || oldSu.en) : 'пусто') + '</i></span></div>';
+    }).join('') + '</div>' +
+    '<div class="adv-stat-head"><span>Характеристика</span><span>Было → станет</span><span>Цель</span></div>' +
+    Object.keys(r.targets).map(k => {
+      const t = r.targets[k], cur = +s.T[k] || 0, cls = cur >= t.want ? 'ok' : (cur >= t.min ? 'mid' : 'bad');
+      return '<div class="adv-stat ' + cls + '"' + (t.note ? ' title="' + esc(t.note) + '"' : '') + '><span>' +
+        esc(statRu(k)) + (t.manual ? '<i>ручная</i>' : '') + '</span><b>' + esc(adviceFmt(k, r.baseT[k])) +
+        ' → ' + esc(adviceFmt(k, cur)) + '</b><u>' + esc(adviceGoalText(k, t)) + '</u></div>';
+    }).join('') +
+    (s.donors.length ? '<div class="adv-donors">' + s.donors.map(d =>
+      '<span' + (d.unknown ? ' class="warn"' : '') + '>' + esc(shortRu(d.a.ru)) + ': ' +
+      (d.unknown ? 'нет целей для проверки' : 'цели сохранены') +
+      (d.qualityAfter !== d.qualityBefore ? ' · оценка ' + (d.qualityAfter > d.qualityBefore ? '+' : '') +
+        Math.round((d.qualityAfter - d.qualityBefore) * 10) / 10 : '') + '</span>').join('') + '</div>' : '') +
+    '<div class="adv-actions"><button type="button" class="pri" data-adv-apply="' + ix + '">Применить к плану</button>' +
+    '<span>Текущая сборка не изменится</span></div></div>';
+  return h;
+}
+function adviceHtml(a, p) {
+  const r = adviceCached(a, p), keys = Object.keys(r.targets);
+  let h = '<div class="sect adv" id="adviceBox"><h4><span class="tt">Подбор замен<i>DISC ADVISOR</i></span>' +
+    '<span class="modbadge">' + (r.baseM.exact ? 'цели достигнуты' : (r.baseM.floorOk ? 'минимум достигнут' : 'есть недобор')) +
+    '</span></h4>';
+  if (!keys.length) return h + '<div class="hint">Задай хотя бы одну цель в блоке характеристик выше.</div></div>';
+  h += '<div class="adv-targets">' + keys.map(k => {
+    const t = r.targets[k], cur = +r.baseT[k] || 0, cls = cur >= t.want ? 'ok' : (cur >= t.min ? 'mid' : 'bad');
+    return '<div class="adv-target ' + cls + '"' + (t.note ? ' title="' + esc(t.note) + '"' : '') + '><span>' +
+      esc(statRu(k)) + (t.manual ? '<i>ручная</i>' : '') + '</span><b>' + esc(adviceFmt(k, cur)) + '</b>' +
+      '<u>' + esc(adviceGoalText(k, t)) + '</u></div>';
+  }).join('') + '</div>' + adviceConfigHtml(a, p, r.cfg);
+  ADVICE_VIEW = adviceChoices(r);
+  if (ADVICE_VIEW.length) {
+    h += ADVICE_VIEW.map((item, ix) => adviceVariantHtml(a, p, r, item, ix)).join('');
+  } else {
+    h += '<div class="hint adv-empty">' + (r.baseM.exact
+      ? 'Текущая сборка уже закрывает цели. Полезных замен среди известных дисков не найдено.'
+      : 'Подходящих замен среди известных дисков не найдено. Попробуй разрешить другие комплекты или мейн-статы.') + '</div>';
+  }
+  return h + '<div class="adv-note">Используются реальные диски импортированных агентов с их текущим уровнем и прокрутками. ' +
+    'Свободный инвентарь игра не отдаёт. У доноров проверяются их цели: уже достигнутые не должны падать ниже порога, ' +
+    'недостигнутые — ухудшаться. Пассивки четырёх предметов и условные боевые бафы в характеристиках профиля не моделируются. ' +
+    (r.ms ? 'Расчёт: ' + r.candidates + ' кандидатов, ' + r.ms + ' мс.' : '') + '</div></div>';
+}
+function adviceApply(ix) {
+  const item = ADVICE_VIEW[ix];
+  if (!item) return;
+  const p = P(curId);
+  if (!p.plan) p.plan = { w: null, discs: [] };
+  item.state.changes.forEach(c => {
+    const rec = JSON.parse(JSON.stringify(c.d));
+    rec._adviceFrom = +c.owner;
+    p.plan.discs = p.plan.discs.filter(x => +x.slot !== +c.slot);
+    p.plan.discs.push(rec);
+  });
+  p.mod = Date.now();
+  save(curId);
+  editing = null; info = null;
+  renderSheet(); render();
+}
+function adviceBind(a, p) {
+  const settings = document.querySelector('.adv-settings');
+  if (settings) settings.ontoggle = () => { ui.advCfgOpen = settings.open; save(); };
+  const change = fn => {
+    applySheet();
+    const cfg = adviceConfig(a, p);
+    fn(cfg);
+    if (!ui.discAdvice) ui.discAdvice = {};
+    ui.discAdvice[a.id] = cfg;
+    save(); renderSheet();
+  };
+  const mode = $('advSetMode');
+  if (mode) mode.onchange = () => change(cfg => { cfg.setMode = mode.value; });
+  const mainMode = $('advMainMode');
+  if (mainMode) mainMode.onchange = () => change(cfg => { cfg.mainMode = mainMode.value; });
+  const s4 = $('advSet4');
+  if (s4) s4.onchange = () => change(cfg => { cfg.set4 = +s4.value; cfg.setMode = 'custom'; });
+  const s2 = $('advSet2');
+  if (s2) s2.onchange = () => change(cfg => { cfg.set2 = +s2.value; cfg.setMode = 'custom'; });
+  document.querySelectorAll('.adv-main').forEach(el => el.onchange = () => change(cfg => {
+    cfg.main[el.dataset.slot] = el.value; cfg.mainMode = 'custom';
+  }));
+  const reset = $('advReset');
+  if (reset) reset.onclick = () => {
+    applySheet();
+    if (ui.discAdvice) delete ui.discAdvice[a.id];
+    save(); renderSheet();
+  };
+  document.querySelectorAll('[data-adv-apply]').forEach(el => el.onclick = () => {
+    applySheet(); adviceApply(+el.dataset.advApply);
+  });
+}
+
 function renderSheet() {
   const a = DB.byId[curId], p = P(curId);
   const el = (a.element || [])[0] || '';
@@ -3576,6 +3981,7 @@ function renderSheet() {
     if (pills) h += '<div class="setline">' + pills + '</div>';
     h += fifthHTML(a, p);
     h += '<div class="drop" id="infoD"></div></div>';
+    if (curTab === 'plan') h += adviceHtml(a, p);
 
     // ── ядро и навыки ──
     h += '<div class="sect"><h4><span class="tt">Ядро и навыки<i>CORE SKILLS</i></span>' +
@@ -3794,6 +4200,7 @@ function bindSheet() {
   const cbb = $('coreBonusBtn');
   if (cbb) cbb.onclick = () => { applySheet(); cbOpen = !cbOpen; renderSheet(); };
   document.querySelectorAll('.cbin').forEach(i => i.onchange = () => { applySheet(); renderSheet(); });
+  if (curTab === 'plan') adviceBind(a, p);
 }
 
 // сохраняем то, что введено в полях, не закрывая карточку
