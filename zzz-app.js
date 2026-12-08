@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v311';
+const APP_VER = 'v312';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -3323,6 +3323,7 @@ function teamHtml(a) {
 }
 
 const ADVICE_BEAM = 100;
+const ADVICE_MAX_SUB_ROLLS = 3;
 let ADVICE_CACHE = { key: '', result: null };
 
 function adviceConfig(a, p) {
@@ -3421,7 +3422,7 @@ function adviceRollProfile(pid, rolls, priority) {
   others.forEach(x => out.push({ p: x, v: subBase(x), l: 1 }));
   let left = 6 - rolls;
   for (let i = 1; left > 0 && i < out.length; i++) {
-    const add = Math.min(left, 5);
+    const add = Math.min(left, ADVICE_MAX_SUB_ROLLS - out[i].l);
     out[i].l += add;
     left -= add;
   }
@@ -3434,7 +3435,9 @@ function adviceProfiles(a, p, old, targets) {
     if (!seen[key]) { seen[key] = 1; out.push(subs); }
   };
   if (old && old.subs && old.subs.length) add(JSON.parse(JSON.stringify(old.subs)));
-  priority.slice(0, 6).forEach(pid => { for (let rolls = 1; rolls <= 6; rolls++) add(adviceRollProfile(pid, rolls, priority)); });
+  priority.slice(0, 6).forEach(pid => {
+    for (let rolls = 1; rolls <= ADVICE_MAX_SUB_ROLLS; rolls++) add(adviceRollProfile(pid, rolls, priority));
+  });
   const top = priority.slice(0, 4);
   if (top.length === 4) for (let i = 0; i < 4; i++) add(top.map((pid, ix) => ({ p: pid, v: subBase(pid), l: ix === i ? 3 : 2 })));
   return out;
@@ -3645,7 +3648,7 @@ function adviceHtml(a, p) {
       ? 'Текущая сборка уже закрывает цели. Полезных замен не требуется.'
       : 'Подходящего сочетания не найдено. Попробуй разрешить другие комплекты или мейн-статы.') + '</div>';
   }
-  return h + '<div class="adv-note">Это целевые диски для фарма, а не предметы из инвентаря. Уровень +15; ' +
+  return h + '<div class="adv-note">Это целевые диски для фарма, а не предметы из инвентаря. Уровень +15, не больше ×3 на характеристику; ' +
     '×N — сколько раз характеристика выпала вместе с первой прокруткой. Пассивки четырёх предметов и ' +
     'условные боевые бафы в характеристиках профиля не моделируются. ' +
     (r.ms ? 'Расчёт: ' + r.candidates + ' кандидатов, ' + r.ms + ' мс.' : '') + '</div></div>';
@@ -11480,13 +11483,14 @@ document.addEventListener('error', e => {
       tip.textContent = txt;
       document.body.appendChild(tip);
       const r = el.getBoundingClientRect();
-      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
+      const tw = tip.offsetWidth * zoom, th = tip.offsetHeight * zoom;
       let x = r.left + r.width / 2 - tw / 2;
       x = Math.max(8, Math.min(x, window.innerWidth - tw - 8));
       let y = r.top - th - 10;
       if (y < 8) y = r.bottom + 10;
-      tip.style.left = x + 'px';
-      tip.style.top = y + 'px';
+      tip.style.left = (x / zoom) + 'px';
+      tip.style.top = (y / zoom) + 'px';
       tip.classList.add('on');
     }, 250);
   };
