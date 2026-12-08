@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v312';
+const APP_VER = 'v313';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -3323,6 +3323,8 @@ function teamHtml(a) {
 }
 
 const ADVICE_BEAM = 100;
+const ADVICE_INITIAL_SUBS = 3;
+const ADVICE_UPGRADES = 5;
 const ADVICE_MAX_SUB_ROLLS = 3;
 let ADVICE_CACHE = { key: '', result: null };
 
@@ -3420,12 +3422,14 @@ function adviceRollProfile(pid, rolls, priority) {
   const out = [{ p: pid, v: subBase(pid), l: rolls }], others = priority.filter(x => x !== pid).slice(0, 3);
   SUB_OPTS.forEach(o => { if (others.length < 3 && others.indexOf(o[0]) < 0 && o[0] !== pid) others.push(o[0]); });
   others.forEach(x => out.push({ p: x, v: subBase(x), l: 1 }));
-  let left = 6 - rolls;
+  let left = ADVICE_INITIAL_SUBS + ADVICE_UPGRADES - out.reduce((sum, s) => sum + s.l, 0);
   for (let i = 1; left > 0 && i < out.length; i++) {
-    const add = Math.min(left, ADVICE_MAX_SUB_ROLLS - out[i].l);
+    const cap = out.some(s => s.l >= ADVICE_MAX_SUB_ROLLS) ? ADVICE_MAX_SUB_ROLLS - 1 : ADVICE_MAX_SUB_ROLLS;
+    const add = Math.min(left, cap - out[i].l);
     out[i].l += add;
     left -= add;
   }
+  out[3].u = 1;
   return out;
 }
 function adviceProfiles(a, p, old, targets) {
@@ -3439,7 +3443,7 @@ function adviceProfiles(a, p, old, targets) {
     for (let rolls = 1; rolls <= ADVICE_MAX_SUB_ROLLS; rolls++) add(adviceRollProfile(pid, rolls, priority));
   });
   const top = priority.slice(0, 4);
-  if (top.length === 4) for (let i = 0; i < 4; i++) add(top.map((pid, ix) => ({ p: pid, v: subBase(pid), l: ix === i ? 3 : 2 })));
+  if (top.length === 4) add(top.map((pid, ix) => ({ p: pid, v: subBase(pid), l: 2, u: ix === 3 ? 1 : 0 })));
   return out;
 }
 function adviceCandidateSets(cfg, old) {
@@ -3606,8 +3610,11 @@ function adviceVariantHtml(a, p, r, item, ix) {
       const su = DB.suitById[c.d.suit], oldSu = c.old && DB.suitById[c.old.suit];
       const oldSc = c.old && discScore(c.old, modKeys(a.id, p), priOf(a.id, p), statWeights(a, p));
       const oldText = oldSu ? (oldSu.ru || oldSu.en) : 'пусто';
-      const subs = (c.d.subs || []).map(sp => '<span>' + statIcon(PROP2STAT[String(sp.p)] || '', 12) +
-        '<b>' + esc(shortName(sp.p)) + ' ×' + (sp.l || 1) + '</b><em>' + esc(subVal(sp)) + '</em></span>').join('');
+      const subs = (c.d.subs || []).map(sp => {
+        const rolls = subRolls(sp), mark = (sp.u ? 'открыт' : 'база') + (rolls ? ' +' + rolls : '');
+        return '<span>' + statIcon(PROP2STAT[String(sp.p)] || '', 12) +
+          '<b>' + esc(shortName(sp.p)) + ' ' + esc(mark) + '</b><em>' + esc(subVal(sp)) + '</em></span>';
+      }).join('');
       return '<div class="adv-change"><span class="adv-slot">' + c.slot + '</span>' +
         (su && su.icon ? img(imgUrl('discs', su.icon), 'adv-ic', su.ru || su.en, true) : '<span class="adv-ic"></span>') +
         '<span class="adv-disc"><b>' + esc(su ? (su.ru || su.en) : '#' + c.d.suit) + '<small>искать +15</small></b>' +
@@ -3648,8 +3655,9 @@ function adviceHtml(a, p) {
       ? 'Текущая сборка уже закрывает цели. Полезных замен не требуется.'
       : 'Подходящего сочетания не найдено. Попробуй разрешить другие комплекты или мейн-статы.') + '</div>';
   }
-  return h + '<div class="adv-note">Это целевые диски для фарма, а не предметы из инвентаря. Уровень +15, не больше ×3 на характеристику; ' +
-    '×N — сколько раз характеристика выпала вместе с первой прокруткой. Пассивки четырёх предметов и ' +
+  return h + '<div class="adv-note">Это целевые диски для фарма, а не предметы из инвентаря. Модель S-диска +15: ' +
+    '3 стартовых стата и 5 усилений. «Открыт» — усиление на четвёртый стат, +N — усиления уже раскрытой характеристики. ' +
+    'Пассивки четырёх предметов и ' +
     'условные боевые бафы в характеристиках профиля не моделируются. ' +
     (r.ms ? 'Расчёт: ' + r.candidates + ' кандидатов, ' + r.ms + ' мс.' : '') + '</div></div>';
 }
