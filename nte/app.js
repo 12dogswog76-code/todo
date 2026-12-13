@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v132';
+const APP_VER = 'v133';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -182,6 +182,10 @@ const GRID_OF = {
 
 function ruName(kind, s) {
   if (!RU || !s) return s;
+  if (kind === 'arcs' && GEAR) {
+    const arc = arcOf(s);
+    if (arc && arc.ru) return arc.ru;
+  }
   const d = RU[kind];
   return (d && d[s]) || s;
 }
@@ -1712,7 +1716,7 @@ function slotHtml(slugs) {
 function teamMatches(t, q) {
   if (!q) return true;
   const names = t.slots.flat().map(s => { const a = agentBy(s); return a ? a.ru + ' ' + a.en : s; });
-  return (t.name + ' ' + names.join(' ')).toLowerCase().indexOf(q) >= 0;
+  return (tr(t.name) + ' ' + t.name + ' ' + names.join(' ')).toLowerCase().indexOf(q) >= 0;
 }
 function teamsHtml(list, withTier) {
   return list.map(t =>
@@ -1720,7 +1724,7 @@ function teamsHtml(list, withTier) {
       (withTier ? '<div class="team-l ' + (t.tier === 'S+' ? 't0' : (!t.tier || /C|D/.test(t.tier)) ? 't3' : '') +
         '" title="' + (t.tier ? 'место в тир-листе команд' : 'этого состава в тир-листе команд нет') + '">' +
         esc(t.tier || '·') + '</div>' : '') +
-      '<div class="team-n">' + esc(t.name || 'состав') +
+      '<div class="team-n">' + esc(tr(t.name) || 'состав') +
         (t.note ? '<i>' + esc(t.note) + '</i>' : '') + '</div>' +
       '<div class="team-s">' + t.slots.map(slotHtml).join('') + '</div>' +
     '</div>').join('');
@@ -4098,8 +4102,7 @@ function shBody(slug, g, a) {
 
   if (shTab === 'now') return nowHtml(slug, g, a, cap);
 
-  if (!has) return '<div class="empty">Сборки для этого эспера ещё нет — на prydwen ' +
-    'её добавят ближе к выходу.</div>';
+  if (!has) return '<div class="empty">На Prydwen пока нет сборки. Оружие и картриджи появятся после обновления гайда и следующего сбора.</div>';
   // Списки раскрываются по клику: внутри строки — описание вещи, её цифры и,
   // у набора эспера, бонусы 2 и 4 предметов. Отдельного блока «Набор модулей»
   // больше нет — он повторял первую строку картриджей слово в слово.

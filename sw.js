@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v47';
+const CACHE = 'moi-dela-v48';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -154,6 +154,22 @@ self.addEventListener('fetch', e => {
   // пересборки zzz-extra.json на сайте ещё сутки могли жить старые прибавки ядра
   // zzz-mats и zzz-mat-icons сюда добавлены 25.10: раньше шли веткой «кэш,
   // потом фон», и первое открытие после пересборки показывало старые цены
+  // База EF получает новый URL при каждой публикации. Используем только точное совпадение версии.
+  if (url.pathname === '/ef/data/ef-db.json' && /^v\d+$/.test(url.searchParams.get('v'))) {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = await c.match(e.request);
+      if (hit) return hit;
+      try {
+        const res = await fetch(e.request);
+        if (res.ok && /json/i.test(res.headers.get('content-type') || '')) {
+          await c.put(e.request, res.clone()).catch(() => {});
+        }
+        return res;
+      } catch (e) { return (await c.match(e.request, {ignoreSearch:true})) || Response.error(); }
+    })());
+    return;
+  }
   if (/zzz-(db|extra|guide|tier|mats|mat-icons)\.json$/.test(url.pathname) ||
       /\/nte\/nte-[a-z-]+\.json$/.test(url.pathname) ||
       /-?app\.js$/.test(url.pathname) ||

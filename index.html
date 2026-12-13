@@ -994,7 +994,27 @@
 </style>
 <!-- новый облик (редизайн 28.10.2026): последним, перекрывает стили выше -->
 <link rel="stylesheet" href="design.css?v=20">
-</head>
+<style>
+#newBranch{color:var(--acc,#49bb84);font-weight:600}
+.branchEditor{width:min(510px,94vw);max-height:92dvh;background:#17191e;color:#eef1f7;border:1px solid #ffffff24;border-radius:20px;padding:22px;margin:auto}
+.branchEditor::backdrop{background:#05060ac2}
+.branchEditor form,.branchEditor label{display:grid;gap:9px;font-size:13px}
+.branchEditor h2{margin:0 0 8px;font-size:21px}
+.branchEditor input,.branchEditor textarea{font:inherit;font-size:15px;line-height:1.55;border:1px solid #82889466;border-radius:9px;color:inherit;background:#0002;padding:10px;width:100%;min-width:0;resize:vertical}
+.branchEditor small,.tree small{opacity:.74;font-size:12px;line-height:1.5}
+.branchEditor footer{display:flex;justify-content:flex-end;gap:10px;margin-top:8px}
+.branchEditor button{border:0;border-radius:10px;background:#8882;color:inherit;padding:10px 14px;cursor:pointer}
+.branchEditor button[type=submit]{background:#71e1a3;color:#0c2419;font-weight:650}
+body.light .branchEditor{background:white;color:#1b2233}
+.tree .citem{gap:3px;min-height:30px}
+.tree button:not(.cbox){border:0;background:transparent;color:inherit;opacity:.72;font-size:16px;min-width:26px;min-height:30px;cursor:pointer}
+.tree button:not(.cbox):hover{opacity:1;color:var(--acc,#49bb84);background:#8882;border-radius:6px}
+.tree .ctext{flex:1;min-width:0;overflow-wrap:anywhere;cursor:pointer;padding:0 4px}
+.tree .ctext small{display:block;white-space:pre-wrap}
+.tree .cbox{padding:0;cursor:pointer}
+.tree button.addSection{font-size:13px;margin-top:3px}
+@media(max-width:600px){.tree .citem{flex-wrap:wrap}.tree button:not(.cbox){min-width:24px}.tree .ctext{min-width:70px}}
+</style></head>
 <body>
 <div class="wrap">
   <h1>Мои дела <span id="cloudDot" title="облако не подключено"></span></h1>
@@ -1019,6 +1039,7 @@
       <button id="addBtn">▼</button>
     </div>
     <div class="options">
+      <button type="button" class="chip" id="newBranch">+ Большая задача</button>
       <span id="catChips" style="display:contents"></span>
     </div>
     <div class="options" id="addMoreRow"><span class="chip" id="addMoreBtn">📅 Срок, заметка, повтор ▾</span></div>
@@ -1314,7 +1335,7 @@
 </div></div>
 
 
-<script src="todo-app.js?v=4" defer></script>
+<script src="todo-app.js?v=5" defer></script>
 <script src="menu.js?v=7" defer></script>
 <script src="install.js?v=3" defer></script>
 <script src="states.js?v=1" defer></script>

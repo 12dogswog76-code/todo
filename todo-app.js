@@ -296,7 +296,7 @@ function spawnRepeat(t) {
     due: nextDue(t.due, t.repeat),
     dueTime: t.dueTime,
     repeat: t.repeat,
-    checks: (t.checks || []).map(c => ({ t: c.t, d: false })),
+    checks: (t.checks || []).map(c => ({ ...c, d: false, fold:false })),
     color: t.color,
     pinned: t.pinned,
     done: false,
@@ -307,7 +307,123 @@ function spawnRepeat(t) {
   });
 }
 
-function addTask() {
+// Плоский порядок обхода дерева сохраняет совместимость со старыми checks.
+function checkEnd(a,i) {
+  let j=i+1;
+  while(j<a.length && (a[j].depth||0)>(a[i].depth||0)) j++;
+  return j;
+}
+function checkParents(a,i) {
+  let depth=a[i]?.depth||0;
+  for(let j=i-1;j>=0 && depth;j--) {
+    if((a[j].depth||0)>=depth) continue;
+    depth=a[j].depth||0;
+    a[j].d=a.slice(j+1,checkEnd(a,j)).every(x=>x.d);
+  }
+}
+function toggleBranch(t,i,value) {
+  const a=t.checks, end=checkEnd(a,i);
+  for(let j=i;j<end;j++) a[j].d=value;
+  checkParents(a,i);
+  t.mod=Date.now(); save(); render();
+}
+function parseBranches(text,base=0) {
+  const out=[], levels=[];
+  for(const raw of text.split(/\r?\n/)) {
+    if(!raw.trim()) continue;
+    const indent=raw.match(/^\s*/)[0].replace(/\t/g,'  ').length;
+    while(levels.length && levels.at(-1)>=indent) levels.pop();
+    const [label,...rest]=raw.trim().split('|');
+    const t=label.trim()||raw.trim();
+    out.push({t,d:false,depth:base+levels.length,note:rest.join('|').trim()});
+    levels.push(indent);
+  }
+  return out;
+}
+function branchEditor(t,i=-1,edit=false) {
+  const a=t?.checks||[], c=a[i], snapshot=t?.mod;
+  const dlg=document.createElement('dialog');
+  dlg.className='branchEditor';
+  dlg.innerHTML='<form><h2></h2><label>Название<input required maxlength="500"></label><label class="details"></label><textarea rows="7"></textarea><small></small><footer><button type="button">Отмена</button><button type="submit"></button></footer></form>';
+  const get=s=>dlg.querySelector(s), title=get('input'), area=get('textarea');
+  get('h2').textContent=edit?'Изменить пункт':t?'Добавить пункты':'Большая задача';
+  title.value=edit?c.t:t?(c?.t||t.title):$('taskInput').value;
+  title.readOnly=!!t&&!edit;
+  title.placeholder='Инвентаризация';
+  get('.details').textContent=edit?'Заметка, номер техники или комментарий':'Разделы и подпункты';
+  area.value=edit?(c.note||''):'';
+  area.placeholder=edit?'Инв. № 0314, заменить кабель':'Кабинет 101\n  Иванов\n    Монитор | Инв. № 0314\n    Системный блок\n  Петров\nКабинет 102';
+  area.required=!edit;
+  get('small').textContent=edit?'': 'Каждый пункт с новой строки. Отступ или Tab создаёт вложение. После | можно добавить заметку.';
+  area.onkeydown=e=>{
+    if(e.key==='Tab'&&!edit&&!e.shiftKey){e.preventDefault();area.setRangeText('  ',area.selectionStart,area.selectionEnd,'end');}
+    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();get('form').requestSubmit();}
+  };
+  get('button').onclick=()=>dlg.close();
+  get('[type=submit]').textContent=edit?'Сохранить':t?'Добавить':'Создать задачу';
+  get('form').onsubmit=e=>{
+    e.preventDefault();
+    if(!title.value.trim()){title.focus();return;}
+    if(t&&(!tasks.includes(t)||t.mod!==snapshot)){get('small').textContent='Задача изменилась. Скопируй ввод и открой её заново.';return;}
+    if(edit){c.t=title.value.trim();c.note=area.value.trim();}
+    else {
+      const rows=parseBranches(area.value,c?(c.depth||0)+1:0);
+      if(!rows.length){area.focus();return;}
+      if(!t){$('taskInput').value=title.value.trim();dlg.close();addTask(rows);return;}
+      const at=c?checkEnd(a,i):a.length;
+      a.splice(at,0,...rows);t.checks=a;
+      if(c){c.fold=false;checkParents(a,at);}
+    }
+    t.mod=t.updatedAt=Date.now();dlg.close();save();render();
+  };
+  dlg.onclose=()=>dlg.remove();
+  dlg.onkeydown=e=>e.stopPropagation();
+  document.body.appendChild(dlg);dlg.showModal();(t&&!edit||title.value&&!edit?area:title).focus();
+}
+$('newBranch').onclick=()=>branchEditor(null);
+function branchList(t) {
+  const a=t.checks,wrap=document.createElement('div');wrap.className='checks tree';
+  wrap.onclick=e=>e.stopPropagation();wrap.onmousedown=e=>e.stopPropagation();
+  function button(parent,text,label,fn) {
+    const b=document.createElement('button');b.type='button';b.textContent=text;b.title=label;b.setAttribute('aria-label',label);
+    b.onclick=e=>{e.stopPropagation();fn()};parent.appendChild(b);return b;
+  }
+  const commit=()=>{t.mod=Date.now();save();render()};
+  for(let i=0;i<a.length;i++){
+    const c=a[i],end=checkEnd(a,i),has=end>i+1,level=c.depth||0;
+    const row=document.createElement('div');row.className='citem'+(c.d?' cdone':'');
+    row.style.marginLeft='min('+level*17+'px,23%)';
+    if(has)button(row,c.fold?'▸':'▾',c.fold?'Развернуть':'Свернуть',()=>{c.fold=!c.fold;commit()}).setAttribute('aria-expanded',String(!c.fold));
+    const box=button(row,'✓','Отметить пункт',()=>toggleBranch(t,i,!c.d));box.className='cbox';
+    box.setAttribute('role','checkbox');box.setAttribute('aria-checked',String(!!c.d));
+    const text=document.createElement('span');text.className='ctext';text.innerHTML=linkify(c.t);
+    if(c.note){const n=document.createElement('small');n.textContent=c.note;text.appendChild(n)}
+    text.onclick=e=>{if(!e.target.closest('a'))branchEditor(t,i,true)};
+    row.appendChild(text);
+    if(has){const count=document.createElement('small');count.textContent=a.slice(i+1,end).filter(x=>x.d).length+'/'+(end-i-1);row.appendChild(count)}
+    button(row,'+','Добавить подпункты',()=>branchEditor(t,i));
+    button(row,'✎','Изменить пункт',()=>branchEditor(t,i,true));
+    function remove(promote){
+      if(!promote && has && !confirm('Удалить «'+c.t+'» вместе с подпунктами ('+(end-i-1)+')?'))return;
+      if(promote) tasks.push({id:Date.now(),title:c.t,note:c.note,checks:a.slice(i+1,end).map(x=>({...x,depth:x.depth-level-1})),cat:t.cat,sub:t.sub,done:false,created:Date.now(),mod:Date.now(),pos:Math.min(0,...tasks.map(x=>x.pos||0))-1});
+      const old=a.map(x=>({...x}));a.splice(i,end-i);
+      if(level){let j=i-1;while(j>=0&&(a[j].depth||0)>=level)j--;
+        if(j>=0){const children=a.slice(j+1,checkEnd(a,j));a[j].d=children.length>0&&children.every(x=>x.d);checkParents(a,j)}}
+      commit();
+      if(!promote){const stamp=t.mod;showUndo('Удалён пункт',()=>{if(t.mod===stamp){t.checks=old;commit()}})}
+    }
+    button(row,'↗','Сделать отдельной задачей',()=>remove(true));
+    button(row,'×','Удалить пункт',()=>remove(false));
+    wrap.appendChild(row);
+    if(has&&c.fold&&!$('searchInput').value.trim())i=end-1;
+  }
+  const bar=document.createElement('div'),fill=document.createElement('div');bar.className='ckbar';fill.className='ckbarf';
+  fill.style.width=100*a.filter(c=>c.d).length/a.length+'%';bar.appendChild(fill);wrap.appendChild(bar);
+  button(wrap,'+ Раздел','Добавить раздел',()=>branchEditor(t)).className='addSection';
+  return wrap;
+}
+
+function addTask(rows) {
   const text = $('taskInput').value.trim();
   if (!text) return;
   const minPos = tasks.length ? Math.min(...tasks.map(t => t.pos || 0)) : 0;
@@ -316,7 +432,7 @@ function addTask() {
     title: text,
     cat: pickedCat,
     sub: pickedSub,
-    checks: $('noteInput').value.trim() ? [{ t: $('noteInput').value.trim(), d: false }] : undefined,
+    checks: Array.isArray(rows) ? rows.concat($('noteInput').value.trim() ? [{t:$('noteInput').value.trim(),d:false}] : []) : ($('noteInput').value.trim() ? [{ t: $('noteInput').value.trim(), d: false }] : undefined),
     due: $('dateInput').value || ($('timeInput').value ? todayStr() : null), // время без даты = сегодня
     dueTime: $('timeInput').value || null,
     repeat: $('repInput').value === 'c' ? 'c:' + addRepN : ($('repInput').value || null),
@@ -399,7 +515,7 @@ function matchSearch(t) {
   if (!q) return true;
   if (t.title.toLowerCase().includes(q)) return true;
   if (t.stage && t.stage.toLowerCase().includes(q)) return true;
-  if (t.checks && t.checks.some(c => c.t.toLowerCase().includes(q))) return true;
+  if (t.checks && t.checks.some(c => (c.t+' '+(c.note||'')).toLowerCase().includes(q))) return true;
   return false;
 }
 
@@ -694,49 +810,7 @@ function render() {
       body.appendChild(nt);
     }
 
-    // чек-лист
-    if (t.checks && t.checks.length) {
-      const cw = document.createElement('div');
-      cw.className = 'checks';
-      t.checks.forEach((c, ci) => {
-        const ci_el = document.createElement('div');
-        ci_el.className = 'citem' + (c.d ? ' cdone' : '');
-        const cb = document.createElement('div');
-        cb.className = 'cbox'; cb.textContent = '✓';
-        cb.onclick = e => {
-          e.stopPropagation();
-          c.d = !c.d;
-          t.mod = Date.now();
-          save(); render();
-        };
-        const ct = document.createElement('span');
-        ct.className = 'ctext'; ct.innerHTML = linkify(c.t);
-        const cd = document.createElement('button');
-        cd.className = 'cdel'; cd.textContent = '✕'; cd.title = 'Удалить подпункт';
-        cd.onclick = e => {
-          e.stopPropagation();
-          t.checks.splice(ci, 1);
-          t.mod = Date.now();
-          save(); render();
-        };
-        const cto = document.createElement('button');
-        cto.className = 'cdel'; cto.textContent = '↗'; cto.title = 'Сделать отдельной задачей';
-        cto.onclick = e => {
-          e.stopPropagation();
-          const minPos = tasks.length ? Math.min(...tasks.map(x => x.pos || 0)) : 0;
-          tasks.push({ id: Date.now(), title: c.t, cat: t.cat, done: false, created: Date.now(), updatedAt: null, mod: Date.now(), pos: minPos - 1 });
-          t.checks.splice(ci, 1); t.mod = Date.now();
-          save(); render();
-        };
-        ci_el.append(cb, ct, cto, cd);
-        cw.appendChild(ci_el);
-      });
-      const ckbar = document.createElement('div'); ckbar.className = 'ckbar';
-      const ckfill = document.createElement('div'); ckfill.className = 'ckbarf';
-      ckfill.style.width = Math.round(t.checks.filter(c => c.d).length / t.checks.length * 100) + '%';
-      ckbar.appendChild(ckfill); cw.appendChild(ckbar);
-      body.appendChild(cw);
-    }
+    if (t.checks?.length) body.appendChild(branchList(t));
 
     const meta = document.createElement('div'); meta.className = 'meta';
     if (t.cat) {
@@ -820,6 +894,9 @@ function render() {
         if (e.key === 'Escape') render();
       };
       panel.appendChild(ckEl);
+      const section=document.createElement('button');section.className='pill';section.textContent='+ Разделы';
+      section.onclick=e=>{e.stopPropagation();grab();addPendingNote();save();render();branchEditor(t)};
+      panel.appendChild(section);
 
       allCatNames().forEach(c => {
         const chEl = document.createElement('span');
@@ -2205,7 +2282,7 @@ function pipRenderList() {
   const act = tasks.slice().sort(cmp).filter(t => !t.done
     && (pipCat === 'все' || t.cat === pipCat)
     && (!pipColor || effColor(t) === pipColor)
-    && (!q || t.title.toLowerCase().includes(q) || (t.stage && t.stage.toLowerCase().includes(q)) || (t.checks && t.checks.some(c => c.t.toLowerCase().includes(q)))));
+    && (!q || t.title.toLowerCase().includes(q) || (t.stage && t.stage.toLowerCase().includes(q)) || (t.checks && t.checks.some(c => (c.t+' '+(c.note||'')).toLowerCase().includes(q)))));
   list.innerHTML = '';
   if (!act.length) { list.innerHTML = '<div class="pempty">' + (q ? 'Ничего не нашлось' : 'Здесь пусто 🎉') + '</div>'; return; }
   act.forEach(t => {
@@ -2218,8 +2295,8 @@ function pipRenderList() {
     if (t.checks && t.checks.length) t.checks.forEach(ck => {
       const cr = d.createElement('div'); cr.className = 'pck' + (ck.d ? ' don' : '');
       const cb = d.createElement('span'); cb.className = 'pckb'; cb.textContent = '✓';
-      cb.onclick = () => { ck.d = !ck.d; t.mod = Date.now(); save(); render(); };
-      const ct = d.createElement('span'); ct.className = 'pckt'; ct.innerHTML = linkify(ck.t);
+      cb.onclick = () => { toggleBranch(t,t.checks.indexOf(ck),!ck.d); };
+      const ct = d.createElement('span'); ct.className = 'pckt'; ct.innerHTML = linkify('› '.repeat(ck.depth||0)+ck.t+(ck.note?' · '+ck.note:''));
       cr.append(cb, ct); mid.appendChild(cr);
     });
     const right = d.createElement('div'); right.className = 'pright';
@@ -2833,7 +2910,7 @@ function focusOpen(t) {
         (режим ? '<button data-fk="стоп" class="pill">стоп</button>' : '') + '</div>' +
       ((t.checks || []).length ? '<div style="text-align:left;max-width:460px;margin:0 auto 18px">' + t.checks.map((c, i) =>
         '<label style="display:flex;gap:10px;align-items:center;padding:6px 0;cursor:pointer;' + (c.d ? 'opacity:.5;text-decoration:line-through' : '') + '">' +
-        '<input type="checkbox" data-fc="' + i + '"' + (c.d ? ' checked' : '') + '> <span>' + linkify(c.t) + '</span></label>').join('') + '</div>' : '') +
+        '<input type="checkbox" data-fc="' + i + '"' + (c.d ? ' checked' : '') + '> <span>' + linkify('› '.repeat(c.depth||0)+c.t+(c.note?' · '+c.note:'')) + '</span></label>').join('') + '</div>' : '') +
       '<div style="display:flex;gap:10px;justify-content:center">' +
         '<button data-fk="done" class="pill" style="border-color:#4ade80;color:#4ade80">✓ готово</button>' +
         '<button data-fk="выйти" class="pill">выйти (Esc)</button></div>';
@@ -2850,7 +2927,7 @@ function focusOpen(t) {
   o.addEventListener('click', e => {
     const b = e.target.closest('[data-fk]');
     const ch = e.target.closest('[data-fc]');
-    if (ch) { const c = t.checks[+ch.dataset.fc]; c.d = ch.checked; t.mod = Date.now(); save(); render(); рис(); return; }
+    if (ch) { toggleBranch(t,+ch.dataset.fc,ch.checked); рис(); return; }
     if (!b) return;
     const k = b.dataset.fk;
     if (k === '25' || k === '50') { режим = 'т'; конец = Date.now() + (+k) * 60000;

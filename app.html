@@ -10,7 +10,7 @@
      Оформление — смесь двух разделов: от NTE сухая типографика (Oswald,
      разрядка, зелёный акцент), от ZZZ — крупные арты, диагональные надписи
      на фоне и жёлтые «предупреждающие» полосы. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://api.alextask.ru https://alextask-push.12dogswog76.workers.dev https://api.npoint.io https://api.jsonbin.io; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://api.alextask.ru https://alextask-push.12dogswog76.workers.dev https://api.npoint.io https://api.jsonbin.io; object-src 'none'; base-uri 'none'; frame-src https://t.me; form-action 'none'">
 <link rel="manifest" href="manifest-app.json">
 <meta name="theme-color" content="#0a0a0c">
 <link rel="icon" type="image/svg+xml" href="img/app/favicon.svg">
@@ -256,7 +256,22 @@
 </style>
 <!-- новый облик (редизайн, п. 34): последним, перекрывает стили выше -->
 <link rel="stylesheet" href="design.css?v=19">
-</head>
+<style>
+.nc .im{position:relative;display:grid;place-items:center;overflow:hidden;background:linear-gradient(130deg,color-mix(in srgb,var(--c) 22%,#16171c),#18191f)}
+.im .cover{position:absolute;width:100%;height:100%;object-fit:cover;inset:0}
+.im .play{position:relative;display:flex;align-items:center;gap:9px;padding:11px 17px;border-radius:30px;background:#11141bd9;color:white;font-size:13px;font-weight:650;border:1px solid #ffffff42;backdrop-filter:blur(8px)}
+.im .play:before{content:'';border-block:6px solid transparent;border-left:10px solid var(--c)}
+.im.fallback{aspect-ratio:auto;min-height:84px;display:flex;justify-content:space-between;padding:15px;gap:8px}
+.im.fallback:before{content:attr(data-game);font-size:16px;letter-spacing:.04em;font-weight:800;color:var(--c)}
+.nc .who .av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--c);background:#292c35;font-weight:750}
+.nc .who .av img{width:100%;height:100%;object-fit:cover}
+#tgPlayer{width:min(540px,94vw);padding:0;border:1px solid #ffffff24;background:#17191e;border-radius:18px;color:white}
+#tgPlayer::backdrop{background:#040509cf}
+#tgPlayer iframe{display:block;width:100%;height:min(68vh,620px);border:0}
+#tgPlayer header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;font-size:14px}
+#tgPlayer a{color:#92cef9}
+#tgPlayer button{font:inherit;background:transparent;color:inherit;border:0;cursor:pointer;padding:7px}
+</style></head>
 <body>
 <div class="bg" aria-hidden="true">
   <i class="glow g1"></i><i class="glow g2"></i><i class="glow g3"></i>
@@ -379,7 +394,7 @@
   </details>
 </div>
 <script src="app-shell.js?v=2" defer></script>
-<script src="app-news.js?v=8" defer></script>
+<script src="app-news.js?v=9" defer></script>
 <!-- menu.js здесь ничего не рисует, только запоминает «вошли через оболочку» -
      по этой метке разделы показывают кнопку «← Разделы». -->
 <script src="menu.js?v=7" defer></script>

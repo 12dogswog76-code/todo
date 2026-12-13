@@ -17,7 +17,7 @@
 (function () {
 'use strict';
 
-const APP_VER = 'v51';
+const APP_VER = 'v52';
 const ВОРКЕР = 'https://alextask-push.12dogswog76.workers.dev';
 const API = ['https://api.alextask.ru', ВОРКЕР];
 const РАЗБОР = 'https://www.prydwen.gg/arknights-endfield/characters/';
@@ -54,7 +54,7 @@ const EF = window.EF = {
 const кэш = {};
 EF.грузить = function (файл) {
   if (!кэш[файл]) {
-    кэш[файл] = fetch('data/' + файл + '?v=' + APP_VER, { cache: 'no-cache' })
+    кэш[файл] = fetch('data/' + файл + '?v=' + APP_VER, { cache: 'default' })
       .then(r => { if (!r.ok) throw new Error(файл + ': ' + r.status); return r.json(); })
       .catch(e => { delete кэш[файл]; throw e; });
   }
@@ -216,7 +216,7 @@ async function старт() {
   const х = (location.hash || '').slice(1);
   if (EF.разделы[х]) ВКЛ = х;
   рисоватьМеню();
-  версияВоркера();
+  setTimeout(версияВоркера, 800);
   try {
     EF.БАЗА = await EF.грузить('ef-db.json');
   } catch (e) {

@@ -243,21 +243,79 @@
       .sort((a, b) => (Date.parse(b.t) || 0) - (Date.parse(a.t) || 0));
   }
 
+  function playPost(url) {
+    const dlg = эл('dialog');
+    dlg.id = 'tgPlayer';
+    const bar = эл('header'), link = эл('a', '', 'Открыть в Telegram ↗'), close = эл('button', '', 'Закрыть ×');
+    link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    close.onclick = () => dlg.close();
+    bar.append(link, close);
+    const frame = эл('iframe');
+    frame.title = 'Видеозапись Telegram';
+    frame.allow = 'fullscreen; picture-in-picture';
+    frame.src = url + '?embed=1&mode=tme&dark=1';
+    dlg.append(bar, frame); document.body.appendChild(dlg);
+    dlg.onclose = () => dlg.remove();
+    dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
+    dlg.showModal();
+  }
+  function media(img, src, fail) {
+    // Прокси проверяет Referer. При сбое одного домена пробуем второй.
+    const u = new URL(src);
+    const alt = API.find(base => base !== u.origin);
+    // Превью роликов часто без расширения. Старый прокси принимает только .jpg/.png.
+    const raw = API.includes(u.origin) && u.pathname === '/api/tgimg' && u.searchParams.get('u');
+    if (raw && /^https:\/\/cdn\d*\.telesco\.pe\/file\/[a-zA-Z0-9_-]+$/.test(raw)) {
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = fail;
+      img.src = raw;
+      return;
+    }
+    img.referrerPolicy = 'origin';
+    img.onerror = () => {
+      if (u.pathname === '/api/tgimg' && API.includes(u.origin) && alt && !img.dataset.retry) {
+        img.dataset.retry = '1'; img.src = alt + u.pathname + u.search;
+      } else fail();
+    };
+    img.src = u.href;
+  }
   function карточка(p) {
     const a = эл('a', 'nc');
     a.href = https(p.url) || '#'; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.dataset.g = p.g;
     const новый = Date.parse(p.t) > (видели[p.g] || 0) && (видели[p.g] || 0) > 0;
     if (новый) a.appendChild(эл('span', 'nw', 'NEW'));
-    if (https(p.img)) {
+    if (p.video || https(p.img)) {
       const im = эл('div', 'im');
-      im.style.backgroundImage = 'url("' + https(p.img).replace(/"/g, '%22') + '")';
+      im.dataset.game = ИГРЫ[p.g] || 'Telegram';
+      const fallback = () => p.video ? im.classList.add('fallback') : im.remove();
       a.appendChild(im);
+      if (p.video) {
+        fallback();
+        const canPlay = /^https:\/\/t\.me\/[A-Za-z0-9_]+\/\d+$/.test(p.url);
+        im.appendChild(эл('span', 'play', canPlay ? 'Смотреть видео' : 'В Telegram'));
+        if (canPlay) a.onclick = e => {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault(); playPost(p.url);
+        };
+      }
+      if (https(p.img)) {
+        const cover = эл('img','cover'); cover.alt = ''; cover.loading = 'lazy';
+        cover.onload = () => im.classList.remove('fallback');
+        im.prepend(cover);
+        media(cover, p.img, () => { cover.remove(); fallback(); });
+      } else fallback();
     }
     const bd = эл('div', 'bd');
     const who = эл('div', 'who');
-    if (https(p.chPhoto)) { const i = эл('img'); i.src = https(p.chPhoto); i.alt = ''; i.loading = 'lazy'; i.referrerPolicy = 'no-referrer'; who.appendChild(i); }
+    const av = эл('span', 'av', (p.chTitle || '?').slice(0,1).toUpperCase());
+    who.appendChild(av);
+    if (https(p.chPhoto)) {
+      const i = эл('img'); i.alt = '';
+      i.onload = () => av.replaceChildren(i);
+      media(i, p.chPhoto, () => i.remove());
+    }
     who.appendChild(эл('span', 'gm', ИГРЫ[p.g] || p.g));
-    if (p.video) who.appendChild(эл('span', 'vd', '▶ видео'));
+
     who.appendChild(эл('span', '', p.chTitle));
     who.appendChild(эл('u', '', когда(p.t)));
     bd.appendChild(who);
@@ -267,7 +325,7 @@
     if (заг) bd.appendChild(эл('div', 'h', заг.length > 140 ? заг.slice(0, 140) + '…' : заг));
     const тело = строки.join('\n').trim();
     if (тело) bd.appendChild(эл('div', 't', тело));
-    if (!заг && !тело && p.video) bd.appendChild(эл('div', 't', 'видео'));
+
     bd.appendChild(эл('div', 'ft', 'Открыть в Telegram →'));
     a.appendChild(bd);
     return a;
