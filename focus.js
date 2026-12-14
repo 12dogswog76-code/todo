@@ -46,12 +46,15 @@ get('zzz-events.json').then(d=>{rows=d.events||[];loaded=true;refresh()});
 setInterval(()=>{if(!document.hidden)refresh()},60000);
 
 if(panel){
- const fk='ax-save-'+uid;
+ const planKey=()=>'ax-save-'+(localStorage.getItem(key+'_uid')||'');
+ let lastRead='',lastKey='';
+ const channels=['2001','3001'];
+ const latest=d=>Math.max(...channels.map(k=>+d['at'+k]||0));
  window.drawForecast=()=>{
  const box=by('pullBox');if(!box)return;
  by('forecast')?.remove();
- const d=raw(fk),end=new Date(Date.now()+21*86400000).toISOString().slice(0,10);
- box.insertAdjacentHTML('afterbegin','<section class="ax" id="forecast"><div class="tilex"><div class="rowx"><strong>Цель на баннер</strong><a target="_blank" rel="noopener" href="https://act.hoyolab.com/zzz/event/gacha-record/index.html?lang=ru-ru">История HoYoLAB ↗</a></div><div class="rowx"><input class="fillx" id="axName" placeholder="Кого коплю" value="'+e(d.name)+'"><label>До <input type="date" id="axUntil" value="'+e(d.until||end)+'"></label></div><div class="rowx"><label>Полихромы <input id="axPoly" style="width:95px" type="number" min="0" value="'+(+d.poly||0)+'"></label><label>Кассеты <input id="axTapes" style="width:75px" type="number" min="0" value="'+(+d.tapes||0)+'"></label></div><div id="axTotal"></div><details><summary>Гаранты из хроники · уточнить</summary><p>Проверь UID и канал после входа. Укажи остаток до S или нажми значок расширения AlexTask 1.9 на русской странице HoYoLAB в этом браузере. Переносится остаток текущего канала. Гарант лимитки отметь отдельно. Пустое поле берёт историю.</p>'+['2001','3001'].map((k,i)=>'<div class="rowx">'+(i?'Амплификатор':'Агент')+' <input style="width:80px" type="number" min="1" max="'+(90-i*10)+'" id="rem'+k+'" value="'+e(d[k]??'')+'" placeholder="до S"><label><input type="checkbox" id="gu'+k+'" '+(d['g'+k]?'checked':'')+'> Гарант лимитки</label></div>').join('')+'</details><small>План при полном выполнении ежедневок и эндгейма. Учтены настройки магазина и пропуска. Из хроники учтены только активные события, заканчивающиеся до цели. Будущие подарки не заложены.</small></div></section>');
+ const fk=planKey(),d=raw(fk),end=new Date(Date.now()+21*86400000).toISOString().slice(0,10);
+ box.insertAdjacentHTML('afterbegin','<section class="ax" id="forecast"><div id="axReceipt" role="status" aria-live="polite"></div><div class="tilex"><div class="rowx"><strong>Цель на баннер</strong><a target="_blank" rel="noopener" href="https://act.hoyolab.com/zzz/event/gacha-record/index.html?lang=ru-ru">История HoYoLAB ↗</a></div><div class="rowx"><input class="fillx" id="axName" placeholder="Кого коплю" value="'+e(d.name)+'"><label>До <input type="date" id="axUntil" value="'+e(d.until||end)+'"></label></div><div class="rowx"><label>Полихромы <input id="axPoly" style="width:95px" type="number" min="0" value="'+(+d.poly||0)+'"></label><label>Кассеты <input id="axTapes" style="width:75px" type="number" min="0" value="'+(+d.tapes||0)+'"></label></div><div id="axTotal"></div><details><summary>Гаранты из хроники · уточнить</summary><p>Проверь UID и канал после входа. Укажи остаток до S или нажми значок расширения AlexTask 1.9 на русской странице HoYoLAB в этом браузере. Переносится остаток текущего канала. Гарант лимитки отметь отдельно. Пустое поле берёт историю.</p>'+['2001','3001'].map((k,i)=>'<div class="rowx">'+(i?'Амплификатор':'Агент')+' <input style="width:80px" type="number" min="1" max="'+(90-i*10)+'" id="rem'+k+'" value="'+e(d[k]??'')+'" placeholder="до S"><label><input type="checkbox" id="gu'+k+'" '+(d['g'+k]?'checked':'')+'> Гарант лимитки</label></div>').join('')+'</details><small>План при полном выполнении ежедневок и эндгейма. Учтены настройки магазина и пропуска. Из хроники учтены только активные события, заканчивающиеся до цели. Будущие подарки не заложены.</small></div></section>');
  const opts=(GUIDE?.banners?.list||[]).filter(b=>b.to>=new Date().toLocaleDateString('sv-SE')&&DB?.byId?.[b.id]?.rarity==='S');
  if(opts.length){
  const pick=document.createElement('select');pick.setAttribute('aria-label','Выбор баннера');pick.style.maxWidth='100%';
@@ -60,26 +63,57 @@ if(panel){
  by('axName').before(pick);
  pick.onchange=()=>{const b=opts[pick.value];if(!b)return;by('axName').value=DB.byId[b.id].ru;by('axUntil').value=b.to;calc()}
  }
- by('forecast').firstChild.insertAdjacentHTML('beforeend','<details><summary>M1 или сигнатура · приоритет</summary><p>Если M0 уже есть, сравни механики по гайду агента. Отметь, что решает проблему твоей сборки.</p><div class="rowx"><label><input id="axMind" type="checkbox"> M1 меняет ротацию или даёт команде нужный эффект</label><label><input id="axWeapon" type="checkbox"> Без сигнатуры не хватает статов или нет замены</label></div><b id="axPriority"></b><small>Без расчёта урона. Цена сравнивается по верхней границе круток.</small></details>');
- const calc=()=>{
+ by('forecast').lastElementChild.insertAdjacentHTML('beforeend','<details><summary>M1 или сигнатура · приоритет</summary><p>Если M0 уже есть, сравни механики по гайду агента. Отметь, что решает проблему твоей сборки.</p><div class="rowx"><label><input id="axMind" type="checkbox"> M1 меняет ротацию или даёт команде нужный эффект</label><label><input id="axWeapon" type="checkbox"> Без сигнатуры не хватает статов или нет замены</label></div><b id="axPriority"></b><small>Без расчёта урона. Цена сравнивается по верхней границе круток.</small></details>');
+ function receipt(){
+   const stamp=latest(d);
+   const html=channels.map((k,i)=>{
+     const cap=i?80:90,num=+d[k],at=+d['at'+k]||0;
+     if(!Number.isInteger(num)||num<1||num>cap)return '';
+     const source=at?'HoYoLAB · '+new Date(at).toLocaleString('ru-RU'):'Введено вручную';
+     return '<div class="tilex" style="border-color:var(--acc,#49bb84)"><small>'+(i?'Амплификатор':'Выделенный канал')+' · '+e(source)+'</small><b>До S осталось '+num+' '+plural(num,'крутка','крутки','круток')+'</b><progress value="'+(cap-num)+'" max="'+cap+'"></progress><small>После S · '+(cap-num)+' из '+cap+'</small></div>'
+   }).join('');
+   by('axReceipt').innerHTML=html?'<div class="rowx"><strong>'+(stamp?'Получено из HoYoLAB':'Остаток до S')+'</strong><button type="button" id="editRem">Уточнить гарант</button></div><div class="gridx">'+html+'</div><p class="subx">Перенесён только счётчик до S. История круток ведётся отдельно. Если следующий S гарантированно лимитный, отметь это в настройках гаранта.</p>':'';
+   if(by('editRem'))by('editRem').onclick=()=>{const box=by('rem2001').closest('details');box.open=true;box.scrollIntoView({block:'center'})};
+   lastKey=fk;lastRead=localStorage.getItem(fk)||'';
+ }
+ const calc=(ev)=>{
+ if(planKey()!==fk)return window.drawForecast();
+ if(ev?.target?.id?.startsWith('rem'))delete d['at'+ev.target.id.slice(3)];
+ for(const k of channels){d[k]=by('rem'+k).value;d['g'+k]=by('gu'+k).checked}
+
  const n=id=>Math.max(0,Math.floor(+by(id).value||0));
  Object.assign(d,{name:by('axName').value,until:by('axUntil').value,poly:n('axPoly'),tapes:n('axTapes')});
  const deadline=new Date(d.until+'T23:59:59').getTime()/1000;
+ save(fk,d);receipt();
  if(!(deadline>now())){by('axTotal').textContent='Выбери будущую дату';return}
  const c=planCalc(deadline),total=Math.floor((d.poly+c.poly)/160)+d.tapes;
  const costs=[];const options=['2001','3001'].map((k,i)=>{
  const st=pullStat(k),cap=90-i*10;
- d[k]=by('rem'+k).value;d['g'+k]=by('gu'+k).checked;
  if(d[k]&&!by('rem'+k).checkValidity())return 'Проверь остаток до S';
  const need=(+d[k]||Math.max(0,cap-st.pity))+((d[k]?d['g'+k]:st.guar)?0:cap);
- costs.push(need);return (i?'Сигнатура':'Агент / M1')+' · до '+need+' круток'+(!d[k]&&!st.total?' с нуля':'')+' · '+(total>=need?'запас '+(total-need):'не хватает '+(need-total))
- });save(fk,d);
+ costs.push(need);return (i?'Сигнатура':'Агент / M1')+' · до лимитного S максимум '+need+' '+plural(need,'крутка','крутки','круток')+(!d[k]&&!st.total?' с нуля':'')+' · '+(total>=need?'запас '+(total-need):'не хватает '+(need-total))
+ });
  const m=by('axMind').checked,w=by('axWeapon').checked;
  by('axPriority').textContent=costs.length!==2?'Проверь данные гарантов':!m&&!w?'Сохрани крутки до сравнения эффектов':m&&w&&costs[0]===costs[1]?'Цена одинакова. Сравни эффекты в гайде.':((m&&(!w||costs[0]<costs[1]))?'M1':'Сигнатура')+(m&&w?' · меньше круток до гаранта':' · закрывает выбранную цель');
  by('axTotal').innerHTML='<b>До '+e(d.until)+' ≈ '+total+' '+plural(total,'крутка','крутки','круток')+'</b> · накопишь ещё '+c.poly+' полихромов в эквиваленте<br>'+options.join('<br>')+'<p class="subx">Два отдельных сценария для одной копии при проигрыше без гаранта. M1 предполагает, что M0 уже есть.</p>'
  };by('forecast').oninput=calc;calc();
  };
- window.addEventListener('ax-pity',()=>{if(menuCur!=='pull')menuOpen('pull');else window.drawForecast()});
+ function transferred(){
+   const d=raw(planKey());
+   if(!latest(d))return;
+   if(menuCur!=='pull')menuOpen('pull');else window.drawForecast();
+   requestAnimationFrame(()=>by('axReceipt')?.scrollIntoView({block:'start'}))
+ }
+ window.addEventListener('ax-pity',transferred);
+ function syncTransfer(){
+   const k=planKey();
+   if(menuCur==='pull'&&(lastKey!==k||lastRead!==(localStorage.getItem(k)||''))){
+     if(latest(raw(k)))transferred();else window.drawForecast()
+   }
+ }
+ window.addEventListener('focus',syncTransfer);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncTransfer()});
+ window.addEventListener('storage',v=>{if(v.key===planKey())syncTransfer()});
  if(by('pullBox')?.children.length)window.drawForecast();
  return
 }

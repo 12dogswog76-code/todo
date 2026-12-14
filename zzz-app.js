@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v315';
+const APP_VER = 'v316';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -8968,8 +8968,8 @@ function drawPlan() {
 function drawPulls() {
   const box = $('pullBox');
   if (!box) return;
-  let h = '<div class="cmp-top">' +
-    '<input type="text" id="pullUrl" placeholder="Ссылка из игры (её даёт zzz-signal.ps1)">' +
+  let h = '<h3>История круток · отдельный импорт</h3><div class="cmp-top">' +
+    '<input type="text" id="pullUrl"  placeholder="Ссылка из игры (её даёт zzz-signal.ps1)">' +
     '<button id="pullGo">Загрузить</button>' +
     (PULLS.list.length ? '<button id="pullWipe" class="ghost2" title="Забыть всё и ' +
       'загрузить историю заново">сбросить</button>' : '') +
