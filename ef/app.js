@@ -17,7 +17,7 @@
 (function () {
 'use strict';
 
-const APP_VER = 'v52';
+const APP_VER = 'v53';
 const ВОРКЕР = 'https://alextask-push.12dogswog76.workers.dev';
 const API = ['https://api.alextask.ru', ВОРКЕР];
 const РАЗБОР = 'https://www.prydwen.gg/arknights-endfield/characters/';
@@ -247,8 +247,7 @@ function свежесть() {
   const д = EF.возрастБазы();
   if (д == null || д <= 14) return '';
   return '<div class="verdict" style="margin-bottom:14px;border-color:rgba(245,158,11,.5)"><b style="color:var(--warn)">данные ' +
-    д + ' дн.</b>База собрана ' + эк(EF.БАЗА.собрано) + '. Если вышел патч — свежая выгрузка endfieldtools ' +
-    'и <span class="hl">python build-ef-eft.py</span> в папке ef (PowerShell).</div>';
+    д + ' дн.</b>База собрана ' + эк(EF.БАЗА.собрано) + '. Агент проверит выгрузку endfieldtools при следующем запуске.</div>';
 }
 
 // ── профиль enka ────────────────────────────────────────────────────────────
@@ -362,7 +361,14 @@ EF.раздел('ops', {
     // заголовок «Операторы» убран 29.10.2026 по слову владельца
     $('head').innerHTML = '';
     $('fbar').innerHTML = фильтрыОператоров();
-    $('body').innerHTML = витрина();
+    $('body').innerHTML = '<div id="nextEF" class="ax"></div>'+витрина();
+    const box=$('nextEF');
+    const fill=()=>{
+      if(!box.isConnected||!КАЛ)return;
+      const list=[...(КАЛ.events||[]),...(КАЛ.banners||[])].filter(x=>x.to&&сроки(x.from,x.to)&&!сроки(x.from,x.to).скоро).sort((a,b)=>a.to.localeCompare(b.to)).slice(0,3);
+      if(list.length)box.innerHTML='<div class="gridx">'+list.map(x=>'<button class="tilex" data-tab="cal"><small>'+эк(сроки(x.from,x.to).текст)+'</small><b>'+эк(КАЛЕВ?.ev?.[x.name]||КАЛРУ?.оп?.[x.name]||КАЛРУ?.ор?.[x.name]||x.name)+'</b></button>').join('')+'</div>'
+    };
+    if(КАЛ)fill();else календарьЗабрать(false).then(fill);
     EF.подвал('Данные: открытая база <a class="lnk" href="' + ЕФТ + '" target="_blank" rel="noopener">endfieldtools.dev</a> ' +
       '(с разрешения автора), тиры и составы — разборы prydwen.gg. База собрана ' + эк(EF.БАЗА.собрано) + '.');
   },
@@ -413,12 +419,21 @@ EF.раздел('team', {
       const ключ = k.split(',').map(s => s.trim()).sort().join('|');
       if (!видел.has(ключ)) { видел.add(ключ); все.push(k); }
     }));
+    const доступно=new Map();
+    if(EF.ПРОФ)for(const k of все){
+      const team=k.split(',').map(x=>найтиИмя(x.trim()));
+      if(team.some(x=>!x))continue;
+      const missing=team.filter(x=>!EF.мой(x.id));
+      if(missing.length===1)доступно.set(missing[0],(доступно.get(missing[0])||0)+1)
+    }
+    const совет=[...доступно].sort((a,b)=>b[1]-a[1]).slice(0,4);
     const мои = все.filter(k => доляМоих(k) === 1);
     const почти = все.filter(k => доляМоих(k) >= 0.75 && доляМоих(k) < 1);
     const прочие = все.filter(k => доляМоих(k) < 0.75);
     EF.шапка('team.builder', 'Команды', все.length, 'составов');
     const блок = (сп, имя, п) => !сп.length ? '' : EF.блок(имя, п) + '<div class="wide" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">' + сп.map(EF.команда).join('') + '</div>';
     $('body').innerHTML = (EF.ПРОФ ? '' : '<div class="hint" style="margin:0 0 10px">Подключи профиль — составы разойдутся на «собираются» и «не хватает».</div>') +
+      (совет.length?'<div class="ax"><strong>Кто откроет больше готовых составов</strong><div class="rowx">'+совет.map(([c,n])=>'<button data-op="'+эк(c.id)+'">'+эк(c.имяРу)+' · +'+n+'</button>').join('')+'</div></div>':'')+
       блок(мои, 'Собираются полностью', мои.length + ' из ' + все.length) +
       блок(почти, 'Не хватает одного', почти.length + '') +
       блок(прочие, EF.ПРОФ ? 'Остальные' : 'Все составы', прочие.length + '');
@@ -1638,7 +1653,14 @@ document.addEventListener('click', e => {
     if (п === 'свои') Ф.свои = !Ф.свои;
     else { const v = п === 'редкость' ? +д.v : д.v; Ф[п] = Ф[п] === v ? (п === 'редкость' ? 0 : '') : v; }
     $('fbar').innerHTML = фильтрыОператоров();
-    $('body').innerHTML = витрина();
+    $('body').innerHTML = '<div id="nextEF" class="ax"></div>'+витрина();
+    const box=$('nextEF');
+    const fill=()=>{
+      if(!box.isConnected||!КАЛ)return;
+      const list=[...(КАЛ.events||[]),...(КАЛ.banners||[])].filter(x=>x.to&&сроки(x.from,x.to)&&!сроки(x.from,x.to).скоро).sort((a,b)=>a.to.localeCompare(b.to)).slice(0,3);
+      if(list.length)box.innerHTML='<div class="gridx">'+list.map(x=>'<button class="tilex" data-tab="cal"><small>'+эк(сроки(x.from,x.to).текст)+'</small><b>'+эк(КАЛЕВ?.ev?.[x.name]||КАЛРУ?.оп?.[x.name]||КАЛРУ?.ор?.[x.name]||x.name)+'</b></button>').join('')+'</div>'
+    };
+    if(КАЛ)fill();else календарьЗабрать(false).then(fill);
     return;
   }
   if (д.fo) {

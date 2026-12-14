@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v314';
+const APP_VER = 'v315';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -3418,9 +3418,9 @@ function adviceSubPids(a, p, targets) {
   SUB_OPTS.map(o => o[0]).sort((x, y) => (w[PROP2STAT[y]] || 0) - (w[PROP2STAT[x]] || 0)).forEach(add);
   return out;
 }
-function adviceRollProfile(pid, rolls, priority) {
+function adviceRollProfile(pid, rolls, priority, main) {
   const out = [{ p: pid, v: subBase(pid), l: rolls }], others = priority.filter(x => x !== pid).slice(0, 3);
-  SUB_OPTS.forEach(o => { if (others.length < 3 && others.indexOf(o[0]) < 0 && o[0] !== pid) others.push(o[0]); });
+  SUB_OPTS.forEach(o => { if (o[0] !== main && others.length < 3 && others.indexOf(o[0]) < 0 && o[0] !== pid) others.push(o[0]); });
   others.forEach(x => out.push({ p: x, v: subBase(x), l: 1 }));
   let left = ADVICE_INITIAL_SUBS + ADVICE_UPGRADES - out.reduce((sum, s) => sum + s.l, 0);
   for (let i = 1; left > 0 && i < out.length; i++) {
@@ -3432,15 +3432,15 @@ function adviceRollProfile(pid, rolls, priority) {
   out[3].u = 1;
   return out;
 }
-function adviceProfiles(a, p, old, targets) {
-  const priority = adviceSubPids(a, p, targets), out = [], seen = {};
+function adviceProfiles(a, p, old, targets, main) {
+  const priority = adviceSubPids(a, p, targets).filter(x=>x!==main), out = [], seen = {};
   const add = subs => {
     const key = JSON.stringify((subs || []).map(s => [s.p, s.l]).sort());
     if (!seen[key]) { seen[key] = 1; out.push(subs); }
   };
   if (old && old.subs && old.subs.length) add(JSON.parse(JSON.stringify(old.subs)));
   priority.slice(0, 6).forEach(pid => {
-    for (let rolls = 1; rolls <= ADVICE_MAX_SUB_ROLLS; rolls++) add(adviceRollProfile(pid, rolls, priority));
+    for (let rolls = 1; rolls <= ADVICE_MAX_SUB_ROLLS; rolls++) add(adviceRollProfile(pid, rolls, priority, main));
   });
   const top = priority.slice(0, 4);
   if (top.length === 4) add(top.map((pid, ix) => ({ p: pid, v: subBase(pid), l: 2, u: ix === 3 ? 1 : 0 })));
@@ -3454,18 +3454,33 @@ function adviceCandidateSets(cfg, old) {
   }
   return DB.suits.map(s => +s.id);
 }
-function adviceCandidates(a, p, cfg, base, targets, baseT) {
+function adviceCandidates(a, p, cfg, base, targets, baseT, farm) {
   const bySlot = {};
   for (let slot = 1; slot <= 6; slot++) {
     const all = [], old = base.filter(x => x.slot === slot)[0] || null;
     const mains = (MAIN_OPTS[slot] || []).filter(o => adviceMainOk(a, p, cfg, { slot: slot, mainP: o[0] }));
-    const sets = adviceCandidateSets(cfg, old), profiles = adviceProfiles(a, p, old, targets);
-    sets.forEach(suit => mains.forEach(main => profiles.forEach(subs => {
+    const sets = adviceCandidateSets(cfg, old);
+    const profilesByMain=new Map(mains.map(m=>[m[0],adviceProfiles(a,p,old,targets,m[0])]));
+    const before=adviceMetrics(a,p,targets,baseT,baseT), basePenalty=adviceSetPenalty(base,cfg,a,p);
+    let best=null;
+    sets.forEach(suit => mains.forEach(main => profilesByMain.get(main[0]).forEach(subs => {
+      if(subs.some(x=>String(x.p)===main[0]))return;
       const d = { slot: slot, suit: +suit, lvl: 15, mainP: main[0], mainV: main[2], subs: JSON.parse(JSON.stringify(subs)) };
       if (adviceFingerprint(d) === adviceFingerprint(old)) return;
       const discs = base.filter(x => x.slot !== slot).concat(d);
       const T = adviceTotals(a, p, discs), m = adviceMetrics(a, p, targets, T, baseT);
       const state = { m: m, setPenalty: adviceSetPenalty(discs, cfg, a, p) };
+      // Одиночная замена. Не жертвуем достигнутым минимумом и бонусами комплекта.
+      const ok=state.setPenalty<=basePenalty && Object.keys(targets).every(k=>
+        m.deficits[k] && before.deficits[k] && m.deficits[k].floor<=before.deficits[k].floor+.001 &&
+        (!targets[k].manual||m.deficits[k].miss<=before.deficits[k].miss+.001));
+      if(ok){
+        const benefit=before.miss-m.miss+2*(before.floorMiss-m.floorMiss)+2*(before.manualMiss-m.manualMiss);
+        const quality=discScore(d,modKeys(a.id,p),priOf(a.id,p),statWeights(a,p))?.good||0;
+        const effort=(slot<=3?1:1.75+0.12*(MAIN_OPTS[slot].length-mains.length))*(1+Math.max(0,quality-4)*.45);
+        const score=benefit/effort;
+        if(score>.01&&(!best||score>best.score))best={slot,score,d,benefit,effort,T,old};
+      }
       all.push({ d: d, key: adviceFingerprint(d), T: T, m: m, score: adviceBeamScore(state) });
     })));
     all.sort((x, y) => x.score - y.score);
@@ -3476,6 +3491,7 @@ function adviceCandidates(a, p, cfg, base, targets, baseT) {
       all.slice().sort((x, y) => ((+y.T[k] || 0) - (+x.T[k] || 0))).slice(0, 2).forEach(add);
     });
     [cfg.set4, cfg.set2].forEach(sid => { if (sid) add(all.filter(c => +c.d.suit === +sid)[0]); });
+    if(best)farm.push(best);
     bySlot[slot] = picked;
   }
   return bySlot;
@@ -3486,7 +3502,8 @@ function adviceSearch(a, p) {
   const empty = { targets: targets, cfg: cfg, base: base, baseT: baseT, baseM: baseM,
                   exact: [], acceptable: [], near: [], candidates: 0, ms: 0 };
   if (!Object.keys(targets).length) return empty;
-  const candidates = adviceCandidates(a, p, cfg, base, targets, baseT);
+  empty.farm=[];
+  const candidates = adviceCandidates(a, p, cfg, base, targets, baseT,empty.farm);
   const count = Object.keys(candidates).reduce((n, slot) => n + candidates[slot].length, 0);
   let beam = [{ discs: base, changes: [], used: {}, mask: 0, T: baseT, m: baseM,
                 setPenalty: adviceSetPenalty(base, cfg, a, p) }];
@@ -3546,8 +3563,8 @@ function adviceGoalText(k, t) {
   const range = t.min === t.want ? adviceFmt(k, t.want) : adviceFmt(k, t.min) + '–' + adviceFmt(k, t.want);
   return (t.manual ? 'ручная: ' : '') + range;
 }
-function adviceChoices(r) {
-  const baseQuality = adviceQuality(DB.byId[curId], P(curId), r.base);
+function adviceChoices(r,a,p) {
+  const baseQuality = adviceQuality(a,p,r.base);
   const useful = x => r.baseM.exact ? (x.m.gain > 0.001 || x.quality > baseQuality) :
     (r.baseM.floorOk ? x.m.miss < r.baseM.miss - 0.001 : x.m.floorMiss < r.baseM.floorMiss - 0.001);
   let pool = (r.exact.length ? r.exact : (r.acceptable.length ? r.acceptable : r.near)).filter(useful);
@@ -3647,7 +3664,13 @@ function adviceHtml(a, p) {
       esc(statRu(k)) + (t.manual ? '<i>ручная</i>' : '') + '</span><b>' + esc(adviceFmt(k, cur)) + '</b>' +
       '<u>' + esc(adviceGoalText(k, t)) + '</u></div>';
   }).join('') + '</div>' + adviceConfigHtml(a, p, r.cfg);
-  ADVICE_VIEW = adviceChoices(r);
+  const farm=(r.farm||[]).sort((a,b)=>b.score-a.score);
+  h+='<div class="ax"><div class="tilex"><b>Что фармить первым</b>'+ (farm.slice(0,3).map(({slot,d,T,old},i)=>{
+    const changes=keys.filter(k=>Math.abs(T[k]-r.baseT[k])>.0001).map(k=>esc(statRu(k))+' '+esc(adviceFmt(k,r.baseT[k]))+' → '+esc(adviceFmt(k,T[k]))).join(' · ');
+    const target=d.subs.map(s=>esc(mainName(s.p))+' ×'+s.l).join(', ');
+    return '<details '+(i?'':'open')+'><summary>№ '+slot+' · '+esc(mainName(d.mainP))+' · '+(slot<=3?'фиксированная основа':'нужна подходящая основа')+'</summary><p>'+esc(DB.suits.find(x=>x.id==d.suit)?.ru||d.suit)+' · '+target+'</p><small>'+changes+'</small></details>'
+  }).join('')||'Одиночная замена не улучшает цели при этих ограничениях.')+'<small>Оценка по сокращению недобора, редкости основы и числу полезных проков. Минимумы и требования к сетам не ухудшаются. Это ориентир, без расчёта шансов выпадения.</small></div></div>';
+  ADVICE_VIEW = adviceChoices(r,a,p);
   if (ADVICE_VIEW.length) {
     h += ADVICE_VIEW.map((item, ix) => adviceVariantHtml(a, p, r, item, ix)).join('');
   } else {
@@ -6353,6 +6376,7 @@ $('rebuildDb').onclick = async () => {
 // раскрывается вправо, колонка остаётся на месте.
 const MENU = [
   // Порядок задан владельцем 08.11: от регулярных разделов к служебным.
+  { k: 'events', p: 'eventsPanel', i: '◷', n: 'События', d: 'Календарь EU и награды' },
   { k: 'banner', p: 'bannerPanel', i: '🎟', n: 'Баннеры',         d: 'Кто сейчас и кто дальше' },
   { k: 'codes',  p: 'codePanel',   i: '🎁', n: 'Промокоды',        d: 'Активные коды и что уже введено' },
   { k: 'todo',   p: 'todoPanel',   i: '🎯', n: 'Кого качать',     d: 'Сильные, но недоделанные' },
@@ -6477,6 +6501,7 @@ function menuGo(k) {
   if (k === 'mod')    drawModTable();
   if (k === 'gear')   drawGear();
   if (k === 'pull')   { drawPulls(); planAuto(); }
+  if (k === 'events') { planAuto(); window.refreshFocus?.(); }
   if (k === 'banner') drawBanners();
   if (k === 'codes')  { drawCodes(); if (!codesLive) loadCodes(false); }
   if (k === 'end')    { drawEndgame(); runsAuto(); }
@@ -8629,6 +8654,7 @@ async function noteLoad() {
   // Пропуск в игре виден напрямую — галочку в прогнозе круток можно не трогать
   // руками. Ставим только когда пропуск действительно открыт: снимать чужую
   // отметку по отсутствию флага не будем, вдруг человек ведёт учёт сам.
+  if(NOTE.energy)try{localStorage.setItem('ax-note-'+uid,JSON.stringify({at:NOTE.at,energy:NOTE.energy}))}catch{}
   if (NOTE.pass && NOTE.pass.on && NOTE.pass.exp) {
     const from = new Date(NOTE.pass.exp * 1000 - 30 * 86400000);
     passSave({ on: 1, from: ymd(from), months: 1 });
@@ -8718,13 +8744,15 @@ async function planLoad(quiet) {
     { headers: Object.assign({ 'Accept': 'application/json' }, hoyoCkHead()) }, 30000);
   const d = res.ok ? res.data : null;
   if (!d || d.error || !Array.isArray(d.acts)) return null;
-  PLAN = { acts: d.acts, banners: d.banners || [], at: Date.now() };
+  PLAN = { uid:uid, acts: d.acts, banners: d.banners || [], at: Date.now() };
   try { localStorage.setItem(LS_PLAN, JSON.stringify(PLAN)); } catch (e) {}
   if (!quiet && menuCur === 'pull') drawPulls();
+  window.refreshFocus?.();
   return PLAN;
 }
 function planAuto() {
   if (!localStorage.getItem(LS + '_uid')) return;
+  if (PLAN?.uid && PLAN.uid!==localStorage.getItem(LS+'_uid')) PLAN=null;
   if (PLAN && Date.now() - (PLAN.at || 0) < PLAN_FRESH) return;
   planLoad(false);
 }
@@ -8825,13 +8853,13 @@ function endLeft(kind, now, end) {
   return n;
 }
 
-function planCalc() {
-  if (!PLAN || !PLAN.acts) return null;
+function planCalc(until) {
+  if (!until && (!PLAN || !PLAN.acts)) return null;
   const now = Math.floor(Date.now() / 1000);
   // Событие с истёкшим сроком уже ничего не даст, даже если награда не забрана.
-  const live = PLAN.acts.filter(a => (a.all || 0) > (a.got || 0) && (!a.to || a.to > now));
+  const live = (PLAN?.acts || []).filter(a => (!until || ((!a.from || a.from <= now) && a.to && a.to <= until)) && (a.all || 0) > (a.got || 0) && (!a.to || a.to > now));
   const evt = live.reduce((s, a) => s + ((a.all || 0) - (a.got || 0)), 0);
-  const end = planPatchEnd();
+  const end = until || planPatchEnd();
   const days = end ? Math.max(0, Math.ceil((end - now) / 86400)) : 0;
 
   // дни, которые попадают и в остаток патча, и в срок пропуска
@@ -9018,6 +9046,7 @@ function drawPulls() {
   pullBind();
 }
 function pullBind() {
+  window.drawForecast?.();
   // Поля пропуска. При включении подставляем сегодняшний день: чаще всего его
   // и покупают в день, когда вспомнили про галочку.
   if ($('passOn')) $('passOn').onchange = e => {

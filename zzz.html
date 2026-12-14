@@ -2512,6 +2512,7 @@
 </style>
 <!-- новый облик (редизайн 28.10.2026): последним, перекрывает стили выше -->
 <link rel="stylesheet" href="design.css?v=28">
+<link rel="stylesheet" href="focus.css?v=1">
 </head>
 <body>
 <div class="bgroll" aria-hidden="true"><div class="bgroll-in">
@@ -2567,7 +2568,7 @@
 
   <div id="main" style="display:none">
     <div class="sum" id="summary"></div>
-    <div class="fil" id="filters"></div>
+    <div id="urgentZ"></div><div class="fil" id="filters"></div>
     <div class="grid" id="grid"></div>
     <div class="empty" id="emptyMsg" style="display:none">Под эти фильтры никто не подходит</div>
   </div>
@@ -2754,6 +2755,7 @@
     </div>
     <div id="codeBody"><div class="empty">загружаю…</div></div>
   </div>
+  <div class="panel" id="eventsPanel"></div>
   <div class="panel" id="bannerPanel"><div id="bannerBox"></div></div>
   <div class="panel" id="endPanel"><div id="endBox"></div></div>
   <div class="panel" id="histPanel"><div id="histBox"></div></div>
@@ -2902,7 +2904,8 @@
   </div>
 </div></div>
 
-<script src="zzz-app.js?v=314" defer></script>
+<script src="zzz-app.js?v=315" defer></script>
+<script src="focus.js?v=1" defer></script>
 <script src="menu.js?v=7" defer></script>
 <script src="install.js?v=3" defer></script>
 <script src="states.js?v=1" defer></script>

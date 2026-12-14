@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v48';
+const CACHE = 'moi-dela-v49';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -37,7 +37,7 @@ const ASSETS = ['./', './index.html', './money.html', './zzz.html', './zzz-db.js
                 './zzz-extra.json', './zzz-guide.json', './manifest.json', './icon.svg',
                 './manifest-zzz.json',
                 './todo-app.js', './money-app.js', './zzz-app.js',
-                './app.html', './app-shell.js', './app-news.js', './manifest-app.json',
+                './app.html', './app-shell.js', './app-news.js', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
                 // оболочка: арты плиток и шрифты (берутся из NTE)
                 './img/app/zzz.webp', './img/app/nte.webp', './img/app/ef.webp', './img/app/mark.svg', './img/app/favicon.svg', './img/app/icon.svg', './img/app/icon-192.png',
                 './nte/fonts/oswald-cyr.woff2', './nte/fonts/oswald-latin.woff2',

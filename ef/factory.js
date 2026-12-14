@@ -71,7 +71,7 @@ function узелСхемы(id, у) {
   return '<div class="fc-n">' + EF.фишка(id, null, true) + '<div><b>' + эк(EF.пр(id).н) + '</b>' +
     '<i>' + чис(у.с, 2) + '/мин' + (у.маш ? ' · ' + эк(машина(у.маш).н) + ' × ' + чис(у.м, 2) : '') + '</i>' + выборы + '</div></div>';
 }
-let ОТКР = null, СКОР = 10;
+let ОТКР = null, СКОР = 10, ПАРТИЯ=100;
 function открыть(id) {
   ОТКР = id;
   const п = EF.пр(id);
@@ -81,7 +81,11 @@ function открыть(id) {
   const кол = [];
   if (делают.length) схема(id, СКОР, new Set(), итог, кол);
   const ПОДП = i => i === 0 ? 'сырьё' : (i === кол.length - 1 ? 'итог' : 'шаг ' + i);
-  const машинЦелых = Object.values(итог.машины).reduce((s, n) => s + Math.ceil(n - 1e-9), 0);
+  // Разные рецепты одного типа машины требуют отдельных линий.
+  const линии=кол.flatMap(слой=>Object.entries(слой)).filter(([,x])=>x.маш);
+  const машинЦелых=линии.reduce((s,[,x])=>s+Math.ceil(x.м-1e-9),0);
+  итог.энергия=линии.reduce((s,[,x])=>s+Math.ceil(x.м-1e-9)*(машина(x.маш).эн||0),0);
+  const партия='<div class="ax"><label>Нужно штук <input id="fqty" type="number" min="1" value="'+ПАРТИЯ+'"></label> · около '+чис(ПАРТИЯ/СКОР,1)+' мин в установившемся режиме<div class="rowx">'+Object.entries(итог.сырьё).map(([id,q])=>'<span class="tilex">'+эк(EF.пр(id).н)+' × '+Math.ceil(q*ПАРТИЯ/СКОР-1e-9)+'</span>').join('')+'</div><small>Расход пропорционален потоку, без запаса на запуск и округления промежуточных партий.</small></div>';
   const строки = сп => '<div class="fc-rows">' + сп.map(строкаРецепта).join('') + '</div>';
   EF.открыть(
     '<div class="fc-hd">' + EF.фишка(id) + '<div><h2 class="r' + п.р + '">' + эк(п.н) + '</h2>' +
@@ -89,7 +93,7 @@ function открыть(id) {
       ((ПО_ВХОДУ[id] || []).length ? ' · идёт ещё в ' + ПО_ВХОДУ[id].length : '') + '</i></div></div>' +
     (делают.length
       ? '<div class="sec full"><div class="fc-sp"><span>Скорость на выходе</span><input class="inp num" type="number" min="0.1" step="0.5" value="' + СКОР + '" id="fspeed"><span>шт/мин</span></div>' +
-          '<div class="fc-flow">' + кол.map((к, i) => '<div class="fc-col"><small>' + ПОДП(i) + '</small>' +
+          партия+'<div class="fc-flow">' + кол.map((к, i) => '<div class="fc-col"><small>' + ПОДП(i) + '</small>' +
             Object.entries(к).map(([x, у]) => узелСхемы(x, у)).join('') + '</div>').join('<span class="fc-a">→</span>') + '</div>' +
           '<div class="fc-kpi"><div><b>' + машинЦелых + '</b><span>машин</span></div><div><b>' + чис(итог.энергия, 0) + '</b><span>энергии</span></div>' +
             '<div><b>' + Object.keys(итог.сырьё).length + '</b><span>вида сырья</span></div><div class="ok"><b>' + чис(СКОР, 2) + '</b><span>шт/мин на выходе</span></div></div></div>'
@@ -136,6 +140,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'fq' && EF.телоФаб) { СОСТ.поиск = e.target.value; $('body').innerHTML = EF.телоФаб(); }
 });
 document.addEventListener('change', e => {
+  if(e.target.id==='fqty'&&ОТКР){ПАРТИЯ=Math.max(1,Math.ceil(+e.target.value||1));открыть(ОТКР)}
   if (e.target.id === 'fspeed' && ОТКР) { СКОР = Math.max(0.1, +e.target.value || 1); открыть(ОТКР); }
   if (e.target.dataset && e.target.dataset.frcp && ОТКР) { выбор[e.target.dataset.frcp] = e.target.value; открыть(ОТКР); }
 });

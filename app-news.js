@@ -194,7 +194,7 @@
 
   async function забрать(свежее) {
     const пары = всеКаналы();
-    if (!пары.length) { кеш = { t: 0, list: [] }; нарисовать(); return; }
+    if (!пары.length && !['fav','later'].includes(режим.value)) { кеш = { t: 0, list: [] }; нарисовать(); return; }
     // Пока идёт прошлый запрос, новый не запускаем, но запоминаем: список
     // каналов мог смениться (пришёл общий из воркера) — догоним после.
     if (идёт) { повтор = true; return; }
@@ -279,6 +279,29 @@
     };
     img.src = u.href;
   }
+  const подборки=чит('ax-news', {fav:{},later:{}}), открыл=new Set();
+  const bar=эл('div','ax');
+  $('news').before(bar);
+  bar.innerHTML='<div class="rowx"><input class="fillx" type="search" placeholder="Поиск по тексту и каналам"><select aria-label="Формат"><option value="">Все форматы</option><option value="video">Видео</option><option value="photo">Фото</option><option value="text">Текст</option></select><select aria-label="Подборка"><option value="">Лента</option><option value="fav">Избранное</option><option value="later">На потом</option><option value="match">По подписке</option></select><label><input type="checkbox"> Скрыть спойлеры</label></div><details><summary>Подписка по словам и краткая сводка</summary><input style="width:100%" placeholder="Имена агентов, события, промокоды через запятую"><ol></ol></details>';
+  const [поиск,скрыть,слова]=bar.querySelectorAll('input'),[формат,режим]=bar.querySelectorAll('select');
+  слова.value=подборки.words||'';скрыть.checked=!!подборки.hide;
+  bar.oninput=()=>{подборки.words=слова.value;подборки.hide=скрыть.checked;пиши('ax-news',подборки);показано=ПОРЦИЯ;нарисовать()};
+  const темы=()=>слова.value.toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
+  const подходит=p=>темы().some(x=>(p.text||'').toLowerCase().includes(x));
+  function выбрать(list) {
+    const s=режим.value, seen=new Set(),words=поиск.value.toLowerCase().trim();
+    const out=(подборки[s]&&['fav','later'].includes(s)?Object.values(подборки[s]).reverse():list).filter(p=>{
+      if(фильтр!=='all'&&p.g!==фильтр||s==='match'&&!подходит(p))return false;
+      if(формат.value&&формат.value!==(p.video?'video':p.img?'photo':'text'))return false;
+      const t=String(p.text||'').toLowerCase();
+      if(!(t+' '+String(p.chTitle||'').toLowerCase()).includes(words))return false;
+      const k=p.g+t.replace(/https?:\/\/\S+|\s+/g,'');
+      if(!s&&k.length>64){if(seen.has(k))return false;seen.add(k)}
+      return true
+    });
+    bar.querySelector('ol').replaceChildren(...out.filter(p=>!скрыть.checked||!/спойлер|spoiler/i.test(p.text)).slice(0,5).map(p=>эл('li','',p.chTitle+' · '+String(p.text||'Медиа').split('\n')[0].slice(0,115))));
+    return out;
+  }
   function карточка(p) {
     const a = эл('a', 'nc');
     a.href = https(p.url) || '#'; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.dataset.g = p.g;
@@ -327,6 +350,15 @@
     if (тело) bd.appendChild(эл('div', 't', тело));
 
     bd.appendChild(эл('div', 'ft', 'Открыть в Telegram →'));
+    if(подходит(p))bd.append(эл('strong','','По подписке'));
+    const control=(name,action)=>{const b=эл('button','axbtn',name);b.type='button';b.onclick=v=>{v.preventDefault();v.stopPropagation();action();нарисовать()};bd.append(b)};
+    for(const [k,n] of [['fav','Избранное'],['later','На потом']])control((подборки[k][p.url]?'✓ ':'+ ')+n,()=>{
+      const bag=подборки[k];if(bag[p.url])delete bag[p.url];else bag[p.url]=p;
+      пиши('ax-news',подборки)
+    });
+    if(скрыть.checked&&/спойлер|spoiler/i.test(p.text)&&!открыл.has(p.url)){
+      a.classList.add('spoilx');control('Показать спойлер',()=>открыл.add(p.url))
+    }
     a.appendChild(bd);
     return a;
   }
@@ -346,7 +378,7 @@
     });
     // окно alextask.exe рисует это число на значке в панели задач
     if (wv) try { wv.postMessage('{"news":' + всегоНовых + '}'); } catch (e) {}
-    if (!пары.length) {
+    if (!пары.length && !['fav','later'].includes(режим.value)) {
       const e = эл('div', 'empty');
       e.innerHTML = '<b>Каналы не заданы.</b> Нажми «Каналы» и впиши открытые Telegram-каналы по каждой игре — ' +
         'анонсы персонажей, баннеры, ивенты, сюжет будут собираться здесь, свежие сверху.';
@@ -354,12 +386,12 @@
       if (!оставитьСтатус) $('nst').textContent = '';
       return;
     }
-    const видно = список.filter(p => фильтр === 'all' || p.g === фильтр);
+    const видно = выбрать(список);
     видно.slice(0, показано).forEach(p => box.appendChild(карточка(p)));
     $('nMore').hidden = видно.length <= показано;
     if (!видно.length) {
       const e = эл('div', 'empty');
-      e.textContent = кеш.t ? 'Постов нет — проверь имена каналов (кнопка «Каналы»).' : 'Загружаю…';
+      e.textContent = список.length ? 'Нет совпадений. Проверь фильтры.' : кеш.t ? 'Постов нет — проверь имена каналов (кнопка «Каналы»).' : 'Загружаю…';
       box.appendChild(e);
     }
     if (!оставитьСтатус) {

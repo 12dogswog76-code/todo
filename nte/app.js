@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v133';
+const APP_VER = 'v134';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -243,7 +243,8 @@ async function load() {
     grab('nte-art.json', 1), grab('nte-skills.json', 1),
     grab('nte-changes.json', 1), grab('nte-ev-ru.json', 1)
   ]);
-  DB = db; GUIDE = guide; RU = dict; GEAR = gear; I18N = i18n; CITY = city;
+  DB = db; GUIDE = guide;
+  for(const b of GUIDE.banners||[])b.name=unent(b.name); RU = dict; GEAR = gear; I18N = i18n; CITY = city;
   AWK = (awk && awk.awaken) || {};
   SDB = sdb || null;
   NB = (nb && nb.a) || {};
@@ -692,7 +693,7 @@ function arcBonusAtk(a, lv) {
 function arcCost(a, lv) {
   const exp = (a.exp || []).slice(0, Math.max(0, lv - 1)).reduce((n, x) => n + (x || 0), 0);
   const items = {}, add = list => (list || []).forEach(it => {
-    if (!items[it.id]) items[it.id] = { ru: it.ru, icon: it.icon, rar: it.rar, n: 0 };
+    if (!items[it.id]) items[it.id] = { id:it.id,ru: it.ru, icon: it.icon, rar: it.rar, n: 0 };
     items[it.id].n += it.n;
   });
   let gold = 0;
@@ -1336,7 +1337,7 @@ function bindPlan() {
 // («Blackbird», «Akane»). Русского названия для такой строки в базе оружия не
 // найдётся, поэтому подставляем имя эспера и пишем, что это его оружие.
 function banName(b) {
-  const ru = ruName('arcs', b.name);
+  const ru = GEAR.arcs.find(a=>a.en===b.name)?.ru || ruName('arcs', b.name);
   if (ru && ru !== b.name) return ru;
   const who = (DB.agents || []).filter(x =>
     String(x.en).toLowerCase() === String(b.name).toLowerCase() ||
@@ -1406,7 +1407,7 @@ function drawBanners() {
     g.items.push(b);
   });
   // «идёт сейчас» — если в подборке так и написано; красим зелёным
-  const isLive = g => /current/i.test(g.name || '');
+  const isLive = g => /current|ид[уё]т сейчас/i.test(g.name || '');
   $('body').innerHTML = groups.map(g =>
     '<div class="bgrp">' +
       '<div class="cap" style="margin-top:0"><b>' + esc(ruGroup(g.name)) + '</b><span></span>' +
@@ -1443,6 +1444,14 @@ function drawBanners() {
           '</div></div>';
       }).join('') + '</div>' +
     '</div>').join('');
+  const archive=document.createElement('details');archive.className='ax';archive.innerHTML='<summary>История баннеров</summary><div></div>';$('body').append(archive);
+  archive.ontoggle=async()=>{
+    if(!archive.open)return;
+    try{
+      const data=await (await fetch('banner-history.json?v='+APP_VER)).json();
+      archive.lastChild.innerHTML=data.rows.filter(x=>x.to<new Date().toLocaleDateString('sv-SE')).map(x=>'<p>'+esc(x.from)+' — '+esc(x.to)+' · '+esc(agentBy(x.slug)?.ru||banName(x))+'</p>').join('')||'Пока нет завершённых баннеров'
+    }catch{archive.lastChild.textContent='Архив не загрузился'}
+  };
   $('body').querySelectorAll('[data-ban-slug]').forEach(c =>
     c.onclick = () => open(c.dataset.banSlug));
   // Оружие карточкой не открывается — оно живёт списком, поэтому переносим на
@@ -2370,7 +2379,25 @@ let mapHotAll = [];     // и все её соседи, попавшие под 
 // Где сейчас курсор внутри карты. Нужно, чтобы нарисовать собственную метку:
 // системный указатель на тёмной плотной карте теряется, и непонятно, на что
 // целишься.
-let mapCur = null;
+let mapCur = null, route=[],onlyPins=false,editPin=false;
+let pinNotes={};try{pinNotes=JSON.parse(localStorage.getItem('nte-pin-notes'))||{}}catch{}
+function regionStats(){
+ const reg={},found=mapFound();
+ for(const x of SDB?.pts||[])if(x.a){const r=reg[x.a]??=[0,0];r[1]++;if(found['sd-'+x.id])r[0]++}
+ return Object.entries(reg).map(([k,[a,b]])=>'Зона '+esc(k)+' · '+a+' / '+b+' ('+Math.round(100*a/b)+'%)').join('<br>')
+}
+function makeRoute(){
+ const pool=mapPts.filter(p=>!p.on&&!p.mine&&p.fx>=0&&p.fx<=1&&p.fy>=0&&p.fy<=1);
+ const side=mapSide0()*mapView.z;
+ let x=($('mapWrap').clientWidth/2-mapView.x)/side,y=($('mapWrap').clientHeight/2-mapView.y)/side;
+ route=[];
+ while(pool.length&&route.length<12){
+ let j=0,best=Infinity;
+ pool.forEach((p,i)=>{const r=(x-p.fx)**2+(y-p.fy)**2;if(r<best){j=i;best=r}});
+ const p=pool.splice(j,1)[0];route.push(p);x=p.fx;y=p.fy
+ }
+ $('routeGo').textContent=route.length?'Сбросить маршрут · '+route.length:'Нет целей';mapDots()
+}
 let mapVis = [];        // попавшие в кадр: по ним ищем, что под курсором
 let mapR = 10;          // радиус значка сейчас — зависит от приближения
 
@@ -2463,6 +2490,11 @@ function mapDots() {
 
   const side = mapSide0() * mapView.z;
   const ox = mapView.x, oy = mapView.y;
+  if(route.length){
+    ctx.save();ctx.lineWidth=3;ctx.strokeStyle='#ffdd52';ctx.shadowColor='#080a15';ctx.shadowBlur=5;ctx.beginPath();
+    for(const p of route)ctx.lineTo(ox+p.fx*side,oy+p.fy*side);
+    ctx.stroke();ctx.restore()
+  }
   // Сначала считаем, сколько точек попадёт в окно. Если их много, рисуем
   // упрощённо — без картинок и обводок: на отдалении значок всё равно меньше
   // собственной рамки, зато кадр остаётся быстрым.
@@ -2649,8 +2681,16 @@ function bindMapDots() {
       return;
     }
     if (!p) return;
+    if(editPin||e.altKey){
+      const v=prompt('Заметка в избранном. Пустая строка удаляет точку из избранного.',pinNotes[p.id]||p.t);
+      if(v===null)return;
+      if(v.trim())pinNotes[p.id]=v.trim();else delete pinNotes[p.id];
+      localStorage.setItem('nte-pin-notes',JSON.stringify(pinNotes));editPin=false;drawMap();return
+    }
     mapFoundToggle(p.id);
+    if($('regStats'))$('regStats').innerHTML=regionStats();
     p.on = !p.on;
+    if(route.length)makeRoute();
     mapDots();
   });
 
@@ -2918,7 +2958,8 @@ function drawMap() {
   // точки из таблиц игры и точки со StarDB — в одном списке
   const all = M.pts.concat(sdbPts());
   const cats = mapCats(all);
-  const shown = all.filter(p => !off[p.t || 'без названия'] &&
+  route=[];
+  const shown = all.filter(p => (!onlyPins||pinNotes[p.id])&&!off[p.t || 'без названия'] &&
     (!q || ((p.t || '') + ' ' + (p.ru || '')).toLowerCase().indexOf(q) >= 0));
   const box = mapBox(all);
 
@@ -2943,7 +2984,7 @@ function drawMap() {
       id: p.id, fx: fx, fy: fy, bx: fx0, by: fy0,
       col: p.sd ? (SDB_COL[String(p.g).slice(3)] || '#fff') : (MAP_COL[p.g] || '#fff'),
       ic: p.ic ? (p.sd ? 'img/mapicon/sd/' : 'img/mapicon/') + p.ic : '',
-      t: (p.t || '') + (p.ru && p.ru !== p.t ? ' — ' + p.ru : ''),
+      t: (pinNotes[p.id]?'★ '+pinNotes[p.id]+' · ':'')+(p.t || '') + (p.ru && p.ru !== p.t ? ' — ' + p.ru : ''),
       on: !!found[p.id]
     });
   }
@@ -2963,7 +3004,7 @@ function drawMap() {
   // подложку рисует mapTilesSwap: уровень зависит от текущего масштаба
   $('body').innerHTML =
     '<div class="maprow">' +
-      '<aside class="mapside">' + mapSideHtml(cats, off, cal) + '</aside>' +
+      '<aside class="mapside"><div class="ax"><div class="rowx"><button id="routeGo">Маршрут · 12</button><button id="pinGo">'+(editPin?'Выбери точку':'Заметка')+'</button><button id="pinOnly">'+(onlyPins?'Все точки':'Избранное · '+Object.keys(pinNotes).length)+'</button></div><small>По фильтрам от центра, по прямой без учёта дорог.</small><details><summary>Прогресс зон StarDB</summary><div id="regStats">'+regionStats()+'</div></details></div>' + mapSideHtml(cats, off, cal) + '</aside>' +
       '<div class="mapwrap" id="mapWrap"><div class="mapin" id="mapIn">' +
         '<div class="maptiles" id="mapTiles" data-lay="0"></div>' +
       '</div>' +
@@ -2977,6 +3018,9 @@ function drawMap() {
       '</div></div>' +
     '</div>';
 
+  $('routeGo').onclick=()=>{if(!route.length)return makeRoute();route=[];$('routeGo').textContent='Маршрут · 12';mapDots()};
+  $('pinGo').onclick=()=>{editPin=!editPin;$('pinGo').textContent=editPin?'Выбери точку':'Заметка'};
+  $('pinOnly').onclick=()=>{onlyPins=!onlyPins;drawMap()};
   mapHome();
   mapApply();
   // Первую отрисовку делаем сразу, а не ждём кадра: requestAnimationFrame не
@@ -4106,7 +4150,9 @@ function shBody(slug, g, a) {
   // Списки раскрываются по клику: внутри строки — описание вещи, её цифры и,
   // у набора эспера, бонусы 2 и 4 предметов. Отдельного блока «Набор модулей»
   // больше нет — он повторял первую строку картриджей слово в слово.
-  return cap('Оружие', 'нажми, чтобы раскрыть') + picksHtml(g.arcs, 'arc', g) +
+  const variants=(g.arcs||[]).filter(x=>x.pct>0);
+  const comparison=variants.length<2?'':'<details class="ax"><summary>Сравнить оружие в этой сборке</summary><table><tr><th>Название</th><th>Копии</th><th>Оценка гайда</th><th>К лучшему</th></tr>'+variants.slice().sort((x,y)=>y.pct-x.pct).map(x=>'<tr><td>'+esc(GEAR.arcs.find(a=>a.en===x.n)?.ru||ruName('arcs',x.n)||x.n)+'</td><td>'+esc(x.m)+'</td><td>'+Number(x.pct)+'%</td><td>'+((x.pct/Math.max(...variants.map(x=>+x.pct))-1)*100).toFixed(1)+'%</td></tr>').join('')+'</table><small>Сравнение по условиям гайда, без личных статов.</small></details>';
+  return comparison+cap('Оружие', 'нажми, чтобы раскрыть') + picksHtml(g.arcs, 'arc', g) +
     cap('Картриджи', 'нажми, чтобы раскрыть') + picksHtml(g.carts, 'cart', g) +
     (g.main || g.subs ?
       cap('Приоритет характеристик') +
@@ -4755,7 +4801,7 @@ function charCost(slug, from, to) {
     .reduce((n, x) => n + (x || 0), 0);
   const ups = (GEAR.charUp || {})[slug] || [];
   const items = {}, add = list => (list || []).forEach(it => {
-    if (!items[it.id]) items[it.id] = { ru: it.ru, icon: it.icon, rar: it.rar, n: 0 };
+    if (!items[it.id]) items[it.id] = { id:it.id,ru: it.ru, icon: it.icon, rar: it.rar, n: 0 };
     items[it.id].n += it.n;
   });
   let gold = 0, steps = 0;
@@ -5100,18 +5146,22 @@ function freshRow(name, built, how, note) {
 // Уровни берутся те же, что стоят в карточках (nte-lv-<слаг>), так что
 // планировщик не требует вводить их заново и сам обновляется, когда правишь
 // уровень в карточке.
+function multiPlan(){
+ const items=DB.agents.filter(a=>GEAR.charUp?.[a.slug]?.length);
+ return '<details class="ax"><summary>Цели группы · добавить или изменить</summary><p>Отметь нужных эсперов. В общий расчёт входят только сохранённые цели.</p><div class="gridx">'+items.map(a=>'<label><input type="checkbox" data-batch="'+esc(a.slug)+'"> '+esc(a.ru)+'</label>').join('')+'</div><div class="rowx">С <input id="lvFrom" type="number" value="1" min="1" max="80" style="width:72px"> до <input id="lvTo" type="number" value="80" min="1" max="80" style="width:72px"><button id="applyBatch">Применить</button><button id="removeBatch">Убрать из плана</button></div></details>'
+}
 function planTotal() {
   const rows = [];
   const items = {};
   let gold = 0, exp = 0, steps = 0;
   const add = list => (list || []).forEach(it => {
-    if (!items[it.id]) items[it.id] = { ru: it.ru, icon: it.icon, rar: it.rar, n: 0 };
+    if (!items[it.id]) items[it.id] = { id:it.id,ru: it.ru, icon: it.icon, rar: it.rar, n: 0 };
     items[it.id].n += it.n;
   });
   ((DB && DB.agents) || []).forEach(a => {
     if (!((GEAR.charUp || {})[a.slug] || []).length) return;
     const v = charLv(a.slug);
-    if (!(v.to > v.from)) return;          // цель не задана или уже достигнута
+    if (!localStorage.getItem('nte-lv-'+a.slug)||!(v.to > v.from)) return;          // цель не задана или уже достигнута
     const c = charCost(a.slug, v.from, v.to);
     gold += c.gold; exp += c.exp; steps += c.steps;
     add(c.items);
@@ -5121,7 +5171,7 @@ function planTotal() {
 }
 function planPanelHtml() {
   const t = planTotal();
-  const head =
+  const head = multiPlan()+
     '<div class="sh-title"><h2>Планировщик прокачки<i>по всем, у кого задана цель</i></h2>' +
       '<div style="margin-left:auto"><button class="x" id="close">✕ закрыть</button></div>' +
     '</div>';
@@ -5152,6 +5202,7 @@ function planPanelHtml() {
     '<div class="cap"><b>Что понадобится всего</b><span></span>' +
       '<em>книги, монеты, материалы прорывов</em></div>' +
     matHtml(mats) +
+    '<details class="ax"><summary>Запасы и остаток для фарма</summary>'+t.items.map(it=>'<label class="rowx"><strong>'+esc(it.ru)+'</strong><input style="width:88px" min="0" type="number" value="'+(+localStorage.getItem('nte-stock-'+it.id)||0)+'" data-stock="'+esc(it.id)+'" data-n="'+it.n+'"><span></span></label>').join('')+'</details>'+
     '<div class="hint">Оружие и умения сюда не входят: их стоимость считается ' +
     'в карточке отдельно, у каждого своя цель. Уровни правятся там же — здесь ' +
     'они только складываются.</div>' +
@@ -5250,6 +5301,18 @@ function showCmp() {
 }
 function showPlan() {
   сброситьПанель(); $('sheetIn').innerHTML = planPanelHtml();
+  for(const b of $('sheetIn').querySelectorAll('[data-stock]')){
+    const update=()=>b.nextElementSibling.textContent='Нужно ещё '+Math.max(0,+b.dataset.n-Math.max(0,Math.floor(+b.value)));
+    b.oninput=()=>{localStorage.setItem('nte-stock-'+b.dataset.stock,Math.max(0,Math.floor(+b.value)));update()};update()
+  }
+  $('applyBatch').onclick=$('removeBatch').onclick=v=>{
+    const from=+$('lvFrom').value,to=+$('lvTo').value;
+    if(v.currentTarget.id==='applyBatch'&&(!from||!to||from>to||!$('lvFrom').reportValidity()||!$('lvTo').reportValidity()))return;
+    for(const c of $('sheetIn').querySelectorAll('[data-batch]:checked')){
+      if(v.currentTarget.id==='applyBatch')charLvSave(c.dataset.batch,{from,to});
+      else {const lv=charLv(c.dataset.batch);charLvSave(c.dataset.batch,{from:lv.from,to:lv.from})}
+    }showPlan()
+  };
   $('sheet').classList.add('on');
   const c = $('close');
   if (c) c.onclick = close;

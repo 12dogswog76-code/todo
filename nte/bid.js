@@ -62,7 +62,9 @@ function load() {
     d.items = d.items.map(a => { const o = {}; c.forEach((k, i) => o[k] = a[i]); o.a = o.w * o.h; return o; });
     d.byId = {}; d.items.forEach(i => d.byId[i.id] = i);
     d.reds = d.items.filter(i => i.q === 'red');
-    BD = d; return d;
+    BD = d;
+    fetch('bid-history.json?v='+v).then(r=>r.json()).then(h=>{d.history=h.series;if($('bkDir'))dirList()}).catch(()=>{});
+    return d;
   }).catch(e => { loadErr = e.message; loading = null; throw e; });
   return loading;
 }
@@ -570,9 +572,9 @@ function dirList() {
     list.map(i => '<tr><td class="bk-dic"><div class="bk-' + i.q + '">' + icon(i, 'bk-ic') + '</div></td>' +
       '<td>' + qdot(i.q) + '<b>' + esc(i.ru) + '</b><br><span class="bk-dim">' + esc(i.en) + ' · ступень ' + i.tier + '</span></td>' +
       '<td>' + esc(TYPE_RU[i.type] || i.type) + '</td><td class="bk-dsize">' + sizeGrid(i) + '</td>' +
-      '<td class="num">' + fmt(i.price) + '</td><td class="num">' + fmt(i.price / i.a) + '</td>' +
+      '<td class="num">' + fmt(i.price) + (BD.history?.length?'<details><summary>История</summary>'+BD.history.filter(s=>s.prices[i.id]!=null).map(s=>esc(s.date)+' · '+fmt(s.prices[i.id])).join('<br>')+'</details>':'') + '</td><td class="num">' + fmt(i.price / i.a) + '</td>' +
       '<td class="num">' + (i.shellsH ? fmt(i.shellsH) : '—') + '</td><td class="num">' + (i.fonsH || '—') + '</td></tr>').join('') +
-    '</tbody></table></div><div class="hint">Показано ' + list.length + '. Ракушки и фонсы в час — доход на витрине, есть только у красных.</div>';
+    '</tbody></table></div><div class="hint">Показано ' + list.length + '. История — цены из таблиц игры на дату сборки. Ракушки и фонсы в час — доход на витрине, есть только у красных.</div>';
 }
 
 // ═════ ПОДСКАЗКИ ════════════════════════════════════════════════════════════
