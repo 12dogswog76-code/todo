@@ -163,7 +163,7 @@ self.addEventListener('fetch', e => {
   // zzz-mats и zzz-mat-icons сюда добавлены 25.10: раньше шли веткой «кэш,
   // потом фон», и первое открытие после пересборки показывало старые цены
   // База EF получает новый URL при каждой публикации. Используем только точное совпадение версии.
-  if ((['/zzz-db.json','/zzz-guide.json','/nte/start.json'].includes(url.pathname)||url.pathname==='/ef/data/ef-db.json'||/\.(js|css)$/.test(url.pathname)) && /^v?\d+$/.test(url.searchParams.get('v'))) {
+  if ((['/zzz-db.json','/zzz-guide.json','/nte/start.json','/nte/map-z4.json'].includes(url.pathname)||url.pathname==='/ef/data/ef-db.json'||/\.(js|css)$/.test(url.pathname)) && /^v?\d+$/.test(url.searchParams.get('v'))) {
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
       const hit = await c.match(e.request);

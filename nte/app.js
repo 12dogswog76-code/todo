@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v135';
+const APP_VER = 'v136';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -2785,7 +2785,14 @@ function mapMarksMove(c) {
 //
 // loading="lazy" тут не годится: слой лежит внутри transform:scale, и браузер
 // считает его размеры не по-человечески — половина плиток просто не грузилась.
-let mapTileEls = {};
+let mapTileEls = {}, previewTiles;
+function overviewTiles(){
+  if(!previewTiles) previewTiles=fetch('map-z4.json?v='+APP_VER,{priority:'high',signal:AbortSignal.timeout(6500)})
+    .then(r=>{if(!r.ok)throw Error('map');return r.json()})
+    .then(rows=>{if(!Array.isArray(rows)||rows.length!==36)throw Error('map');return rows})
+    .catch(()=>null);
+  return previewTiles;
+}
 function mapTilesSwap() {
   const host = $('mapTiles');
   const s = mapSeen(0.02);
@@ -2812,7 +2819,10 @@ function mapTilesSwap() {
       im.decoding='async';im.fetchPriority=lay===4?'high':'auto';
       im.onerror=()=>{if(!im.isConnected)return;if(!im.dataset.retry){im.dataset.retry='1';im.src=mapTileSrc(lay,n,r,c)+'?retry=1';return}
        const msg=$('mapNfo');if(msg)msg.textContent=' · Часть карты не загрузилась, нажми ⟲';delete mapTileEls[k];im.remove()};
-      im.src = mapTileSrc(lay, n, r, c);
+      if(lay===4&&n===6) overviewTiles().then(rows=>{
+        if(im.isConnected) im.src=rows?.[i-1]?'data:image/png;base64,'+rows[i-1]:mapTileSrc(lay,n,r,c);
+      });
+      else im.src=mapTileSrc(lay,n,r,c);
       im.alt = ''; im.draggable = false;
       im.style.cssText = 'left:' + (c * st) + '%;top:' + (r * st) + '%;' +
                          'width:' + st + '%;height:' + st + '%';
