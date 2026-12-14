@@ -17,7 +17,7 @@
 (function () {
 'use strict';
 
-const APP_VER = 'v55';
+const APP_VER = 'v56';
 const ВОРКЕР = 'https://alextask-push.12dogswog76.workers.dev';
 const API = ['https://api.alextask.ru', ВОРКЕР];
 const РАЗБОР = 'https://www.prydwen.gg/arknights-endfield/characters/';
@@ -1777,5 +1777,6 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') меню(fal
 
 // Старт — после того как подгрузятся map.js, tools.js и factory.js: они
 // регистрируют свои разделы через EF.раздел().
-document.addEventListener('DOMContentLoaded', старт);
+$('ver').textContent=APP_VER;
+queueMicrotask(старт);
 })();

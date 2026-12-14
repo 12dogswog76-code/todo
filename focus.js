@@ -280,9 +280,9 @@ async function warmGame(game){
  try{
   const path=game+'/',opt={priority:'low',signal:AbortSignal.timeout(15000)};
   const html=await (await fetch(path+'index.html',opt)).text();
-  const version=html.match(/src="app\.js\?v=(\d+)"/)?.[1];
+  const version=html.match(/src="(?:boot-)?app\.js\?v=(\d+)"/)?.[1];
   if(!version)return;
-  for(const name of ['app.js?v='+version,(game==='nte'?'start.json':'data/ef-db.json')+'?v=v'+version]){
+  for(const name of [(game==='ef'?'boot-app':'app')+'.js?v='+version,(game==='nte'?'start.json':'data/ef-db.json')+'?v=v'+version]){
     if(document.hidden)return;
     const r=await fetch(path+name,{priority:'low',signal:AbortSignal.timeout(15000)});
     if(r.ok)await r.arrayBuffer()
