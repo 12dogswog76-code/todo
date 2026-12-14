@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v134';
+const APP_VER = 'v135';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -145,7 +145,7 @@ const state = { tab: 'espers', q: '', el: '', role: '', tier: '', rar: '', plan:
 // эспера: сами по себе, в отрыве от конкретного персонажа, они бесполезны.
 const TABS = [
   ['espers', 'Эсперы'], ['arcs', 'Оружие'], ['carts', 'Картриджи'],
-  ['tier', 'Тир-лист'], ['teams', 'Команды'], ['ban', 'События'],
+  ['tier', 'Тир-лист'], ['teams', 'Команды'], ['ban', 'Баннеры и события'],
   ['codes', 'Коды'], ['city', 'Город'], ['map', 'Карта'],
   ['bid', 'Аукцион'], ['mech', 'Механики']
 ];
@@ -234,15 +234,15 @@ let lookIdx = 0;      // какой облик показан в открыто�
 async function load() {
   // ?v=версия — иначе браузер отдаёт файл из кеша, и свежие поля данных
   // (опыт, материалы прокачки) на странице просто не появляются.
-  const grab = (f, opt) => fetch(f + '?v=' + APP_VER).then(r => r.json())
-    .catch(() => opt ? null : Promise.reject(new Error(f)));
-  const [db, guide, dict, gear, i18n, city, awk, sdb, nb, art, sk, ch, evru] = await Promise.all([
-    grab('nte-db.json'), grab('nte-guide.json'), grab('nte-ru.json', 1),
-    grab('nte-gear.json', 1), grab('nte-i18n.json', 1), grab('nte-city.json', 1),
-    grab('nte-awaken.json', 1), grab('nte-map.json', 1), grab('nte-build.json', 1),
-    grab('nte-art.json', 1), grab('nte-skills.json', 1),
-    grab('nte-changes.json', 1), grab('nte-ev-ru.json', 1)
-  ]);
+  const parts=['db','guide','ru','gear','i18n','city','awaken','map','build','art','skills','changes','ev-ru'];
+  async function grab(f,ms){
+    const res=await fetch(f+'?v='+APP_VER,{signal:AbortSignal.timeout(ms)});
+    if(!res.ok)throw Error(f);
+    return res.json()
+  }
+  const [db,guide,dict,gear,i18n,city,awk,sdb,nb,art,sk,ch,evru]=await grab('start.json',8500)
+    .then(x=>{if(x.length!==parts.length||!x[0]?.agents||!x[5]?.map)throw Error('pack');return x})
+    .catch(()=>Promise.all(parts.map((part,i)=>grab('nte-'+part+'.json',10000).catch(e=>{if(i<2)throw e;return null}))));
   DB = db; GUIDE = guide;
   for(const b of GUIDE.banners||[])b.name=unent(b.name); RU = dict; GEAR = gear; I18N = i18n; CITY = city;
   AWK = (awk && awk.awaken) || {};
@@ -1605,6 +1605,7 @@ function evCard(e) {
     // живой отсчёт до часа и секунды, как у баннеров (27.10.2026)
     (!e.perm && (e.live || e.soon) && e.to ? '<div class="evc-d">' + banClock(e) + '</div>' : '') +
     (evName(e) !== unent(e.name) ? '<div class="evc-en">' + esc(unent(e.name)) + '</div>' : '') +
+    (e.slug==='circle-gifts'?'<div class="evc-r">10 игральных костей за 7 дней входа</div>':e.slug==='999-nights'?'<div class="evc-r">За 23 задания версии 1.2 давали 1 070 анолита, 400 000 фонсов и 5 синих костей. Награды постоянного режима могут отличаться.</div>':'')+
     (e.rew ? '<div class="evc-r">' + evRew(e.rew) + '</div>' : '') +
   '</div>';
 }
@@ -2295,6 +2296,7 @@ const MAP_SHARP = 1.5;
 const MAP_ZMAX = 16;
 // side — сторона полотна на экране, уже с учётом приближения.
 function mapLayer(tiles, side) {
+  if(mapView.z<=1.35&&tiles['4'])return 4;
   const need = (side || 900) * Math.min(2, window.devicePixelRatio || 1) * MAP_SHARP;
   const lays = Object.keys(tiles).map(Number).sort((a, b) => b - a);  // 4, 3, 2, 1
   let lay = lays.length ? lays[0] : 4;
@@ -2379,6 +2381,12 @@ let mapHotAll = [];     // и все её соседи, попавшие под 
 // Где сейчас курсор внутри карты. Нужно, чтобы нарисовать собственную метку:
 // системный указатель на тёмной плотной карте теряется, и непонятно, на что
 // целишься.
+let rememberedMapGroups=new Set(),mapScroll=0;
+function mapRefresh(){
+ const side=document.querySelector('.mapside');
+ rememberedMapGroups=new Set([...side.querySelectorAll('details.mgrp[open] [data-mgrp]')].map(b=>b.dataset.mgrp));
+ mapScroll=side.scrollTop;draw()
+}
 let mapCur = null, route=[],onlyPins=false,editPin=false;
 let pinNotes={};try{pinNotes=JSON.parse(localStorage.getItem('nte-pin-notes'))||{}}catch{}
 function regionStats(){
@@ -2589,6 +2597,12 @@ function mapDots() {
 // масштабированием Windows выглядит вторым курсором и только сбивает. Вместо
 // неё сделано главное: широкий радиус попадания, чтобы наводиться было легко.
 function mapDotsHot(ctx) {
+  if(route.length){
+   ctx.save();ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+   route.forEach((p,i)=>{const x=mapView.x+p.fx*mapSide0()*mapView.z,y=mapView.y+p.fy*mapSide0()*mapView.z;
+     ctx.beginPath();ctx.fillStyle='#ffdc64';ctx.arc(x,y,11,0,Math.PI*2);ctx.fill();ctx.fillStyle='#141419';ctx.fillText(String(i+1),x,y)
+   });ctx.restore()
+  }
   if (!mapHot || mapHot.sx == null) return;
   ctx.globalAlpha = 1;
   ctx.lineWidth = 2.5;
@@ -2795,6 +2809,9 @@ function mapTilesSwap() {
       keep[k] = 1;
       if (mapTileEls[k]) continue;
       const im = document.createElement('img');
+      im.decoding='async';im.fetchPriority=lay===4?'high':'auto';
+      im.onerror=()=>{if(!im.isConnected)return;if(!im.dataset.retry){im.dataset.retry='1';im.src=mapTileSrc(lay,n,r,c)+'?retry=1';return}
+       const msg=$('mapNfo');if(msg)msg.textContent=' · Часть карты не загрузилась, нажми ⟲';delete mapTileEls[k];im.remove()};
       im.src = mapTileSrc(lay, n, r, c);
       im.alt = ''; im.draggable = false;
       im.style.cssText = 'left:' + (c * st) + '%;top:' + (r * st) + '%;' +
@@ -2843,7 +2860,7 @@ function mapSideHtml(cats, off, cal) {
       if (!own.length) return '';
       const n = own.reduce((s, c) => s + c.n, 0);
       const hid = own.every(c => off[c.name]);
-      return '<details class="mgrp"' + (hid ? '' : ' open') + '>' +
+      return '<details class="mgrp"' + (rememberedMapGroups.has(g)?' open':'') + '>' +
         '<summary><i style="--c:' + (MAP_COL[g] || '#fff') + '"></i>' +
           '<b>' + esc(MAP_GRP[g] || g) + '</b><em>' + n + '</em>' +
           '<button data-mgrp="' + esc(g) + '" data-on="' + (hid ? '1' : '0') + '">' +
@@ -2861,7 +2878,7 @@ function mapSideHtml(cats, off, cal) {
           const own = cats.filter(c => c.g === g);
           const n = own.reduce((s, c) => s + c.n, 0);
           const hid = own.every(c => off[c.name]);
-          return '<details class="mgrp"' + (hid ? '' : ' open') + '>' +
+          return '<details class="mgrp"' + (rememberedMapGroups.has(g)?' open':'') + '>' +
             '<summary><i style="--c:' + (SDB_COL[g.slice(3)] || '#fff') + '"></i>' +
               '<b>' + esc(sdName(g)) + '</b><em>' + n + '</em>' +
               '<button data-mgrp="' + esc(g) + '" data-on="' + (hid ? '1' : '0') + '">' +
@@ -2956,10 +2973,20 @@ function drawMap() {
   const cal = mapCal(), found = mapFound(), off = mapOff();
   const q = state.q.trim().toLowerCase();
   // точки из таблиц игры и точки со StarDB — в одном списке
-  const all = M.pts.concat(sdbPts());
+  const uniq=new Set();
+  const all=M.pts.concat(sdbPts()).filter(p=>{
+    if(p.g==='sd:incomplete')return false;
+    const k=[p.t,Math.round(p.x),Math.round(p.y)].join('|');
+    if(uniq.has(k))return false;
+    uniq.add(k);return true
+  });
   const cats = mapCats(all);
+  if(!localStorage.getItem('nte-map-off')){
+    cats.forEach(c=>{if(c.g!=='tp')off[c.name]=1});mapOffSave(off)
+  }
+  const oldView=$('mapWrap')?{...mapView}:null;
   route=[];
-  const shown = all.filter(p => (!onlyPins||pinNotes[p.id])&&!off[p.t || 'без названия'] &&
+  const shown = all.filter(p => (onlyPins?!!pinNotes[p.id]:q||!off[p.t || 'без названия']) &&
     (!q || ((p.t || '') + ' ' + (p.ru || '')).toLowerCase().indexOf(q) >= 0));
   const box = mapBox(all);
 
@@ -3004,7 +3031,7 @@ function drawMap() {
   // подложку рисует mapTilesSwap: уровень зависит от текущего масштаба
   $('body').innerHTML =
     '<div class="maprow">' +
-      '<aside class="mapside"><div class="ax"><div class="rowx"><button id="routeGo">Маршрут · 12</button><button id="pinGo">'+(editPin?'Выбери точку':'Заметка')+'</button><button id="pinOnly">'+(onlyPins?'Все точки':'Избранное · '+Object.keys(pinNotes).length)+'</button></div><small>По фильтрам от центра, по прямой без учёта дорог.</small><details><summary>Прогресс зон StarDB</summary><div id="regStats">'+regionStats()+'</div></details></div>' + mapSideHtml(cats, off, cal) + '</aside>' +
+      '<aside class="mapside"><div class="ax"><div class="rowx"><select id="resourcePick" style="width:100%" aria-label="Ресурс для маршрута"><option value="">По отмеченным категориям</option>'+cats.filter(c=>c.n>1).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'ru')).map(c=>'<option value="'+esc(c.name)+'">'+esc(c.name)+' · '+c.n+'</option>').join('')+'</select><button id="routeGo">Построить маршрут</button><button id="pinGo">'+(editPin?'Выбери точку':'Заметка')+'</button><button id="pinOnly">'+(onlyPins?'Все точки':'Избранное · '+Object.keys(pinNotes).length)+'</button></div><small>Выбери ресурс и нажми «Построить маршрут». До 12 точек по прямой от центра.</small><details><summary>Прогресс зон StarDB</summary><div id="regStats">'+regionStats()+'</div></details></div>' + mapSideHtml(cats, off, cal) + '</aside>' +
       '<div class="mapwrap" id="mapWrap"><div class="mapin" id="mapIn">' +
         '<div class="maptiles" id="mapTiles" data-lay="0"></div>' +
       '</div>' +
@@ -3018,10 +3045,17 @@ function drawMap() {
       '</div></div>' +
     '</div>';
 
-  $('routeGo').onclick=()=>{if(!route.length)return makeRoute();route=[];$('routeGo').textContent='Маршрут · 12';mapDots()};
+  const sidebar=document.querySelector('.mapside');
+  sidebar.scrollTop=mapScroll;
+  $('resourcePick').onchange=e=>{
+   const name=e.target.value;if(!name)return;
+   const o={};for(const c of cats)if(c.name!==name)o[c.name]=1;
+   mapOffSave(o);onlyPins=false;state.q='';$('q').value='';mapRefresh();$('resourcePick').value=name;
+  };
+  $('routeGo').onclick=()=>{if(!route.length)return makeRoute();route=[];$('routeGo').textContent='Построить маршрут';mapDots()};
   $('pinGo').onclick=()=>{editPin=!editPin;$('pinGo').textContent=editPin?'Выбери точку':'Заметка'};
   $('pinOnly').onclick=()=>{onlyPins=!onlyPins;drawMap()};
-  mapHome();
+  if(oldView)mapView=oldView;else mapHome();
   mapApply();
   // Первую отрисовку делаем сразу, а не ждём кадра: requestAnimationFrame не
   // срабатывает, пока вкладка браузера в фоне, и подложка оставалась пустой
@@ -3043,7 +3077,7 @@ function drawMap() {
   $('body').querySelectorAll('input[data-cat]').forEach(inp => inp.onchange = () => {
     const o = mapOff();
     if (inp.checked) delete o[inp.dataset.cat]; else o[inp.dataset.cat] = 1;
-    mapOffSave(o); draw();
+    mapOffSave(o); mapRefresh();
   });
   $('body').querySelectorAll('[data-mall]').forEach(b => b.onclick = () => {
     if (b.dataset.mall === '1') { mapOffSave({}); }
@@ -3056,7 +3090,7 @@ function drawMap() {
     e.preventDefault(); e.stopPropagation();
     const o = mapOff(), g = b.dataset.mgrp, on = b.dataset.on === '1';
     cats.filter(c => c.g === g).forEach(c => { if (on) delete o[c.name]; else o[c.name] = 1; });
-    mapOffSave(o); draw();
+    mapOffSave(o); mapRefresh();
   });
   $('body').querySelectorAll('input[data-cal]').forEach(inp => inp.onchange = () => {
     const c = mapCal(); c[inp.dataset.cal] = +inp.value || 0;
@@ -5497,8 +5531,7 @@ function swStart() {
   let было = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (было) return;
-    было = true;
-    location.reload();
+    было = true; // Активный маршрут и открытая карточка сохраняются до следующей навигации.
   });
 }
 // Установку приложением теперь ведёт общий install.js: он одинаково работает

@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v316';
+const APP_VER = 'v317';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -898,7 +898,7 @@ async function loadDb(force) {
     try {
       // таймаут: без него медленная сеть держит белый экран до упора,
       // хотя рядом лежит рабочий кэш в браузере
-      const r = await fetch('zzz-db.json', { cache: 'no-cache', signal: abortIn(12000) });
+      const r = await fetch('zzz-db.json?v='+APP_VER, { cache: 'default', signal: abortIn(12000) });
       if (r.ok) {
         const db = await r.json();
         db.local = true;
@@ -1075,9 +1075,13 @@ function loadExtra() {
 let GUIDE = null;
 
 function loadGuide() {
-  return fetch('zzz-guide.json', { cache: 'no-cache' })
+  return fetch('zzz-guide.json?v='+APP_VER, {cache:'default',signal:abortIn(12000)})
     .then(r => r.ok ? r.json() : null)
-    .then(x => { if (x && x.agents) GUIDE = x; })
+    .then(x => { if (x && x.agents) {
+      if(x.banners?.list)x.banners.list=x.banners.list.filter(b=>!(b.name==='Sunbringer'&&['cecilia','hugie'].includes(b.slug))).map(b=>
+        b.slug==='robin'&&b.name==='Sunbringer'?{...b,name:'Robin',eng:'Iridescent Starsong'}:b);
+      GUIDE=x
+    } })
     // Перепланируем оба напоминания сразу после загрузки данных: даты берутся
     // из них, а не из момента, когда пользователь нажал кнопку.
     .then(() => { try { banRemSync(); } catch (e) {} })
@@ -1445,11 +1449,19 @@ function expBooks(exp) {
 // Первая версия pryd.js складывала сюда сырые куски текста: engines и sets были
 // строками, целей не было вовсе. Такой файл ещё может лежать на диске, поэтому
 // проверяем форму данных и отдаём агента только если он разобран как надо.
+function sunGuide(g,p,discs){
+  const four=(discs||[]).filter(d=>+d.suit===34300).length>=4;
+  const sig=+p?.w?.id===14160;
+  const sheet=200-40-(four?12:0)-(sig?20:0);
+  const note='200% шанса крита в бою. Ориентир вне боя '+sheet+'% при максимальном ядре (+40%)'+(four?', активном бонусе 4 предметов (+12%)':'')+(sig?', активной сигнатуре (+20% на первой фазе)':'')+'. Полная сборка требует 128% вне боя.';
+  return {...g,goals:{...g.goals,cr:[sheet,sheet]},goalNotes:{...g.goalNotes,cr:note}}
+}
 function guideOf(id) {
   const g = (GUIDE && GUIDE.agents && GUIDE.agents[id]) || null;
   if (!g) return null;
   if (!Array.isArray(g.engines) || !Array.isArray(g.set4) ||
       !g.goals || typeof g.goals !== 'object') return null;
+  if(+id===1601&&g.goals.cr?.[0]===200)return sunGuide(g,prog[id],prog[id]?.discs);
   return g;
 }
 
@@ -1531,7 +1543,7 @@ function boot() {
   if (!TIER) { loadTier().then(() => { if (TIER) { renderFilters(); render(); } }); }
   // сборки с prydwen: от них зависят и вкладка «Гайд», и веса в оценке дисков,
   // поэтому после загрузки перерисовываем и сетку, и открытую карточку
-  if (!GUIDE) { loadGuide().then(() => { if (GUIDE) { render(); if (curId) renderSheet(); } }); }
+  if (!GUIDE) { loadGuide().then(() => { if (GUIDE) { render(); if (curId) renderSheet(); if(menuCur==='banner')drawBanners();if(menuCur==='pull')window.drawForecast?.() } }); }
   if (!MATS) { loadMats(); }
   // Значки материалов подгружаем отдельно: файл маленький, но появляется он
   // только после fetch-mat-icons.ps1, и без него всё должно работать как было.
@@ -1544,6 +1556,7 @@ function boot() {
   (DB.engines || []).forEach(w => { DB.engById[w.id] = w; });
 
   $('main').style.display = 'block';
+  queueMicrotask(openLinkedPanel);
   if ($('appVer')) $('appVer').textContent = APP_VER;
   showWorkerVer();
   setNick();
@@ -2662,7 +2675,9 @@ function nfmt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,
 
 const ADVICE_STATS = ['hp', 'atk', 'def', 'cr', 'cd', 'ap', 'am', 'im', 'pen', 'penp', 'er', 'dmg'];
 function adviceTargets(a, p) {
-  const g = a && guideOf(a.id), goals = (g && g.goals) || {}, own = (p && p.goal) || {};
+  const source=a&&guideOf(a.id);
+  const g=+a.id===1601&&source?.goalNotes?.cr?.startsWith('200%')?sunGuide(source,planProg(p),planDiscs(p)):source;
+  const goals=g?.goals||{},own=p?.goal||{};
   const out = {};
   ADVICE_STATS.forEach(k => {
     const manual = own[k] != null && own[k] !== '' && isFinite(+own[k]);
@@ -2681,7 +2696,12 @@ function adviceStep(k, target) {
   if (GOAL_PCT[k]) return 1;
   return Math.max(1, Math.abs(+target || 0) / 100);
 }
+function combatTargets(targets,T){
+  if(!T?.sunTarget||!targets.cr||targets.cr.manual)return targets;
+  return {...targets,cr:{...targets.cr,min:T.sunTarget,want:T.sunTarget,note:T.sunNote}};
+}
 function adviceMetrics(a, p, targets, T, baseT) {
+  targets=combatTargets(targets,T);
   const out = { miss: 0, floorMiss: 0, manualMiss: 0, upperMiss: 0,
                 gain: 0, floorOk: true, exact: true, deficits: {} };
   Object.keys(targets || {}).forEach(k => {
@@ -2697,6 +2717,11 @@ function adviceMetrics(a, p, targets, T, baseT) {
     out.deficits[k] = { floor: floor, miss: miss, current: cur };
   });
   const w = statWeights(a, p), base = baseT || {};
+  out.excess=0;
+  for(const [k,t] of Object.entries(targets)){
+    const over=Math.max(0,T[k]-Math.max(t.want,+base[k]||0))/adviceStep(k,t.want);
+    out.excess+=over*(t.manual?4:1)
+  }
   ADVICE_STATS.forEach(k => {
     if (!isFinite(+((T || {})[k])) || !isFinite(+base[k])) return;
     let wt = w[k] || 0;
@@ -2707,7 +2732,7 @@ function adviceMetrics(a, p, targets, T, baseT) {
     if (k === 'er') wt = w.erp || 0;
     if (!wt) return;
     const target = targets[k] ? targets[k].want : base[k];
-    out.gain += wt * (+T[k] - +base[k]) / adviceStep(k, target);
+    if(targets[k])out.gain+=wt*(Math.min(+T[k],target)-Math.min(+base[k],target))/adviceStep(k,target);
   });
   out.gain = Math.round(out.gain * 100) / 100;
   return out;
@@ -2818,6 +2843,7 @@ function guideHtml(a, p, T) {
       'пятого диска, движка и того, чего не хватает в остальной сборке. ' +
       'Источник: ' + esc(src) + '">' + esc(src) + '</span></h4><div class="ggoals">';
     const notes = g.goalNotes || {};
+    if(+a.id===1601&&notes.cr)h+='<div class="hint" style="grid-column:1/-1">'+esc(notes.cr)+'</div>';
     gk.forEach(k => {
       const lo = goals[k][0], hi = goals[k][1], isPct = !!GOAL_PCT[k];
       const range = (lo === hi ? goalNum(k, lo) : goalNum(k, lo) + ' – ' + goalNum(k, hi)) +
@@ -3386,6 +3412,10 @@ function adviceTotals(a, p, discs) {
   if (G) ADVICE_STATS.forEach(k => {
     if (G[k] != null) t[k] = G[k] + ((+t[k] || 0) - (+calcNow[k] || 0));
   });
+  if(+a.id===1601){
+    const g=sunGuide({},planProg(p),discs);
+    Object.defineProperties(t,{sunTarget:{value:g.goals.cr[0]},sunNote:{value:g.goalNotes.cr}});
+  }
   return t;
 }
 function adviceQuality(a, p, discs) {
@@ -3395,9 +3425,16 @@ function adviceQuality(a, p, discs) {
     return sum + (sc ? sc.good : 0);
   }, 0) * 10) / 10;
 }
+// Усиления +2 и выше на приоритетном стате трудно повторить.
+function rollRisk(d,w){
+ return (d?.subs||[]).reduce((s,x)=>{
+   const n=subRolls(x),wt=w[PROP2STAT[String(x.p)]]||0;
+   return s+(n>=2&&wt>=.45?(n-1)**2*wt:0)
+ },0)
+}
 function adviceBeamScore(state) {
   return state.m.manualMiss * 100 + state.m.floorMiss * 20 + state.m.upperMiss * 5 +
-         state.setPenalty * 3 - state.m.gain * 0.02;
+         state.setPenalty*3 + (state.risk||0)*1.6 + state.m.excess*.7 - state.m.gain*.02;
 }
 function adviceResultCompare(x, y) {
   return (x.m.manualMiss - y.m.manualMiss) || (x.m.upperMiss - y.m.upperMiss) ||
@@ -3461,6 +3498,7 @@ function adviceCandidates(a, p, cfg, base, targets, baseT, farm) {
     const mains = (MAIN_OPTS[slot] || []).filter(o => adviceMainOk(a, p, cfg, { slot: slot, mainP: o[0] }));
     const sets = adviceCandidateSets(cfg, old);
     const profilesByMain=new Map(mains.map(m=>[m[0],adviceProfiles(a,p,old,targets,m[0])]));
+    const weights=statWeights(a,p),protect=rollRisk(old,weights);
     const before=adviceMetrics(a,p,targets,baseT,baseT), basePenalty=adviceSetPenalty(base,cfg,a,p);
     let best=null;
     sets.forEach(suit => mains.forEach(main => profilesByMain.get(main[0]).forEach(subs => {
@@ -3478,10 +3516,11 @@ function adviceCandidates(a, p, cfg, base, targets, baseT, farm) {
         const benefit=before.miss-m.miss+2*(before.floorMiss-m.floorMiss)+2*(before.manualMiss-m.manualMiss);
         const quality=discScore(d,modKeys(a.id,p),priOf(a.id,p),statWeights(a,p))?.good||0;
         const effort=(slot<=3?1:1.75+0.12*(MAIN_OPTS[slot].length-mains.length))*(1+Math.max(0,quality-4)*.45);
-        const score=benefit/effort;
+        const score=benefit/(effort*(1+protect*2+rollRisk(d,weights)*.35+m.excess*.15));
         if(score>.01&&(!best||score>best.score))best={slot,score,d,benefit,effort,T,old};
       }
-      all.push({ d: d, key: adviceFingerprint(d), T: T, m: m, score: adviceBeamScore(state) });
+      state.risk=protect*2+rollRisk(d,weights)*.4;
+      all.push({ d:d,key:adviceFingerprint(d),T,m,risk:state.risk,score:adviceBeamScore(state) });
     })));
     all.sort((x, y) => x.score - y.score);
     const picked = all.slice(0, 12), seen = {};
@@ -3521,7 +3560,7 @@ function adviceSearch(a, p) {
           seen[signature] = 1;
           const d = JSON.parse(JSON.stringify(c.d)), discs = state.discs.filter(x => x.slot !== slot).concat(d);
           const T = adviceTotals(a, p, discs), m = adviceMetrics(a, p, targets, T, baseT);
-          next.push({ discs: discs, used: used, mask: state.mask | (1 << slot), T: T, m: m,
+          next.push({risk:(state.risk||0)+c.risk,discs: discs, used: used, mask: state.mask | (1 << slot), T: T, m: m,
             setPenalty: adviceSetPenalty(discs, cfg, a, p),
             changes: state.changes.concat({ slot: slot, old: state.discs.filter(x => x.slot === slot)[0] || null,
               d: d, key: c.key }) });
@@ -3564,16 +3603,16 @@ function adviceGoalText(k, t) {
   return (t.manual ? 'ручная: ' : '') + range;
 }
 function adviceChoices(r,a,p) {
-  const baseQuality = adviceQuality(a,p,r.base);
-  const useful = x => r.baseM.exact ? (x.m.gain > 0.001 || x.quality > baseQuality) :
+
+  const useful = x => r.baseM.exact ? false :
     (r.baseM.floorOk ? x.m.miss < r.baseM.miss - 0.001 : x.m.floorMiss < r.baseM.floorMiss - 0.001);
   let pool = (r.exact.length ? r.exact : (r.acceptable.length ? r.acceptable : r.near)).filter(useful);
   const out = [];
   const add = (x, label) => { if (x && !out.some(y => y.state === x) && out.length < 3) out.push({ state: x, label: label }); };
-  add(pool[0], r.exact.length ? 'минимум замен' : 'ближайший к целям');
-  add(pool.slice().sort((x, y) => (y.m.gain - x.m.gain) || adviceResultCompare(x, y))[0], 'максимум статов');
-  add(pool.slice().sort((x, y) => (y.quality - x.quality) || adviceResultCompare(x, y))[0], 'лучшие диски');
-  pool.forEach(x => add(x, 'вариант'));
+  const cost=x=>x.m.excess+x.risk*2;
+  const miss=x=>x.m.manualMiss*100+x.m.floorMiss*20+x.m.upperMiss*5;
+  add(pool.slice().sort((x,y)=>(r.exact.length?0:x.m.manualMiss-y.m.manualMiss)||x.changes.length-y.changes.length||miss(x)-miss(y)||cost(x)-cost(y))[0], 'Минимум замен');
+  add(pool.slice().sort((x,y)=>miss(x)-miss(y)||cost(x)-cost(y)||x.changes.length-y.changes.length)[0],'Ближе к целям');
   return out;
 }
 function adviceConfigHtml(a, p, cfg) {
@@ -3600,7 +3639,7 @@ function adviceConfigHtml(a, p, cfg) {
       return s && s.icon ? img(imgUrl('discs', s.icon), 'adv-summary-ic', s.ru || s.en, true) : '';
     }).join('') + '</span></summary>' +
     '<div class="adv-cap">Комплекты</div>' + modeHtml('adv-setmode', cfg.setMode, modes);
-  if (cfg.setMode === 'guide' || cfg.setMode === 'custom') h += suitGroup('set4', cfg.set4) + suitGroup('set2', cfg.set2);
+  if (cfg.setMode === 'guide' || cfg.setMode === 'custom') h += '<details id="advSets" '+(document.getElementById('advSets')?.open?'open':'')+'><summary>Выбрать комплекты 4 + 2</summary>'+suitGroup('set4', cfg.set4) + suitGroup('set2', cfg.set2)+'</details>';
   h += '<div class="adv-cap">Мейн-статы 4–6</div>' + modeHtml('adv-mainmode', cfg.mainMode, mainModes);
   if (cfg.mainMode === 'custom') {
     h += '<div class="adv-main-picks">' + [4, 5, 6].map(slot =>
@@ -3615,27 +3654,31 @@ function adviceConfigHtml(a, p, cfg) {
   return h + '<div class="adv-cfg-foot"><span>Ручные поля «Цель» выше имеют приоритет над гайдом.</span>' +
     '<button type="button" id="advReset">По гайду</button></div></details>';
 }
+function farmName(pid){
+ const opt=SUB_OPTS.find(x=>x[0]===String(pid));
+ return opt?opt[1]:mainName(pid)
+}
 function adviceVariantHtml(a, p, r, item, ix) {
   const s = item.state, exact = s.m.exact, status = exact ? 'все цели достигнуты' :
     (s.m.floorOk ? 'допустимый минимум достигнут' : 'остаётся недобор');
   let h = '<div class="adv-card' + (exact ? ' ok' : (s.m.floorOk ? ' mid' : ' bad')) + '">' +
     '<div class="adv-card-head"><span><b>' + esc(item.label) + '</b><i>' + s.changes.length + ' ' +
       plural(s.changes.length, 'замена', 'замены', 'замен') + ' · ' + status + '</i></span>' +
-      '<u title="Взвешенный прирост характеристик сверху не ограничивается">' +
+      '<u title="Прирост учитывается только до цели">' +
       (s.m.gain > 0 ? '+' : '') + s.m.gain.toFixed(2).replace('.', ',') + '<s>прирост</s></u></div>' +
     '<div class="adv-changes">' + s.changes.map(c => {
       const su = DB.suitById[c.d.suit], oldSu = c.old && DB.suitById[c.old.suit];
       const oldSc = c.old && discScore(c.old, modKeys(a.id, p), priOf(a.id, p), statWeights(a, p));
       const oldText = oldSu ? (oldSu.ru || oldSu.en) : 'пусто';
       const subs = (c.d.subs || []).map(sp => {
-        const rolls = subRolls(sp), mark = (sp.u ? 'открыт' : 'база') + (rolls ? ' +' + rolls : '');
+        const rolls=subRolls(sp),mark=rolls?'+'+rolls:'';
         return '<span>' + statIcon(PROP2STAT[String(sp.p)] || '', 12) +
-          '<b>' + esc(shortName(sp.p)) + ' ' + esc(mark) + '</b><em>' + esc(subVal(sp)) + '</em></span>';
+          '<b>' + esc(farmName(sp.p)) + ' ' + esc(mark) + '</b><em>' + esc(subVal(sp)) + '</em></span>';
       }).join('');
       return '<div class="adv-change"><span class="adv-slot">' + c.slot + '</span>' +
         (su && su.icon ? img(imgUrl('discs', su.icon), 'adv-ic', su.ru || su.en, true) : '<span class="adv-ic"></span>') +
         '<span class="adv-disc"><b>' + esc(su ? (su.ru || su.en) : '#' + c.d.suit) + '<small>искать +15</small></b>' +
-        '<i>' + esc(mainText(c.d.mainP, c.d.mainV, c.d.lvl)) + ' · ' + esc(shortName(c.d.mainP)) + '</i>' +
+        '<i>' + esc(mainName(c.d.mainP))+' · '+esc(mainText(c.d.mainP,c.d.mainV,c.d.lvl)) + '</i>' +
         '<span class="adv-subs">' + (subs || '<span>доп. статы не заданы</span>') + '</span>' +
         '<span class="adv-old">Заменяет: ' + esc(oldText) +
           (c.old ? ' · ' + esc(shortName(c.old.mainP)) + ' ' + esc(mainText(c.old.mainP, c.old.mainV, c.old.lvl)) : '') +
@@ -3643,7 +3686,7 @@ function adviceVariantHtml(a, p, r, item, ix) {
     }).join('') + '</div>' +
     '<div class="adv-stat-head"><span>Характеристика</span><span>Было → станет</span><span>Цель</span></div>' +
     Object.keys(r.targets).map(k => {
-      const t = r.targets[k], cur = +s.T[k] || 0, cls = cur >= t.want ? 'ok' : (cur >= t.min ? 'mid' : 'bad');
+      const t = combatTargets(r.targets,s.T)[k], cur = +s.T[k] || 0, cls = cur >= t.want ? 'ok' : (cur >= t.min ? 'mid' : 'bad');
       return '<div class="adv-stat ' + cls + '"' + (t.note ? ' title="' + esc(t.note) + '"' : '') + '><span>' +
         esc(statRu(k)) + (t.manual ? '<i>ручная</i>' : '') + '</span><b>' + esc(adviceFmt(k, r.baseT[k])) +
         ' → ' + esc(adviceFmt(k, cur)) + '</b><u>' + esc(adviceGoalText(k, t)) + '</u></div>';
@@ -3664,22 +3707,24 @@ function adviceHtml(a, p) {
       esc(statRu(k)) + (t.manual ? '<i>ручная</i>' : '') + '</span><b>' + esc(adviceFmt(k, cur)) + '</b>' +
       '<u>' + esc(adviceGoalText(k, t)) + '</u></div>';
   }).join('') + '</div>' + adviceConfigHtml(a, p, r.cfg);
+  const protectedSlots=r.base.filter(d=>rollRisk(d,statWeights(a,p))>0);
+  if(protectedSlots.length)h+='<div class="hint">Сложно повторить · '+protectedSlots.map(d=>'№ '+d.slot+' — '+d.subs.filter(x=>subRolls(x)>=2&&rollRisk({subs:[x]},statWeights(a,p))).map(x=>esc(farmName(x.p))+' +'+subRolls(x)).join(', ')).join(' · ')+'</div>';
   const farm=(r.farm||[]).sort((a,b)=>b.score-a.score);
   h+='<div class="ax"><div class="tilex"><b>Что фармить первым</b>'+ (farm.slice(0,3).map(({slot,d,T,old},i)=>{
     const changes=keys.filter(k=>Math.abs(T[k]-r.baseT[k])>.0001).map(k=>esc(statRu(k))+' '+esc(adviceFmt(k,r.baseT[k]))+' → '+esc(adviceFmt(k,T[k]))).join(' · ');
-    const target=d.subs.map(s=>esc(mainName(s.p))+' ×'+s.l).join(', ');
+    const target=d.subs.map(s=>esc(farmName(s.p))+(subRolls(s)?' +'+subRolls(s):'')).join(', ');
     return '<details '+(i?'':'open')+'><summary>№ '+slot+' · '+esc(mainName(d.mainP))+' · '+(slot<=3?'фиксированная основа':'нужна подходящая основа')+'</summary><p>'+esc(DB.suits.find(x=>x.id==d.suit)?.ru||d.suit)+' · '+target+'</p><small>'+changes+'</small></details>'
   }).join('')||'Одиночная замена не улучшает цели при этих ограничениях.')+'<small>Оценка по сокращению недобора, редкости основы и числу полезных проков. Минимумы и требования к сетам не ухудшаются. Это ориентир, без расчёта шансов выпадения.</small></div></div>';
   ADVICE_VIEW = adviceChoices(r,a,p);
   if (ADVICE_VIEW.length) {
-    h += ADVICE_VIEW.map((item, ix) => adviceVariantHtml(a, p, r, item, ix)).join('');
+    h += ADVICE_VIEW.map((item,ix)=>'<details class="ax variant"><summary>'+item.label+' · диски '+item.state.changes.map(c=>c.slot).sort().join(', ')+'</summary>'+adviceVariantHtml(a,p,r,item,ix)+'</details>').join('');
   } else {
     h += '<div class="hint adv-empty">' + (r.baseM.exact
       ? 'Текущая сборка уже закрывает цели. Полезных замен не требуется.'
       : 'Подходящего сочетания не найдено. Попробуй разрешить другие комплекты или мейн-статы.') + '</div>';
   }
   return h + '<div class="adv-note">Это целевые диски для фарма, а не предметы из инвентаря. Модель S-диска +15: ' +
-    '3 стартовых стата и 5 усилений. «Открыт» — усиление на четвёртый стат, +N — усиления уже раскрытой характеристики. ' +
+    '3 стартовых стата и 5 усилений. +N — число усилений. Полезные +2 и +3 сложнее воспроизвести. Превышение цели не даёт очков, возможен избыток из-за шага проков. ' +
     'Пассивки четырёх предметов и ' +
     'условные боевые бафы в характеристиках профиля не моделируются. ' +
     (r.ms ? 'Расчёт: ' + r.candidates + ' кандидатов, ' + r.ms + ' мс.' : '') + '</div></div>';
@@ -6517,7 +6562,7 @@ function menuGo(k) {
   zNavDraw();
 }
 // страницей — из среднего острова шапки; окном — из «☰ Инструменты»
-function menuOpen(k, страницей) {
+function menuOpen(k, страницей=менюСтраницей(k)) {
   $('menuWrap').classList.add('open');
   $('menuWrap').classList.toggle('page', !!страницей);
   document.body.classList.toggle('zpage', !!страницей);
@@ -11740,7 +11785,11 @@ async function loadCodes(fresh) {
 // Раздел меню по адресу: zzz.html#codes, #end — так открывают меню значка и
 // окно поверх игры в alextask.exe (27.10.2026). Ждём загрузки: меню строится
 // после базы.
-window.addEventListener('load', () => {
-  const k = location.hash.slice(1);
-  if (k && MENU.some(m => m.k === k)) setTimeout(() => menuOpen(k), 400);
-});
+let linkedOpened=false;
+function openLinkedPanel(){
+ if(!DB?.byId||!window.drawForecast||linkedOpened)return;
+ linkedOpened=true;const k=location.hash.slice(1);
+ if(k&&MENU.some(m=>m.k===k))menuOpen(k,true)
+}
+document.addEventListener('DOMContentLoaded',openLinkedPanel);
+window.addEventListener('hashchange',()=>{linkedOpened=false;openLinkedPanel()});

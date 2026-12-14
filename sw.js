@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v50';
+const CACHE = 'moi-dela-v51';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -63,7 +63,15 @@ const ASSETS = ['./', './index.html', './money.html', './zzz.html', './zzz-db.js
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {})
+    caches.open(CACHE).then(async c=>{
+      const queue=ASSETS.slice();
+      await Promise.all([1,2,3].map(async()=>{while(queue.length){
+        const path=queue.shift();
+        try{const res=await fetch(path,{priority:'low',signal:AbortSignal.timeout(9000)});
+          if(res.ok)await c.put(path,res)
+        }catch{}
+      }}))
+    })
   );
   self.skipWaiting();
 });
@@ -128,7 +136,7 @@ self.addEventListener('fetch', e => {
           url.pathname.indexOf('/nte/') === 0 ? './nte/index.html' :
           url.pathname.indexOf('/ef/') === 0 ? './ef/index.html' : './index.html'));
       }
-      const slow = new Promise(res => setTimeout(() => res(null), 6000));
+      const slow = new Promise(res => setTimeout(() => res(null), 1000));
       const first = await Promise.race([net.catch(() => null), slow]);
       return first || cached;
     })());
@@ -155,14 +163,14 @@ self.addEventListener('fetch', e => {
   // zzz-mats и zzz-mat-icons сюда добавлены 25.10: раньше шли веткой «кэш,
   // потом фон», и первое открытие после пересборки показывало старые цены
   // База EF получает новый URL при каждой публикации. Используем только точное совпадение версии.
-  if (url.pathname === '/ef/data/ef-db.json' && /^v\d+$/.test(url.searchParams.get('v'))) {
+  if ((['/zzz-db.json','/zzz-guide.json','/nte/start.json'].includes(url.pathname)||url.pathname==='/ef/data/ef-db.json'||/\.(js|css)$/.test(url.pathname)) && /^v?\d+$/.test(url.searchParams.get('v'))) {
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
       const hit = await c.match(e.request);
       if (hit) return hit;
       try {
-        const res = await fetch(e.request);
-        if (res.ok && /json/i.test(res.headers.get('content-type') || '')) {
+        const res = await fetch(e.request,{signal:AbortSignal.timeout(12000)});
+        if (res.ok && /json|javascript|css/i.test(res.headers.get('content-type') || '')) {
           await c.put(e.request, res.clone()).catch(() => {});
         }
         return res;
@@ -179,7 +187,7 @@ self.addEventListener('fetch', e => {
       /\.(css|js)$/.test(url.pathname) ||
       url.pathname.indexOf('/ef/data/') === 0 || /\/ef\/[a-z-]+\.js$/.test(url.pathname)) {
     e.respondWith(
-      fetch(e.request).then(r => {
+      fetch(e.request,{signal:AbortSignal.timeout(10000)}).then(r => {
         if (r.ok) { const c2 = r.clone(); caches.open(CACHE).then(c => c.put(e.request, c2)); }
         return r;
       // Страницы просят файлы с ?v=версия, а в предзагрузке они лежат без

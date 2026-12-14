@@ -290,13 +290,18 @@
   const подходит=p=>темы().some(x=>(p.text||'').toLowerCase().includes(x));
   function выбрать(list) {
     const s=режим.value, seen=new Set(),words=поиск.value.toLowerCase().trim();
+    if(!s){
+      const later=Object.values(подборки.later).reverse();
+      const fresh=new Map(list.map(p=>[p.url,p]));
+      list=later.map(p=>fresh.get(p.url)||p).concat(list.filter(p=>!подборки.later[p.url]))
+    }
     const out=(подборки[s]&&['fav','later'].includes(s)?Object.values(подборки[s]).reverse():list).filter(p=>{
       if(фильтр!=='all'&&p.g!==фильтр||s==='match'&&!подходит(p))return false;
       if(формат.value&&формат.value!==(p.video?'video':p.img?'photo':'text'))return false;
       const t=String(p.text||'').toLowerCase();
       if(!(t+' '+String(p.chTitle||'').toLowerCase()).includes(words))return false;
       const k=p.g+t.replace(/https?:\/\/\S+|\s+/g,'');
-      if(!s&&k.length>64){if(seen.has(k))return false;seen.add(k)}
+      if(!s&&k.length>64&&!подборки.later[p.url]){if(seen.has(k))return false;seen.add(k)}
       return true
     });
     bar.querySelector('ol').replaceChildren(...out.filter(p=>!скрыть.checked||!/спойлер|spoiler/i.test(p.text)).slice(0,5).map(p=>эл('li','',p.chTitle+' · '+String(p.text||'Медиа').split('\n')[0].slice(0,115))));
@@ -350,9 +355,17 @@
     if (тело) bd.appendChild(эл('div', 't', тело));
 
     bd.appendChild(эл('div', 'ft', 'Открыть в Telegram →'));
+    if(подборки.later[p.url]){
+      bd.prepend(эл('strong','','Отложено · до просмотра'));
+      a.addEventListener('click',ev=>{
+        if(ev.target.closest('button')||a.classList.contains('spoilx'))return;
+        delete подборки.later[p.url];пиши('ax-news',подборки);
+        setTimeout(()=>нарисовать(),0)
+      })
+    }
     if(подходит(p))bd.append(эл('strong','','По подписке'));
     const control=(name,action)=>{const b=эл('button','axbtn',name);b.type='button';b.onclick=v=>{v.preventDefault();v.stopPropagation();action();нарисовать()};bd.append(b)};
-    for(const [k,n] of [['fav','Избранное'],['later','На потом']])control((подборки[k][p.url]?'✓ ':'+ ')+n,()=>{
+    for(const [k,n] of [['fav','Избранное'],['later','На потом']])control(k==='later'&&подборки[k][p.url]?'Просмотрено':(подборки[k][p.url]?'✓ ':'+ ')+n,()=>{
       const bag=подборки[k];if(bag[p.url])delete bag[p.url];else bag[p.url]=p;
       пиши('ax-news',подборки)
     });

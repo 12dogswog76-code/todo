@@ -23,24 +23,89 @@ function events(){
  const list=rows.map(x=>({...x})), personal=panel?PLAN:raw(key+'_plan');
  for(const a of uid&&(!personal?.uid||personal.uid===uid)&&personal?.acts||[]){
  if(!a.n||!a.to)continue;
- let x=list.find(z=>norm(z.n)===norm(a.n)&&Math.abs(z.end-a.to)<86400*3);
+ let x=list.find(z=>(norm(z.n)===norm(a.n)||[norm(z.n),norm(a.n)].every(n=>n.startsWith('особ')&&n.includes('посетител')))&&Math.abs(z.end-a.to)<86400*3);
  if(!x)list.push(x={n:a.n,start:a.from||0,end:a.to});
  Object.assign(x,{got:+a.got||0,all:+a.all||0})
  }
  return list.sort((a,b)=>a.end-b.end)
 }
 const status=x=>x.end<=now()||completed(x)?2:x.start>now()?1:0;
+let category='Все',timelineOpen=false,scrollX=0,scrollY=0;
+const day=86400, meta=[
+ [/опасный штурм/i,'Эндгейм','Победи боссов этапа и набери очки.','до 300 полихромов'],
+ [/оборона ши/i,'Эндгейм','Закрой критический узел с максимальными оценками.','до 780 полихромов'],
+ [/локальный патруль/i,'Фарм','Пройди патруль до исчерпания дневных попыток.','Двойные награды'],
+ [/twitch/i,'Внешние','Смотри трансляции на Twitch с привязанным аккаунтом.','Twitch Drops'],
+ [/возвращение в риду/i,'Внешние','Приглашай возвращающихся друзей через веб-событие.','до 340 полихромов'],
+ [/фонд риду/i,'Пропуск','Повышай уровень пропуска за недельные задания.','По уровню пропуска'],
+ [/чай без церемоний/i,'Мини-игры','Выполни пять заказов на чаепитии.','300 полихромов · визитка',1601],
+ [/невероятная сила/i,'Событие','С 20-го уровня Интернота после интермедии главы 1.',''],
+ [/без места/i,'Коллаборация','Сними фильм с Кафкой и Зарянкой.','Пом-Пом · полихромы · пропуск',1651],
+ [/новая поставка/i,'Вход','Зайди в игру 7 дней.','10 шифрокопий',0,7],
+ [/эн-ноты/i,'Вход','Отмечай вход в игру.','10 банбулетов',0,7],
+ [/звёздная встреча/i,'Вход','Собери отметки за семь дней.','240 полихромов · аксессуар',1661,7],
+ [/особый посетитель|особая посетительница/i,'Вход','Зайди в игру и забери агента.','Зарянка · материалы до ур. 40',1661],
+ [/рык и перья/i,'Испытание','Сыграй пробные этапы Рассвет и Зарянки.','Разовая награда за этапы',1601],
+ [/энигма/i,'Эндгейм','Пройди испытание в Энигме лабиринта.',''],
+ [/чик-щёлк/i,'Мини-игры','Проверь задания Чик-Щёлка в игре.',''],
+ [/проба|зрителей/i,'Испытание','',''],
+ [/децибелы|сюрприз/i,'Событие','','']
+];
+const facts=x=>meta.find(m=>m[0].test(x.n))||[null,x.kind||'Событие','',''];
+const cat=x=>facts(x)[1],colors={'Вход':'#65dcb0','Фарм':'#e9c063','Внешние':'#a5a8b8','Эндгейм':'#f99983','Пропуск':'#cc9df9','Коллаборация':'#f5a1c7','Мини-игры':'#7bc6fc'};
+const hue=x=>colors[cat(x)]||'#91affe';
+const fmtDay=t=>new Date(t*1000).toLocaleDateString('ru',{day:'numeric',month:'short'});
+const dailyKey=mark+'-daily',checks=raw(dailyKey),todayEU=()=>new Date((now()-10800)*1000).toISOString().slice(0,10);
+function calendar(all){
+ const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);
+ const start=d.getTime()/1000,dates=Array.from({length:7},(_,i)=>start+i*7*day);
+ const list=all.filter(x=>x.end>start&&x.start<start+49*day&&(category==='Все'?cat(x)!=='Внешние':cat(x)===category));
+ return '<details id="axRoad" '+(timelineOpen?'open':'')+'><summary>Календарь на 7 недель · '+list.length+' <small>Потяни влево, чтобы увидеть следующие недели</small></summary><div id="axTrack"><div class="roadGrid"><div class="roadHead"><b>Событие</b>'+dates.map(t=>'<span>'+fmtDay(t)+' — '+fmtDay(t+6*day)+'</span>').join('')+'</div>'+
+ list.map(x=>{
+ const a=Math.max(0,(x.start-start)/day),b=Math.min(49,(x.end-start)/day);
+ return '<div class="roadRow"><b title="'+e(x.n)+'">'+e(x.n)+'</b><div><i style="left:'+((now()-start)/day*24)+'px"></i><button title="'+e(x.n)+' · '+date(x.end)+'" data-evt="'+all.indexOf(x)+'" style="--h:'+hue(x)+';left:'+a*24+'px;width:'+Math.max(3,(b-a)*24)+'px">'+(completed(x)?'✓ ': '')+fmtDay(x.end)+'</button></div></div>'
+ }).join('')+'</div></div></details>'
+}
+function eventCard(x,i){
+ const [,kind,info,loot,pic,days]=facts(x),active=x.start<=now()&&x.end>now();
+ const count=checks[id(x)]||[],reward=x.all?x.got+' / '+x.all+' полихромов':loot;
+ return '<article class="evZ" id="evt'+i+'" style="--h:'+hue(x)+'">'+
+ (pic?'<img loading="lazy" src="img/zzz/agents/'+pic+'.png" alt="">':'')+
+ '<div class="rowx"><strong>'+e(kind)+'</strong><span class="'+(active&&x.end-now()<day*3?'hotx':'')+'">'+(completed(x)?'Готово':status(x)===1?'Старт через '+left(x.start):left(x.end))+'</span></div><h3>'+e(x.n)+'</h3>'+
+ '<small>'+(x.start?fmtDay(x.start)+' — ':'до ')+date(x.end)+'</small><p>'+e(info)+'</p>'+
+ '<div class="loot">'+(reward?'<i class="'+(/полихром/.test(reward)?'poly':'boxZ')+'"></i>'+e(reward):'<small>Награды не подтверждены</small>')+'</div>'+
+ (x.all?'<progress value="'+x.got+'" max="'+x.all+'"></progress>':'')+
+ (active?'<div class="rowx">'+(days?'<button data-day="'+i+'" '+(count.length>=days&&!count.includes(todayEU())?'disabled':'')+'>'+(count.includes(todayEU())?'Снять отметку':'Вход сегодня')+' · '+count.length+'/'+days+'</button>':'')+
+ (x.all&&x.got>=x.all?'По данным хроники':'<label><input data-done="'+i+'" type="checkbox" '+(done[id(x)]?'checked':'')+'> Забрал награды</label>')+'</div>':'')+'</article>'
+}
 function refresh(){
- const all=events(),urgent=all.filter(x=>!status(x)).slice(0,3);
- if(home){put('events','ZZZ · события',urgent.length?urgent[0].n:loaded?'Нет открытых':'Загрузка…',urgent.length?'До конца '+left(urgent[0].end)+' · всего '+all.filter(x=>!status(x)).length:'Календарь EU','zzz.html#events');return}
- by('urgentZ').innerHTML=urgent.length?'<div class="ax"><a class="tilex" href="#events"><small>Ближайшие сроки · EU →</small>'+urgent.map(x=>e(x.n)+' · '+left(x.end)).join('<br>')+'</a></div>':'';
- const link=by('urgentZ').querySelector('a');if(link)link.onclick=ev=>{ev.preventDefault();menuOpen('events')};
+ const all=events(),live=all.filter(x=>!status(x)&&cat(x)!=='Внешние'),urgent=live[0];
+ if(home){put('events','ZZZ · события',urgent?urgent.n:loaded?'Нет открытых':'Загрузка…',urgent?'До конца '+left(urgent.end)+' · всего '+live.length:'Календарь EU','zzz.html#events');return}
+ by('urgentZ').innerHTML=urgent?'<button id="evQuick">События · '+live.length+'<span>'+e(urgent.n)+'</span><b>'+left(urgent.end)+' →</b></button>':'';
+ if(by('evQuick'))by('evQuick').onclick=()=>menuOpen('events',true);
+ if(by('axTrack')?.clientWidth){scrollX=by('axTrack').scrollLeft;scrollY=by('axTrack').scrollTop}
+ const groups=['Все',...new Set(all.map(cat))],valid=x=>category==='Все'?cat(x)!=='Внешние':cat(x)===category;
  panel.classList.add('ax');
- panel.innerHTML='<div class="rowx"><strong>События ZZZ · Европа</strong><a href="https://gachafans.com/ru/zzz/events" target="_blank" rel="noopener">GachaFans ↗</a></div><div class="rowx">'+['Сейчас','Скоро','Завершены'].map((t,i)=>'<button data-tab="'+i+'" class="'+(tab===i?'sel':'')+'">'+t+' · '+all.filter(x=>status(x)===i).length+'</button>').join('')+'</div><p class="subx">Время устройства. Галочки сохраняются здесь. '+(uid?'Полихромы по данным хроники'+(PLAN?.at?' от '+new Date(PLAN.at).toLocaleString('ru'):' пока не загружены'):'Подключи хронику для персонального прогресса.')+'</p>'+
- (all.map((x,i)=>status(x)!==tab?'':'<div class="tilex" style="margin-top:8px"><div class="rowx"><strong>'+e(x.n)+'</strong><span class="'+(!tab&&x.end-now()<259200?'hotx':'')+'">'+(tab===1?'Через '+left(x.start):completed(x)?'Готово':left(x.end))+'</span></div><small>'+(x.start?date(x.start)+' — ':'до ')+date(x.end)+'</small>'+(x.all?'<progress value="'+x.got+'" max="'+x.all+'"></progress>'+x.got+' / '+x.all+' полихромов':'')+(x.end>now()&&x.start<=now()&&!(x.all&&x.got>=x.all)?'<label class="rowx"><input data-done="'+i+'" type="checkbox" '+(done[id(x)]?'checked':'')+'> Забрал награды</label>':'')+'</div>').join('')||(loaded?'<p>Нет записей в этой группе.</p>':'Загрузка…'));
- panel.onclick=v=>{if(v.target.dataset.tab!=null){tab=+v.target.dataset.tab;refresh()}};
+ panel.innerHTML='<div class="rowx"><strong>Европа · время устройства</strong><a href="https://gachafans.com/ru/zzz/events" target="_blank" rel="noopener">Сроки ↗</a><a href="https://avenshop.ru/blog/sobytiya-zenless-zone-zero-3-4" target="_blank" rel="noopener">Награды 3.4 ↗</a></div>'+
+ '<div class="rowx">'+groups.map((g,i)=>'<button data-gr="'+i+'" class="'+(category===g?'sel':'')+'">'+e(i?g:'В игре')+'</button>').join('')+'</div>'+calendar(all)+
+ '<div class="rowx">'+['Сейчас','Скоро','Завершены'].map((t,i)=>'<button data-tab="'+i+'" class="'+(tab===i?'sel':'')+'">'+t+' · '+all.filter(x=>valid(x)&&status(x)===i).length+'</button>').join('')+'</div><div class="evGrid">'+
+ (all.map((x,i)=>status(x)===tab&&valid(x)?eventCard(x,i):'').join('')||(loaded?'В этой группе нет событий.':'Загрузка…'))+'</div>';
+ const track=by('axTrack');by('axRoad').ontoggle=()=>{timelineOpen=by('axRoad').open};
+ track.scrollLeft=scrollX;track.scrollTop=scrollY;
+ let drag=null,moved=false;
+ track.onpointerdown=v=>{if(v.pointerType==='mouse'&&v.button===0){moved=false;drag=[v.clientX,track.scrollLeft]}};
+ track.onpointermove=v=>{if(drag&&Math.abs(v.clientX-drag[0])>4){track.setPointerCapture(v.pointerId);moved=true;track.scrollLeft=drag[1]+drag[0]-v.clientX}};
+ track.onpointerup=track.onpointercancel=()=>drag=null;
+ panel.onclick=v=>{
+ const t=v.target.dataset;
+ if(t.tab!=null){tab=+t.tab;refresh()}
+ if(t.gr!=null){category=groups[t.gr];const subset=all.filter(valid);tab=[0,1,2].find(i=>subset.some(x=>status(x)===i))??0;refresh()}
+ if(t.evt!=null&&!moved){tab=status(all[t.evt]);refresh();by('evt'+t.evt)?.scrollIntoView({block:'center'})}
+ if(t.day!=null){const k=id(all[t.day]),day=todayEU(),a=checks[k]||[];checks[k]=a.includes(day)?a.filter(x=>x!==day):[...a,day];save(dailyKey,checks);refresh()}
+ };
  panel.onchange=v=>{const x=all[v.target.dataset.done];if(x){done[id(x)]=v.target.checked;save(mark,done);refresh()}}
 }
+
 window.refreshFocus=refresh;
 get('zzz-events.json').then(d=>{rows=d.events||[];loaded=true;refresh()});
 setInterval(()=>{if(!document.hidden)refresh()},60000);
@@ -60,10 +125,27 @@ if(panel){
  const pick=document.createElement('select');pick.setAttribute('aria-label','Выбор баннера');pick.style.maxWidth='100%';
  pick.add(new Option('Выбрать из расписания…',''));
  opts.forEach((b,i)=>pick.add(new Option(DB.byId[b.id].ru+' · до '+b.to,i)));
+ const chosen=opts.findIndex(b=>DB.byId[b.id].ru===by('axName').value);
+ if(chosen>=0)pick.value=String(chosen);
  by('axName').before(pick);
  pick.onchange=()=>{const b=opts[pick.value];if(!b)return;by('axName').value=DB.byId[b.id].ru;by('axUntil').value=b.to;calc()}
  }
- by('forecast').lastElementChild.insertAdjacentHTML('beforeend','<details><summary>M1 или сигнатура · приоритет</summary><p>Если M0 уже есть, сравни механики по гайду агента. Отметь, что решает проблему твоей сборки.</p><div class="rowx"><label><input id="axMind" type="checkbox"> M1 меняет ротацию или даёт команде нужный эффект</label><label><input id="axWeapon" type="checkbox"> Без сигнатуры не хватает статов или нет замены</label></div><b id="axPriority"></b><small>Без расчёта урона. Цена сравнивается по верхней границе круток.</small></details>');
+ by('forecast').lastElementChild.insertAdjacentHTML('beforeend','<section class="tilex" style="margin-top:12px"><small>Приоритет после M0 · версия 3.4</small><div id="axPriority"></div></section>');
+ const advice={
+  1601:['sunbringer','Сигнатура даёт до 20 п. п. шанса крита в бою. Это снижает требование к дискам. M1 оставь следующим шагом.'],
+  1661:['robin','Сигнатура помогает набрать HP и усиливает команду вне поля. Сначала забери бесплатную Зарянку за вход.'],
+  1401:['alice','Сигнатура даёт больший личный прирост. M1 полезна для более стабильной ротации и снижения защиты врага.'],
+  1651:['kafka','Предварительно. Если нет команды под аномалию, сначала закрой её состав. Затем рассматривай сигнатуру, дубликат отложи.']
+ };
+ function recommend(costs,total){
+   const b=opts.find(b=>DB.byId[b.id].ru.toLowerCase()===d.name.trim().toLowerCase());
+   if(!b||!advice[b.id])return 'Выбери баннер из списка. Для произвольной цели сравнение пока недоступно.';
+   const x=prog[b.id],sig=+x?.w?.id===14000+Number(b.id),mind=x?.mind>=1;
+   const [slug,why]=advice[b.id],url=slug==='kafka'?'https://www.youtube.com/watch?v=uQ6MKtC9evs':'https://www.tldrgacha.com/zzz/characters/'+slug;
+   const head=sig?(mind?'Обе цели закрыты':'M1 · сигнатура уже экипирована'):'Сначала сигнатура'+(mind?' · M1 уже есть':'');
+   const need=costs[sig?0:1];
+   return '<h3>'+e(DB.byId[b.id].ru)+' · '+head+'</h3><p>'+(sig?(mind?'Можно копить на следующую цель.':'Повторную сигнатуру пока пропусти.'):why)+'</p><small>'+(!(sig&&mind)&&need?(total>=need?'Хватит даже при проигрыше. ':'До полного гаранта не хватает '+(need-total)+'. '):'')+'Учтено экипированное оружие профиля. <a target="_blank" rel="noopener" href="'+url+'">Разбор ↗</a></small>'
+ }
  function receipt(){
    const stamp=latest(d);
    const html=channels.map((k,i)=>{
@@ -93,15 +175,14 @@ if(panel){
  const need=(+d[k]||Math.max(0,cap-st.pity))+((d[k]?d['g'+k]:st.guar)?0:cap);
  costs.push(need);return (i?'Сигнатура':'Агент / M1')+' · до лимитного S максимум '+need+' '+plural(need,'крутка','крутки','круток')+(!d[k]&&!st.total?' с нуля':'')+' · '+(total>=need?'запас '+(total-need):'не хватает '+(need-total))
  });
- const m=by('axMind').checked,w=by('axWeapon').checked;
- by('axPriority').textContent=costs.length!==2?'Проверь данные гарантов':!m&&!w?'Сохрани крутки до сравнения эффектов':m&&w&&costs[0]===costs[1]?'Цена одинакова. Сравни эффекты в гайде.':((m&&(!w||costs[0]<costs[1]))?'M1':'Сигнатура')+(m&&w?' · меньше круток до гаранта':' · закрывает выбранную цель');
+ by('axPriority').innerHTML=recommend(costs,total);
  by('axTotal').innerHTML='<b>До '+e(d.until)+' ≈ '+total+' '+plural(total,'крутка','крутки','круток')+'</b> · накопишь ещё '+c.poly+' полихромов в эквиваленте<br>'+options.join('<br>')+'<p class="subx">Два отдельных сценария для одной копии при проигрыше без гаранта. M1 предполагает, что M0 уже есть.</p>'
  };by('forecast').oninput=calc;calc();
  };
  function transferred(){
    const d=raw(planKey());
    if(!latest(d))return;
-   if(menuCur!=='pull')menuOpen('pull');else window.drawForecast();
+   if(menuCur!=='pull')menuOpen('pull',true);else window.drawForecast();
    requestAnimationFrame(()=>by('axReceipt')?.scrollIntoView({block:'start'}))
  }
  window.addEventListener('ax-pity',transferred);
@@ -123,13 +204,17 @@ const order=[...new Set([...(prefs.order||[]),...Object.keys(labels)])].filter(k
 home.className='ax';home.innerHTML='<div class="rowx"><strong>Сегодня · '+new Date().toLocaleDateString('ru',{day:'numeric',month:'long'})+'</strong><button id="axGo">Поиск · Ctrl K</button><button id="axEdit">Настроить</button></div><div id="axSetup" hidden></div><div id="axGrid" class="gridx"></div>';
 function paint(){by('axGrid').innerHTML=order.filter(k=>!prefs[k]).map(k=>cards[k]||'').join('')}
 function put(k,t,b,s,url){cards[k]='<a class="tilex" href="'+url+'"><small>'+e(t)+'</small><b>'+e(b)+'</b><small>'+e(s)+'</small></a>';paint()}
-const covers={};
+const covers=raw('ax-art-cache');
+for(const k of games)if(!/^(?:img\/zzz\/agents|nte\/img\/art|ef\/img\/art)\/[\w.-]+$/.test(covers[k]))delete covers[k];
+bannersArt();
 function bannersArt(){
+ save('ax-art-cache',covers);
  for(const game of games){
  const img=document.querySelector('.gt-'+game+' .gt-art');if(!img)continue;
  img.dataset.default??=img.src;
  const to=prefs.art&&covers[game]?covers[game]:img.dataset.default;
- img.onerror=()=>{img.onerror=null;img.src=img.dataset.default};
+ img.classList.toggle('bannerHero',to!==img.dataset.default);
+ img.onerror=()=>{img.classList.remove('bannerHero');img.onerror=null;img.src=img.dataset.default};
  if(img.getAttribute('src')!==to)img.src=to;
  }
 }

@@ -17,7 +17,7 @@
 (function () {
 'use strict';
 
-const APP_VER = 'v53';
+const APP_VER = 'v54';
 const ВОРКЕР = 'https://alextask-push.12dogswog76.workers.dev';
 const API = ['https://api.alextask.ru', ВОРКЕР];
 const РАЗБОР = 'https://www.prydwen.gg/arknights-endfield/characters/';
@@ -54,7 +54,7 @@ const EF = window.EF = {
 const кэш = {};
 EF.грузить = function (файл) {
   if (!кэш[файл]) {
-    кэш[файл] = fetch('data/' + файл + '?v=' + APP_VER, { cache: 'default' })
+    кэш[файл] = fetch('data/' + файл + '?v=' + APP_VER, { cache:'default',signal:AbortSignal.timeout(12000) })
       .then(r => { if (!r.ok) throw new Error(файл + ': ' + r.status); return r.json(); })
       .catch(e => { delete кэш[файл]; throw e; });
   }
@@ -220,7 +220,8 @@ async function старт() {
   try {
     EF.БАЗА = await EF.грузить('ef-db.json');
   } catch (e) {
-    $('body').innerHTML = '<div class="empty">база не загрузилась: ' + эк(e.message) + '</div>';
+    $('body').innerHTML = '<div class="empty">База не загрузилась · '+эк(e.message)+' <button id="efRetry" class="fb">Повторить</button></div>';
+    $('efRetry').onclick=()=>location.reload();
     return;
   }
   рисовать();

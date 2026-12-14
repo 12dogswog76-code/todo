@@ -2512,8 +2512,19 @@
 </style>
 <!-- новый облик (редизайн 28.10.2026): последним, перекрывает стили выше -->
 <link rel="stylesheet" href="design.css?v=28">
-<link rel="stylesheet" href="focus.css?v=1">
-</head>
+<link rel="stylesheet" href="focus.css?v=2">
+<style>
+#adviceBox .adv-card{padding:10px}
+#adviceBox .adv-changes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:7px;align-items:start}
+#adviceBox .adv-change{display:grid;grid-template-columns:24px 1fr;gap:4px;padding:10px}
+#adviceBox .adv-disc{grid-column:1/-1}
+#adviceBox .adv-disc i{font-weight:750;color:var(--acc);font-size:13px;margin:6px 0}
+#adviceBox .adv-subs{grid-template-columns:1fr}
+#adviceBox .adv-subs :is(span,b,em){font-size:11px}
+#adviceBox .adv-subs em{margin-left:5px;font-weight:bold}
+#adviceBox summary{cursor:pointer;padding:9px 5px}
+#adviceBox .variant{border-top:1px solid #8884;margin:0}
+</style></head>
 <body>
 <div class="bgroll" aria-hidden="true"><div class="bgroll-in">
   <span>ZENLESS ZONE ZERO · ZENLESS ZONE ZERO · ZENLESS ZONE ZERO · ZENLESS ZONE ZERO · ZENLESS ZONE ZERO · ZENLESS ZONE ZERO · </span>
@@ -2904,8 +2915,8 @@
   </div>
 </div></div>
 
-<script src="zzz-app.js?v=316" defer></script>
-<script src="focus.js?v=2" defer></script>
+<script src="zzz-app.js?v=317" defer></script>
+<script src="focus.js?v=3" defer></script>
 <script src="menu.js?v=7" defer></script>
 <script src="install.js?v=3" defer></script>
 <script src="states.js?v=1" defer></script>
