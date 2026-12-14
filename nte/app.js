@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v136';
+const APP_VER = 'v137';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -2785,6 +2785,12 @@ function mapMarksMove(c) {
 //
 // loading="lazy" тут не годится: слой лежит внутри transform:scale, и браузер
 // считает его размеры не по-человечески — половина плиток просто не грузилась.
+function fitMapWindow(){
+ const row=document.querySelector('.maprow');
+ if(!row||document.fullscreenElement||innerWidth<1000)return;
+ window.scrollTo(0,0);
+ row.style.setProperty('--mapRoom',Math.max(100,innerHeight-row.getBoundingClientRect().top-12)+'px')
+}
 let mapTileEls = {}, previewTiles;
 function overviewTiles(){
   if(!previewTiles) previewTiles=fetch('map-z4.json?v='+APP_VER,{priority:'high',signal:AbortSignal.timeout(6500)})
@@ -3065,6 +3071,7 @@ function drawMap() {
   $('routeGo').onclick=()=>{if(!route.length)return makeRoute();route=[];$('routeGo').textContent='Построить маршрут';mapDots()};
   $('pinGo').onclick=()=>{editPin=!editPin;$('pinGo').textContent=editPin?'Выбери точку':'Заметка'};
   $('pinOnly').onclick=()=>{onlyPins=!onlyPins;drawMap()};
+  fitMapWindow();
   if(oldView)mapView=oldView;else mapHome();
   mapApply();
   // Первую отрисовку делаем сразу, а не ждём кадра: requestAnimationFrame не
@@ -3079,7 +3086,7 @@ function drawMap() {
   // полный экран квадрат надо заново поставить по центру
   if (!window.__mapResize) {
     window.__mapResize = 1;
-    const again = () => { if (state.tab === 'map' && $('mapWrap')) { mapHome(); mapApply(); } };
+    const again = () => { if (state.tab === 'map' && $('mapWrap')) { fitMapWindow();mapHome(); mapApply(); } };
     window.addEventListener('resize', again);
     document.addEventListener('fullscreenchange', again);
   }
@@ -6391,5 +6398,6 @@ $('q').oninput = () => { state.q = $('q').value; draw(); };
 
 load().catch(e => {
   $('body').innerHTML = '<div class="empty">Не удалось загрузить данные: ' + esc(e.message) +
-    '<br>Проверь, что рядом лежат nte-db.json и nte-guide.json.</div>';
+    '<br><button class="tb" id="retryNte">Повторить загрузку</button></div>';
+  $('retryNte').onclick=()=>location.reload();
 });

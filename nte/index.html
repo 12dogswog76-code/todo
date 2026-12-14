@@ -1514,14 +1514,21 @@
 </style>
 <!-- новый облик (редизайн 28.10.2026): последним, перекрывает стили выше -->
 <link rel="stylesheet" href="../design.css?v=26">
-<link rel="stylesheet" href="../focus.css?v=2">
+<link rel="stylesheet" href="../focus.css?v=4">
 <style>body .bc .bc-t,body .bc .bc-t.hot,body .bc .bc-t.soon{background:#121927ed;color:#fff;opacity:1;padding:4px 7px;border-radius:6px;font-weight:700;font-variant-numeric:tabular-nums}</style><style>
 html[data-sec="nte"][data-tab="map"] .mapwrap:not(:fullscreen){height:calc(100dvh - 124px);min-height:320px}
 html[data-sec="nte"][data-tab="map"] .mapside{max-height:calc(100dvh - 168px);overflow:auto;overscroll-behavior:contain}
 .mapside .ax{margin:0 0 10px}.mapside .ax button{font-size:12px;padding:6px}.mapside #routeGo{color:var(--acc);font-weight:700;width:100%}.mapside .ax select{font-size:13px}
 @media(min-width:1000px){html[data-sec="nte"][data-tab="map"] .maprow{display:grid;grid-template-columns:296px minmax(0,1fr)}html[data-sec="nte"][data-tab="map"] .mapside{position:static;width:auto;max-height:calc(100dvh - 124px)}}
 @media(max-width:999px){html[data-sec="nte"][data-tab="map"] .maprow{display:flex;flex-direction:column}html[data-sec="nte"][data-tab="map"] .mapside{position:static;width:100%;max-height:35dvh}html[data-sec="nte"][data-tab="map"] .mapwrap:not(:fullscreen){order:-1;height:52dvh}}
-</style><link rel="preload" as="fetch" href="start.json?v=v136" crossorigin="anonymous" fetchpriority="high"></head>
+</style><link rel="preload" as="fetch" href="start.json?v=v137" crossorigin="anonymous" fetchpriority="high"><style>
+@media(min-width:1000px){
+html[data-sec=nte][data-tab=map],body.mapmode{overflow:hidden!important;height:100dvh}body.mapmode{zoom:1!important}
+body.mapmode #foot,body.mapmode .maprow~*:not(dialog){display:none}
+html[data-sec=nte][data-tab=map] .maprow{height:var(--mapRoom);min-height:0;align-items:stretch;margin-bottom:0}
+html[data-sec=nte][data-tab=map] .maprow .mapside,html[data-sec=nte][data-tab=map] .maprow .mapwrap:not(:fullscreen){min-height:0!important;height:var(--mapRoom)!important;max-height:var(--mapRoom)!important;box-sizing:border-box;position:relative;top:0;margin:0}
+}
+</style></head>
 <body>
 
 <div class="top"><div class="wrap top-in">
@@ -1554,8 +1561,8 @@ html[data-sec="nte"][data-tab="map"] .mapside{max-height:calc(100dvh - 168px);ov
 
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 
-<script src="app.js?v=136" defer></script>
-<script src="bid.js?v=136" defer></script>
+<script src="app.js?v=137" defer></script>
+<script src="bid.js?v=137" defer></script>
 <script src="../menu.js?v=7" defer></script>
 <script src="../install.js?v=3" defer></script>
 <script src="../states.js?v=1" defer></script>

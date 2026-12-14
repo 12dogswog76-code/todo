@@ -17,7 +17,7 @@
 (function () {
 'use strict';
 
-const APP_VER = 'v54';
+const APP_VER = 'v55';
 const ВОРКЕР = 'https://alextask-push.12dogswog76.workers.dev';
 const API = ['https://api.alextask.ru', ВОРКЕР];
 const РАЗБОР = 'https://www.prydwen.gg/arknights-endfield/characters/';
@@ -158,6 +158,9 @@ function пунктМеню(атр, имя, под, вкл) {
 const ВКЛПОД = { ops: 'Все операторы и карточки', tier: 'Кто силён сейчас', team: 'Составы по ролям', wpn: 'Оружие, прокачка, кому подходит',
   gear: 'Наборы снаряжения', map: 'Точки и сборы на карте', fac: 'Рецепты AIC и цепочки' };
 function рисоватьМеню() {
+  $('opsBack').hidden=ВКЛ==='ops';
+  $('opsBack').style.display=ВКЛ==='ops'?'none':'inline-flex';
+  $('opsBack').onclick=()=>EF.перейти('ops');
   $('nav').innerHTML = '';
   // «Операторов» в списке нет — это стартовая страница, на неё ведёт логотип
   const все = ВКЛАДКИ.filter(id => id !== 'ops').map(id => [id, ВКЛПОД[id] || '']).concat(ВМЕНЮ).filter(([id]) => EF.разделы[id]);

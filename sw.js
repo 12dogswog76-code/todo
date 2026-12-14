@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v51';
+const CACHE = 'moi-dela-v52';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -80,7 +80,7 @@ self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys().then(keys =>
       // кэш картинок переживает смену версии, чистим только старые оболочки
-      Promise.all(keys.filter(k => k !== CACHE && k !== IMG_CACHE).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k !== CACHE && k !== IMG_CACHE && k !== 'ax-startup').map(k => caches.delete(k)))
     ).then(() => caches.open(IMG_CACHE)).then(c => c.keys().then(reqs => Promise.all(
       // заменённые картинки — вон из кэша, остальной офлайн не трогаем
       reqs.filter(r => {
@@ -107,6 +107,31 @@ self.addEventListener('fetch', e => {
   // достаточно, а модель распознавателя и так лежит в IndexedDB.
   if (url.pathname.indexOf('/nte/ocr/') === 0) return;
 
+  // Переживает смену версии оболочки. Новая версия обновляется в фоне.
+  if(['/nte/start.json','/ef/data/ef-db.json','/nte/map-z4.json'].includes(url.pathname)){
+    const stored=caches.open('ax-startup');
+    const exact=stored.then(c=>c.match(e.request)).catch(()=>null);
+    const stale=stored.then(c=>c.match(e.request,{ignoreSearch:true})).catch(()=>null);
+    const update=exact.then(async hit=>{
+      if(hit)return hit;
+      const response=await fetch(e.request,{signal:AbortSignal.timeout(16000)});
+      if(!response.ok)throw Error('startup');
+      const data=await response.clone().json();
+      if(!(url.pathname.includes('start.json')?data?.length===13&&data[0]?.agents&&data[5]?.map:url.pathname.includes('map-z4')?data?.length===36:data?.персонажи?.length))throw Error('invalid');
+      try{
+        const cache=await stored;
+        await cache.put(e.request,response.clone());
+        for(const k of await cache.keys())if(new URL(k.url).pathname===url.pathname&&k.url!==e.request.url)await cache.delete(k);
+      }catch{}
+      return response
+    });
+    e.waitUntil(update.then(()=>{},()=>{}));
+    e.respondWith((async()=>{
+      const old=await stale;
+      if(!old)return update.catch(()=>Response.error());
+      return Promise.race([update.catch(()=>old),new Promise(resolve=>setTimeout(()=>resolve(old),600))])
+    })());return;
+  }
   if (e.request.mode === 'navigate') {
     // Страница: сеть в приоритете, офлайн — из кэша.
     //
@@ -148,7 +173,7 @@ self.addEventListener('fetch', e => {
   if (url.pathname.indexOf('/img/zzz/') !== -1 || url.pathname.indexOf('/nte/img/') !== -1 ||
       url.pathname.indexOf('/ef/img/') === 0 || url.pathname.indexOf('/ef/map/') === 0) {
     e.respondWith(
-      caches.open(IMG_CACHE).then(c => c.match(e.request).then(cached => cached ||
+      caches.open(IMG_CACHE).then(c => c.match(e.request,{ignoreSearch:url.pathname.startsWith('/nte/img/espers/')}).then(cached => cached ||
         fetch(e.request).then(r => {
           if (r.ok) { const c2 = r.clone(); c.put(e.request, c2).catch(() => {}); }
           return r;
@@ -163,7 +188,7 @@ self.addEventListener('fetch', e => {
   // zzz-mats и zzz-mat-icons сюда добавлены 25.10: раньше шли веткой «кэш,
   // потом фон», и первое открытие после пересборки показывало старые цены
   // База EF получает новый URL при каждой публикации. Используем только точное совпадение версии.
-  if ((['/zzz-db.json','/zzz-guide.json','/nte/start.json','/nte/map-z4.json'].includes(url.pathname)||url.pathname==='/ef/data/ef-db.json'||/\.(js|css)$/.test(url.pathname)) && /^v?\d+$/.test(url.searchParams.get('v'))) {
+  if ((['/zzz-db.json','/zzz-guide.json'].includes(url.pathname)||/\.(js|css)$/.test(url.pathname)) && /^v?\d+$/.test(url.searchParams.get('v'))) {
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
       const hit = await c.match(e.request);

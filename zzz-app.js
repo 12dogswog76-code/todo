@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v317';
+const APP_VER = 'v318';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -1449,6 +1449,48 @@ function expBooks(exp) {
 // Первая версия pryd.js складывала сюда сырые куски текста: engines и sets были
 // строками, целей не было вовсе. Такой файл ещё может лежать на диске, поэтому
 // проверяем форму данных и отдаём агента только если он разобран как надо.
+const GOAL_NOTE_RU={
+  "3.12 needed to max her Impact, but this needs 2x 2-piece ER set effects": "Для максимального импульса нужно 3,12 и два бонуса от двух предметов на восстановление энергии.",
+  "72% Grants full 30% team buff at Core Passive 6": "72% дают команде полный бонус 30% на шестом уровне основного навыка.",
+  "76% is needed to max her CRIT RATE with Signature W-Engine": "С сигнатурным оружием для максимального шанса критического попадания нужно 76%.",
+  "90 - 100% in-combat": "В бою 90–100%.",
+  "90% - 100% with Add Ability; Max 55% with Nicole M6": "С дополнительной способностью 90–100%. С Николь M6 достаточно 55%.",
+  "90.6% - 97.2% in-combat": "В бою 90,6–97,2%.",
+  "Before Combat": "До боя.",
+  "Dependant on Secondary Disc Set, Disc Main Stat and W-Engine": "Учитывай второй комплект, основные характеристики дисков и амплификатор.",
+  "Depending on Disc Drive main stat choice": "Ориентир меняется с основной характеристикой диска.",
+  "Depending on W-Engine choice": "Учитывай выбор амплификатора.",
+  "Depends on the W-engine and Drive main stats": "Учитывай амплификатор и основные характеристики дисков.",
+  "Focus on hitting 24000!": "В первую очередь набери 24 000.",
+  "IN COMBAT; 420 Required for cap of 600 Flat Combat Attack in Passion State": "В бою. 420 нужно для максимальной прибавки в 600 единиц атаки в состоянии азарта.",
+  "If using 4P King of the Summit": "При четырёх частях комплекта «Владыка горы».",
+  "In combat; Including Disc Drive Bonus & Signature Weapon": "В бою с бонусом дисков и сигнатурного оружия.",
+  "Including Disc Drive Bonus": "С учётом бонуса дисков.",
+  "Including Orphie Passive & Disc Drive Passive": "С учётом пассивных эффектов Орфеи и дисков.",
+  "Lvl 16 Special": "Особая атака 16-го уровня.",
+  "Lvl 4 Core Passive": "Основной навык 4-го уровня.",
+  "Most Important Stat": "Самая важная характеристика.",
+  "Most important stat": "Самая важная характеристика.",
+  "Needed for King of the Summit": "Нужно для комплекта «Владыка горы».",
+  "Optional - gains more in combat": "Необязательно, в бою значение вырастет.",
+  "Shield Caps at 3750 Initial ATK but this is hard to achieve": "Максимальный щит при 3750 начальной атаки. Достичь этого сложно.",
+  "W-Engine mainstat and D4 picks can give it a large range": "Большой разброс из-за основной характеристики амплификатора и четвёртого диска.",
+  "Without Chaotic Metal Buff": "Без бонуса «Хаос-метала».",
+  "add +90 to values if AP mainstat W-Engine": "Прибавь 90, если основная характеристика амплификатора — знание аномалии.",
+  "any more and she’ll overcap due to the 66% from her Core Passive!": "Выше этого значения будет избыток из-за бонуса 66% от основного навыка.",
+  "before Additional Ability and Shadow Harmony": "До активации дополнительной способности и «Гармонии теней».",
+  "before Core Passive": "Без основного пассивного эффекта.",
+  "before Sol Exuvia and M1": "До активации Sol Exuvia и M1.",
+  "before combat": "До боя.",
+  "for King of the Summit": "Для комплекта «Владыка горы».",
+  "going above this does not add meaningful damage": "Дальнейшее увеличение почти не влияет на урон.",
+  "in stat screen": "На экране характеристик.",
+  "including core passive": "С учётом основного пассивного эффекта.",
+  "may have a big range depending on AP D4 and 2-piece": "Ориентир меняется с бонусом двух предметов и знанием аномалии в четвёртом слоте.",
+  "with Signature": "С сигнатурным оружием.",
+  "with Signature W-Engine": "С сигнатурным оружием.",
+  "with Signature W-Engine, pre-combat": "С сигнатурным оружием до боя."
+};
 function sunGuide(g,p,discs){
   const four=(discs||[]).filter(d=>+d.suit===34300).length>=4;
   const sig=+p?.w?.id===14160;
@@ -2842,8 +2884,8 @@ function guideHtml(a, p, T) {
       '<span class="modbadge" title="Диапазон, а не точное число: итог зависит от ' +
       'пятого диска, движка и того, чего не хватает в остальной сборке. ' +
       'Источник: ' + esc(src) + '">' + esc(src) + '</span></h4><div class="ggoals">';
-    const notes = g.goalNotes || {};
-    if(+a.id===1601&&notes.cr)h+='<div class="hint" style="grid-column:1/-1">'+esc(notes.cr)+'</div>';
+    const notes=Object.fromEntries(Object.entries(g.goalNotes||{}).map(([k,v])=>[k,GOAL_NOTE_RU[v]||v]));
+    for(const [k,note] of Object.entries(notes))if(note)h+='<div class="goalInfo"><b>'+esc(GUIDE_STAT_RU[k]||k)+'</b> · '+esc(note)+'</div>';
     gk.forEach(k => {
       const lo = goals[k][0], hi = goals[k][1], isPct = !!GOAL_PCT[k];
       const range = (lo === hi ? goalNum(k, lo) : goalNum(k, lo) + ' – ' + goalNum(k, hi)) +
@@ -3478,6 +3520,9 @@ function adviceProfiles(a, p, old, targets, main) {
   if (old && old.subs && old.subs.length) add(JSON.parse(JSON.stringify(old.subs)));
   priority.slice(0, 6).forEach(pid => {
     for (let rolls = 1; rolls <= ADVICE_MAX_SUB_ROLLS; rolls++) add(adviceRollProfile(pid, rolls, priority, main));
+    if(old?.subs?.length===4&&old.subs.every(x=>String(x.p)!==main&&String(x.p)!==pid)){
+      for(let j=0;j<4;j++)add(old.subs.map((s,i)=>i===j?{...s,p:pid,v:subBase(pid)}:{...s}));
+    }
   });
   const top = priority.slice(0, 4);
   if (top.length === 4) add(top.map((pid, ix) => ({ p: pid, v: subBase(pid), l: 2, u: ix === 3 ? 1 : 0 })));
@@ -3498,7 +3543,9 @@ function adviceCandidates(a, p, cfg, base, targets, baseT, farm) {
     const mains = (MAIN_OPTS[slot] || []).filter(o => adviceMainOk(a, p, cfg, { slot: slot, mainP: o[0] }));
     const sets = adviceCandidateSets(cfg, old);
     const profilesByMain=new Map(mains.map(m=>[m[0],adviceProfiles(a,p,old,targets,m[0])]));
-    const weights=statWeights(a,p),protect=rollRisk(old,weights);
+    const weights=statWeights(a,p),current=old&&discScore(old,modKeys(a.id,p),priOf(a.id,p),weights);
+    if(slot===5&&old?.subs?.length===4&&current?.grade==='S+'){bySlot[slot]=[];continue}
+    const protect=rollRisk(old,weights)+(slot===5?2.5:0)+(current?.grade==='S+'?1:0);
     const before=adviceMetrics(a,p,targets,baseT,baseT), basePenalty=adviceSetPenalty(base,cfg,a,p);
     let best=null;
     sets.forEach(suit => mains.forEach(main => profilesByMain.get(main[0]).forEach(subs => {
@@ -3707,6 +3754,8 @@ function adviceHtml(a, p) {
       esc(statRu(k)) + (t.manual ? '<i>ручная</i>' : '') + '</span><b>' + esc(adviceFmt(k, cur)) + '</b>' +
       '<u>' + esc(adviceGoalText(k, t)) + '</u></div>';
   }).join('') + '</div>' + adviceConfigHtml(a, p, r.cfg);
+  const fifth=r.base.find(d=>+d.slot===5);
+  if(fifth?.subs?.length===4&&discScore(fifth,modKeys(a.id,p),priOf(a.id,p),statWeights(a,p))?.grade==='S+')h+='<div class="goalInfo">Диск № 5 · S+ сохранён. Поиск только по остальным слотам.</div>';
   const protectedSlots=r.base.filter(d=>rollRisk(d,statWeights(a,p))>0);
   if(protectedSlots.length)h+='<div class="hint">Сложно повторить · '+protectedSlots.map(d=>'№ '+d.slot+' — '+d.subs.filter(x=>subRolls(x)>=2&&rollRisk({subs:[x]},statWeights(a,p))).map(x=>esc(farmName(x.p))+' +'+subRolls(x)).join(', ')).join(' · ')+'</div>';
   const farm=(r.farm||[]).sort((a,b)=>b.score-a.score);
@@ -8088,9 +8137,9 @@ const PULL_KINDS = [
 // проигранного: если из лимитированного канала выпал стандартный S — значит
 // половинка проиграна и следующий S гарантирован.
 const PULL_STD = [
-  'Грейс Говард', 'Коляда Белобог', 'Фон Ликаон', 'Нэкомата', 'Рина Александрина',
+  'Grace Howard','Koleda Belobog','Von Lycaon','Nekomata','Alexandrina Sebastiane','Soldier 11','Steel Cushion','The Brimstone','Weeping Cradle','Hellfire Gears','The Restrained','Fusion Compiler','Шестерни адского пламени','Сдержанность','Нэкомия','Александрина','Грейс Говард', 'Коляда Белобог', 'Фон Ликаон', 'Нэкомата', 'Рина Александрина',
   'Солдат 11', 'Грейс', 'Коляда', 'Ликаон', 'Рина',
-  'Стальная подушка', 'Сера', 'Колыбель кракена', 'Подавитель бунта Mk.VI',
+  'Стальная лапа','Колыбель плача','Встроенный компилятор','Стальная подушка', 'Сера', 'Колыбель кракена', 
   'Гость из морских глубин', 'Компилятор синтеза'
 ];
 const LS_PULLS = LS + '_pulls';
@@ -8103,7 +8152,7 @@ function pullsSave() {
   scheduleSync();
 }
 function isStd(name) {
-  const n = String(name || '').toLowerCase();
+  const n = String(name || '').replace(/\s+/g,' ').toLowerCase();
   return PULL_STD.some(x => n === x.toLowerCase() || n.indexOf(x.toLowerCase()) === 0);
 }
 // Разбор одного канала: пити, гарант, средний пити, список S-рангов.
@@ -8111,7 +8160,7 @@ function isStd(name) {
 function pullStat(kind) {
   const k = PULL_KINDS.filter(x => x.k === kind)[0] || PULL_KINDS[0];
   const list = PULLS.list.filter(x => x.g === kind)
-    .slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    .slice().sort((a, b) => String(a.id).localeCompare(String(b.id),'en',{numeric:true}));
   const out = { kind: k, total: list.length, pity: 0, aPity: 0, guar: false,
                 s: [], a: 0, won: 0, lost: 0, first: null, last: null };
   if (!list.length) return out;
@@ -8120,7 +8169,7 @@ function pullStat(kind) {
   list.forEach(x => {
     since++; sinceA++;
     if (x.r === 4) {                        // S-ранг
-      const std = isStd(x.n);
+      const std = typeof x.up==='boolean'?!x.up:isStd(x.n)||isStd(pullPicById(x.iid)?.n)||[1021,1141,1181,1211,1101,1041,14102,14104,14110,14114,14118,14121].includes(+x.iid);
       // Победой считаем только там, где 50/50 вообще есть
       const win = k.half ? (guar ? null : !std) : null;
       if (win === true) out.won++;
@@ -9013,7 +9062,7 @@ function drawPlan() {
 function drawPulls() {
   const box = $('pullBox');
   if (!box) return;
-  let h = '<h3>История круток · отдельный импорт</h3><div class="cmp-top">' +
+  let h = '<h3>Все крутки · импорт из игры</h3><div class="cmp-top">' +
     '<input type="text" id="pullUrl"  placeholder="Ссылка из игры (её даёт zzz-signal.ps1)">' +
     '<button id="pullGo">Загрузить</button>' +
     (PULLS.list.length ? '<button id="pullWipe" class="ghost2" title="Забыть всё и ' +

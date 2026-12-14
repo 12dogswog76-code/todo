@@ -18,7 +18,7 @@ left=t=>{let m=Math.ceil((t-now())/60);return m<=0?'завершено':m>=1440?
 key='alexey_zzz_v1', uid=localStorage.getItem(key+'_uid')||'', id=x=>x.n+'@'+x.start,
 mark='ax-events-'+uid, done=raw(mark),norm=n=>n.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,''),
 completed=x=>done[id(x)]||x.all>0&&x.got>=x.all;
-let rows=[],tab=0,loaded=false;
+let priorities={},rows=[],tab=0,loaded=false;
 function events(){
  const list=rows.map(x=>({...x})), personal=panel?PLAN:raw(key+'_plan');
  for(const a of uid&&(!personal?.uid||personal.uid===uid)&&personal?.acts||[]){
@@ -51,7 +51,7 @@ const day=86400, meta=[
  [/проба|зрителей/i,'Испытание','',''],
  [/децибелы|сюрприз/i,'Событие','','']
 ];
-const facts=x=>meta.find(m=>m[0].test(x.n))||[null,x.kind||'Событие','',''];
+const facts=x=>meta.find(m=>m[0].test(x.n))||[null,x.kind==='Веб-событие'?'Внешние':x.kind||'Событие','',''];
 const cat=x=>facts(x)[1],colors={'Вход':'#65dcb0','Фарм':'#e9c063','Внешние':'#a5a8b8','Эндгейм':'#f99983','Пропуск':'#cc9df9','Коллаборация':'#f5a1c7','Мини-игры':'#7bc6fc'};
 const hue=x=>colors[cat(x)]||'#91affe';
 const fmtDay=t=>new Date(t*1000).toLocaleDateString('ru',{day:'numeric',month:'short'});
@@ -60,10 +60,10 @@ function calendar(all){
  const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);
  const start=d.getTime()/1000,dates=Array.from({length:7},(_,i)=>start+i*7*day);
  const list=all.filter(x=>x.end>start&&x.start<start+49*day&&(category==='Все'?cat(x)!=='Внешние':cat(x)===category));
- return '<details id="axRoad" '+(timelineOpen?'open':'')+'><summary>Календарь на 7 недель · '+list.length+' <small>Потяни влево, чтобы увидеть следующие недели</small></summary><div id="axTrack"><div class="roadGrid"><div class="roadHead"><b>Событие</b>'+dates.map(t=>'<span>'+fmtDay(t)+' — '+fmtDay(t+6*day)+'</span>').join('')+'</div>'+
+ return '<details id="axRoad" '+(timelineOpen?'open':'')+'><summary>Календарь на 7 недель · '+list.length+' <small>Потяни влево, чтобы увидеть следующие недели</small></summary><div id="axTrack"><div class="roadGrid"><div class="roadHead">'+dates.map(t=>'<span>'+fmtDay(t)+' — '+fmtDay(t+6*day)+'</span>').join('')+'</div>'+
  list.map(x=>{
  const a=Math.max(0,(x.start-start)/day),b=Math.min(49,(x.end-start)/day);
- return '<div class="roadRow"><b title="'+e(x.n)+'">'+e(x.n)+'</b><div><i style="left:'+((now()-start)/day*24)+'px"></i><button title="'+e(x.n)+' · '+date(x.end)+'" data-evt="'+all.indexOf(x)+'" style="--h:'+hue(x)+';left:'+a*24+'px;width:'+Math.max(3,(b-a)*24)+'px">'+(completed(x)?'✓ ': '')+fmtDay(x.end)+'</button></div></div>'
+ return '<div class="roadRow"><div><i style="left:'+((now()-start)/day*24)+'px"></i><button title="'+e(x.n)+' · '+date(x.end)+'" data-evt="'+all.indexOf(x)+'" style="--h:'+hue(x)+';left:'+a*24+'px;width:'+Math.max(3,(b-a)*24)+'px">'+'<span>'+(completed(x)?'✓ ': '')+e(x.n)+'</span></button></div></div>'
  }).join('')+'</div></div></details>'
 }
 function eventCard(x,i){
@@ -73,7 +73,8 @@ function eventCard(x,i){
  (pic?'<img loading="lazy" src="img/zzz/agents/'+pic+'.png" alt="">':'')+
  '<div class="rowx"><strong>'+e(kind)+'</strong><span class="'+(active&&x.end-now()<day*3?'hotx':'')+'">'+(completed(x)?'Готово':status(x)===1?'Старт через '+left(x.start):left(x.end))+'</span></div><h3>'+e(x.n)+'</h3>'+
  '<small>'+(x.start?fmtDay(x.start)+' — ':'до ')+date(x.end)+'</small><p>'+e(info)+'</p>'+
- '<div class="loot">'+(reward?'<i class="'+(/полихром/.test(reward)?'poly':'boxZ')+'"></i>'+e(reward):'<small>Награды не подтверждены</small>')+'</div>'+
+  (x.url?.startsWith('https://www.twitch.tv/')?'<a target="_blank" rel="noopener" href="'+e(x.url)+'">Забрать на Twitch ↗</a>':'')+
+  (x.rewards?.length?'<div class="loot items">'+x.rewards.map(r=>'<span title="'+e(r.name)+'">'+(r.img?'<img loading="lazy" src="'+e(r.img)+'" alt="'+e(r.name)+'">':e(r.name)+' ')+e(r.amount)+'</span>').join('')+'</div>':'<div class="loot">'+(reward?'<i class="'+(/полихром/.test(reward)?'poly':'boxZ')+'"></i>'+e(reward):'<small>Награды не подтверждены</small>')+'</div>')+
  (x.all?'<progress value="'+x.got+'" max="'+x.all+'"></progress>':'')+
  (active?'<div class="rowx">'+(days?'<button data-day="'+i+'" '+(count.length>=days&&!count.includes(todayEU())?'disabled':'')+'>'+(count.includes(todayEU())?'Снять отметку':'Вход сегодня')+' · '+count.length+'/'+days+'</button>':'')+
  (x.all&&x.got>=x.all?'По данным хроники':'<label><input data-done="'+i+'" type="checkbox" '+(done[id(x)]?'checked':'')+'> Забрал награды</label>')+'</div>':'')+'</article>'
@@ -81,10 +82,12 @@ function eventCard(x,i){
 function refresh(){
  const all=events(),live=all.filter(x=>!status(x)&&cat(x)!=='Внешние'),urgent=live[0];
  if(home){put('events','ZZZ · события',urgent?urgent.n:loaded?'Нет открытых':'Загрузка…',urgent?'До конца '+left(urgent.end)+' · всего '+live.length:'Календарь EU','zzz.html#events');return}
- by('urgentZ').innerHTML=urgent?'<button id="evQuick">События · '+live.length+'<span>'+e(urgent.n)+'</span><b>'+left(urgent.end)+' →</b></button>':'';
+ by('urgentZ').innerHTML=urgent?'<button id="evQuick">События · '+live.length+' <b>'+left(urgent.end)+' →</b></button>':'';
  if(by('evQuick'))by('evQuick').onclick=()=>menuOpen('events',true);
  if(by('axTrack')?.clientWidth){scrollX=by('axTrack').scrollLeft;scrollY=by('axTrack').scrollTop}
- const groups=['Все',...new Set(all.map(cat))],valid=x=>category==='Все'?cat(x)!=='Внешние':cat(x)===category;
+ const groups=['Все',...new Set(all.filter(x=>x.end>now()).map(cat))];
+ if(!groups.includes(category))category='Все';
+ const valid=x=>category==='Все'?cat(x)!=='Внешние':cat(x)===category;
  panel.classList.add('ax');
  panel.innerHTML='<div class="rowx"><strong>Европа · время устройства</strong><a href="https://gachafans.com/ru/zzz/events" target="_blank" rel="noopener">Сроки ↗</a><a href="https://avenshop.ru/blog/sobytiya-zenless-zone-zero-3-4" target="_blank" rel="noopener">Награды 3.4 ↗</a></div>'+
  '<div class="rowx">'+groups.map((g,i)=>'<button data-gr="'+i+'" class="'+(category===g?'sel':'')+'">'+e(i?g:'В игре')+'</button>').join('')+'</div>'+calendar(all)+
@@ -97,17 +100,17 @@ function refresh(){
  track.onpointermove=v=>{if(drag&&Math.abs(v.clientX-drag[0])>4){track.setPointerCapture(v.pointerId);moved=true;track.scrollLeft=drag[1]+drag[0]-v.clientX}};
  track.onpointerup=track.onpointercancel=()=>drag=null;
  panel.onclick=v=>{
- const t=v.target.dataset;
+ const t=(v.target.closest('button')||v.target).dataset;
  if(t.tab!=null){tab=+t.tab;refresh()}
  if(t.gr!=null){category=groups[t.gr];const subset=all.filter(valid);tab=[0,1,2].find(i=>subset.some(x=>status(x)===i))??0;refresh()}
- if(t.evt!=null&&!moved){tab=status(all[t.evt]);refresh();by('evt'+t.evt)?.scrollIntoView({block:'center'})}
+ if(t.evt!=null&&!moved){const key=id(all[t.evt]);tab=status(all[t.evt]);refresh();const card=by('evt'+events().findIndex(x=>id(x)===key));if(card){card.scrollIntoView({block:'center'});card.classList.add('evtBlink')}}
  if(t.day!=null){const k=id(all[t.day]),day=todayEU(),a=checks[k]||[];checks[k]=a.includes(day)?a.filter(x=>x!==day):[...a,day];save(dailyKey,checks);refresh()}
  };
  panel.onchange=v=>{const x=all[v.target.dataset.done];if(x){done[id(x)]=v.target.checked;save(mark,done);refresh()}}
 }
 
 window.refreshFocus=refresh;
-get('zzz-events.json').then(d=>{rows=d.events||[];loaded=true;refresh()});
+get('zzz-events.json').then(d=>{rows=d.events||[];priorities=d.priority||{};loaded=true;refresh();if(panel&&by('axPriority')&&menuCur==='pull')window.drawForecast?.()});
 setInterval(()=>{if(!document.hidden)refresh()},60000);
 
 if(panel){
@@ -115,11 +118,63 @@ if(panel){
  let lastRead='',lastKey='';
  const channels=['2001','3001'];
  const latest=d=>Math.max(...channels.map(k=>+d['at'+k]||0));
+ function receiveSignals(text){
+   let data;
+   try{data=JSON.parse(text)}catch{return}
+   if(!/^\d{8,12}$/.test(data?.uid)||String(data.uid)!==localStorage.getItem(key+'_uid')||!Number.isSafeInteger(data.at)||data.at>Date.now()+60000)return;
+   const fk=planKey(),d=raw(fk);let changed=false;
+   for(const [i,k] of channels.entries()){
+     const x=data.channels?.[k],cap=90-i*10;
+     if(!x||!Number.isInteger(x.remaining)||x.remaining<1||x.remaining>cap||data.at<=Math.max(d['at'+k]||0,d['edited'+k]||0))continue;
+     d[k]=x.remaining;d['at'+k]=data.at;delete d['manual'+k];
+     d['series'+k]=(Array.isArray(x.series)?x.series:[]).filter(z=>Number.isInteger(z?.count)&&z.count>0&&z.count<=cap&&typeof z.up==='boolean').slice(0,500).map(z=>({count:z.count,up:z.up}));
+     d['g'+k]=typeof x.guaranteed==='boolean'?x.guaranteed:null;
+     changed=true
+   }
+   if(changed){save(fk,d);if(menuCur==='pull')window.drawForecast()}
+ }
+ window.addEventListener('ax-signals',ev=>receiveSignals(ev.detail));
+ const nativeBridge=window.chrome?.webview;
+ if(nativeBridge){
+   nativeBridge.addEventListener('message',ev=>{if(typeof ev.data==='string'&&ev.data.startsWith('ax-signals:'))receiveSignals(ev.data.slice(11))});
+   const readNative=()=>nativeBridge.postMessage('ax-signals?');
+   readNative();window.addEventListener('focus',readNative);setInterval(()=>{if(!document.hidden&&menuCur==='pull')readNative()},60000)
+ }
+ function odds(k,remain,guar,budget){
+   const weapon=k==='3001',cap=weapon?80:90,soft=weapon?65:74,win=weapon?.75:.5,base=weapon?.01:.006;
+   // Распределение до следующего S для текущего счётчика и для нового цикла.
+   function pmf(n){
+     const result=[0];let alive=1;
+     for(let j=1;j<=n;j++){
+       const pull=cap-n+j,p=pull===cap?1:Math.min(1,base+Math.max(0,pull-soft+1)*(weapon?.07:.06));
+       result.push(alive*p);alive*=1-p
+     }
+     return result
+   }
+   const first=pmf(remain),next=pmf(cap),dist=new Array(remain+cap+1).fill(0);
+   first.forEach((v,i)=>{dist[i]+=v*(guar?1:win);if(!guar)next.forEach((u,j)=>dist[i+j]+=v*(1-win)*u)});
+   let sum=0,median=0,p90=0;
+   dist.forEach((v,i)=>{sum+=v;if(!median&&sum>=.5)median=i;if(!p90&&sum>=.9)p90=i});
+   const chance=dist.slice(0,budget+1).reduce((a,b)=>a+b,0);
+   return {median,p90,chance:budget>=remain+(guar?0:cap)?100:Math.min(99.9,Math.round(chance*1000)/10)}
+ }
+
  window.drawForecast=()=>{
  const box=by('pullBox');if(!box)return;
  by('forecast')?.remove();
  const fk=planKey(),d=raw(fk),end=new Date(Date.now()+21*86400000).toISOString().slice(0,10);
- box.insertAdjacentHTML('afterbegin','<section class="ax" id="forecast"><div id="axReceipt" role="status" aria-live="polite"></div><div class="tilex"><div class="rowx"><strong>Цель на баннер</strong><a target="_blank" rel="noopener" href="https://act.hoyolab.com/zzz/event/gacha-record/index.html?lang=ru-ru">История HoYoLAB ↗</a></div><div class="rowx"><input class="fillx" id="axName" placeholder="Кого коплю" value="'+e(d.name)+'"><label>До <input type="date" id="axUntil" value="'+e(d.until||end)+'"></label></div><div class="rowx"><label>Полихромы <input id="axPoly" style="width:95px" type="number" min="0" value="'+(+d.poly||0)+'"></label><label>Кассеты <input id="axTapes" style="width:75px" type="number" min="0" value="'+(+d.tapes||0)+'"></label></div><div id="axTotal"></div><details><summary>Гаранты из хроники · уточнить</summary><p>Проверь UID и канал после входа. Укажи остаток до S или нажми значок расширения AlexTask 1.9 на русской странице HoYoLAB в этом браузере. Переносится остаток текущего канала. Гарант лимитки отметь отдельно. Пустое поле берёт историю.</p>'+['2001','3001'].map((k,i)=>'<div class="rowx">'+(i?'Амплификатор':'Агент')+' <input style="width:80px" type="number" min="1" max="'+(90-i*10)+'" id="rem'+k+'" value="'+e(d[k]??'')+'" placeholder="до S"><label><input type="checkbox" id="gu'+k+'" '+(d['g'+k]?'checked':'')+'> Гарант лимитки</label></div>').join('')+'</details><small>План при полном выполнении ежедневок и эндгейма. Учтены настройки магазина и пропуска. Из хроники учтены только активные события, заканчивающиеся до цели. Будущие подарки не заложены.</small></div></section>');
+ channels.forEach((k,i)=>{
+   const st=pullStat(k),at=+d['at'+k]||0;
+   if(d['manual'+k])return;
+   if(st.s.length&&(!at||PULLS.at>at)){
+     d[k]=Math.max(1,90-i*10-st.pity);d['g'+k]=st.guar;
+     d['history'+k]=true;delete d['at'+k];
+   }else if(at){
+     delete d['history'+k];
+     if(d['g'+k]==null&&st.s.length&&90-i*10-st.pity===+d[k])d['g'+k]=st.guar
+   }else if(d['history'+k]){delete d[k];delete d['history'+k];delete d['g'+k]}
+ });
+ box.insertAdjacentHTML('afterbegin','<section class="ax" id="forecast"><div id="axReceipt" role="status" aria-live="polite"></div><div class="tilex"><div class="rowx"><strong>Цель на баннер</strong><a target="_blank" rel="noopener" href="https://act.hoyolab.com/zzz/event/gacha-record/index.html?lang=ru-ru">История HoYoLAB ↗</a></div><div class="rowx"><input class="fillx" id="axName" placeholder="Кого коплю" value="'+e(d.name)+'"><label>До <input type="date" id="axUntil" value="'+e(d.until||end)+'"></label></div><div class="rowx"><label>Полихромы в наличии <input id="axPoly" style="width:95px" type="number" min="0" value="'+(+d.poly||0)+'"></label><label>Шифрокопии в наличии <input id="axTapes" style="width:75px" type="number" min="0" value="'+(+d.tapes||0)+'"></label></div><div id="axTotal"></div><details><summary>Счётчики и гарант · изменить</summary><p>При сборе расширение 2.0 читает статистику HoYoLAB по UID. Для ввода вручную укажи остаток до S. Для возврата к истории очисти поле.</p>'+['2001','3001'].map((k,i)=>'<div class="rowx">'+(i?'Амплификатор':'Агент')+' <input style="width:80px" type="number" min="1" max="'+(90-i*10)+'" id="rem'+k+'" value="'+e(d[k]??'')+'" placeholder="до S"><label><input type="checkbox" id="gu'+k+'" '+(d['g'+k]?'checked':'')+'> Гарант лимитки</label></div>').join('')+'</details><small>План при полном выполнении ежедневок и эндгейма. Учтены настройки магазина и пропуска. Из хроники учтены только активные события, заканчивающиеся до цели. Будущие подарки не заложены.</small></div></section>');
  const opts=(GUIDE?.banners?.list||[]).filter(b=>b.to>=new Date().toLocaleDateString('sv-SE')&&DB?.byId?.[b.id]?.rarity==='S');
  if(opts.length){
  const pick=document.createElement('select');pick.setAttribute('aria-label','Выбор баннера');pick.style.maxWidth='100%';
@@ -130,38 +185,49 @@ if(panel){
  by('axName').before(pick);
  pick.onchange=()=>{const b=opts[pick.value];if(!b)return;by('axName').value=DB.byId[b.id].ru;by('axUntil').value=b.to;calc()}
  }
- by('forecast').lastElementChild.insertAdjacentHTML('beforeend','<section class="tilex" style="margin-top:12px"><small>Приоритет после M0 · версия 3.4</small><div id="axPriority"></div></section>');
+ by('forecast').lastElementChild.insertAdjacentHTML('beforeend','<section class="tilex" style="margin-top:12px"><small>Приоритет улучшений</small><div id="axPriority"></div></section>');
  const advice={
-  1601:['sunbringer','Сигнатура даёт до 20 п. п. шанса крита в бою. Это снижает требование к дискам. M1 оставь следующим шагом.'],
-  1661:['robin','Сигнатура помогает набрать HP и усиливает команду вне поля. Сначала забери бесплатную Зарянку за вход.'],
-  1401:['alice','Сигнатура даёт больший личный прирост. M1 полезна для более стабильной ротации и снижения защиты врага.'],
-  1651:['kafka','Предварительно. Если нет команды под аномалию, сначала закрой её состав. Затем рассматривай сигнатуру, дубликат отложи.']
+  1601:['sunbringer','Сигнатурное оружие повышает шанс критического попадания на 20 процентных пунктов в бою. Это снижает требование к дискам. M1 оставь следующим шагом.'],
+  1661:['robin','Сигнатурное оружие помогает набрать HP и усиливает команду вне поля. Сначала забери бесплатную Зарянку за вход.'],
+  1401:['alice','Сигнатурное оружие даёт больший личный прирост. M1 полезна для более стабильной ротации и снижения защиты врага.'],
+  1651:['kafka','Предварительно. Если нет команды под аномалию, сначала закрой её состав. Затем рассматривай сигнатурное оружие, дубликат отложи.']
  };
- function recommend(costs,total){
+ function recommend(){
    const b=opts.find(b=>DB.byId[b.id].ru.toLowerCase()===d.name.trim().toLowerCase());
-   if(!b||!advice[b.id])return 'Выбери баннер из списка. Для произвольной цели сравнение пока недоступно.';
-   const x=prog[b.id],sig=+x?.w?.id===14000+Number(b.id),mind=x?.mind>=1;
-   const [slug,why]=advice[b.id],url=slug==='kafka'?'https://www.youtube.com/watch?v=uQ6MKtC9evs':'https://www.tldrgacha.com/zzz/characters/'+slug;
-   const head=sig?(mind?'Обе цели закрыты':'M1 · сигнатура уже экипирована'):'Сначала сигнатура'+(mind?' · M1 уже есть':'');
-   const need=costs[sig?0:1];
-   return '<h3>'+e(DB.byId[b.id].ru)+' · '+head+'</h3><p>'+(sig?(mind?'Можно копить на следующую цель.':'Повторную сигнатуру пока пропусти.'):why)+'</p><small>'+(!(sig&&mind)&&need?(total>=need?'Хватит даже при проигрыше. ':'До полного гаранта не хватает '+(need-total)+'. '):'')+'Учтено экипированное оружие профиля. <a target="_blank" rel="noopener" href="'+url+'">Разбор ↗</a></small>'
+   if(!b)return '<small>Выбери агента из расписания для сравнения M1 и оружия.</small>';
+   const a=DB.byId[b.id],x=prog[b.id],w=engByName(b.eng||'')||DB.engById[14000+Number(b.id)],sig=!!w&&+x?.w?.id===+w.id,mind=x?.mind>=1;
+   const pick=priorities[b.id],g=GUIDE?.agents?.[b.id],hand=advice[b.id],slug=hand?.[0]||b.slug;
+   const url=pick?.source||(slug==='kafka'?'https://www.youtube.com/watch?v=uQ6MKtC9evs':hand?'https://www.tldrgacha.com/zzz/characters/'+slug:'https://www.prydwen.gg/zenless/characters/'+encodeURIComponent(slug));
+   const best=g?.engines?.find(v=>v.r==='S1'&&engByName(v.n)?.id===w?.id),alt=g?.engines?.find(v=>v.r==='S1'&&engByName(v.n)?.id!==w?.id&&v.pct>0);
+   const gap=best?.pct&&alt?.pct?Math.round((best.pct/alt.pct-1)*100):null;
+   const m1=sig||(!mind&&pick?.first==='m1');
+   const head=sig&&mind?'Обе цели закрыты':m1?'Сначала M1':mind||hand||pick||gap>=10?'Сначала сигнатурное оружие':'Сохрани крутки до сравнения';
+   const why=sig?(mind?'Копи на следующего агента.':'Сигнатурное оружие уже экипировано. Повтор пока не нужен.'):mind?'M1 уже открыта. Следующее улучшение — оружие.':m1?'Гайд ставит первое усиление агента выше покупки оружия.':hand?.[1]||(pick?'В гайде оружие приоритетнее первой копии.':gap>=10?'Оценка по гайду. Прирост к альтернативе S1 около '+gap+'%. Прямого сравнения с M1 нет.':'Пока нет подтверждённого сравнения M1 с оружием.');
+   return '<div class="priorityArt"><div><small>'+e(a.ru)+' · после M0</small><h3>'+head+'</h3><p>'+e(why)+'</p><a target="_blank" rel="noopener" href="'+e(url)+'">Открыть разбор ↗</a></div><aside><img src="'+e(imgUrl('agents',a.icon))+'" alt="'+e(a.ru)+'">'+(w?.icon?'<img src="'+e(imgUrl('engines',w.icon))+'" alt="'+e(w.ru)+'">':'')+'</aside></div>'
  }
  function receipt(){
    const stamp=latest(d);
    const html=channels.map((k,i)=>{
      const cap=i?80:90,num=+d[k],at=+d['at'+k]||0;
      if(!Number.isInteger(num)||num<1||num>cap)return '';
-     const source=at?'HoYoLAB · '+new Date(at).toLocaleString('ru-RU'):'Введено вручную';
+     const source=at?'HoYoLAB · '+new Date(at).toLocaleString('ru-RU'):d['history'+k]?'История из игры':'Введено вручную';
      return '<div class="tilex" style="border-color:var(--acc,#49bb84)"><small>'+(i?'Амплификатор':'Выделенный канал')+' · '+e(source)+'</small><b>До S осталось '+num+' '+plural(num,'крутка','крутки','круток')+'</b><progress value="'+(cap-num)+'" max="'+cap+'"></progress><small>После S · '+(cap-num)+' из '+cap+'</small></div>'
    }).join('');
-   by('axReceipt').innerHTML=html?'<div class="rowx"><strong>'+(stamp?'Получено из HoYoLAB':'Остаток до S')+'</strong><button type="button" id="editRem">Уточнить гарант</button></div><div class="gridx">'+html+'</div><p class="subx">Перенесён только счётчик до S. История круток ведётся отдельно. Если следующий S гарантированно лимитный, отметь это в настройках гаранта.</p>':'';
+   by('axReceipt').innerHTML=html?'<div class="rowx"><strong>'+(stamp?'Получено из HoYoLAB':'Остаток до S')+'</strong><button type="button" id="editRem">Уточнить гарант</button></div><div class="gridx">'+html+'</div><p class="subx">При выпадении стандартного S следующий S этого канала гарантированно лимитный. При смене баннера счётчик сохраняется.</p>':'';
    if(by('editRem'))by('editRem').onclick=()=>{const box=by('rem2001').closest('details');box.open=true;box.scrollIntoView({block:'center'})};
    lastKey=fk;lastRead=localStorage.getItem(fk)||'';
  }
  const calc=(ev)=>{
  if(planKey()!==fk)return window.drawForecast();
- if(ev?.target?.id?.startsWith('rem'))delete d['at'+ev.target.id.slice(3)];
- for(const k of channels){d[k]=by('rem'+k).value;d['g'+k]=by('gu'+k).checked}
+ for(const k of channels){
+   const id=ev?.target?.id;
+   if(id==='rem'+k||id==='gu'+k){
+      d['manual'+k]=!!by('rem'+k).value;d['edited'+k]=Date.now();
+      if(id==='rem'+k){delete d['at'+k];delete d['history'+k]}
+      d['g'+k]=by('gu'+k).checked;
+   }
+   d[k]=by('rem'+k).value
+ }
 
  const n=id=>Math.max(0,Math.floor(+by(id).value||0));
  Object.assign(d,{name:by('axName').value,until:by('axUntil').value,poly:n('axPoly'),tapes:n('axTapes')});
@@ -169,14 +235,18 @@ if(panel){
  save(fk,d);receipt();
  if(!(deadline>now())){by('axTotal').textContent='Выбери будущую дату';return}
  const c=planCalc(deadline),total=Math.floor((d.poly+c.poly)/160)+d.tapes;
- const costs=[];const options=['2001','3001'].map((k,i)=>{
- const st=pullStat(k),cap=90-i*10;
- if(d[k]&&!by('rem'+k).checkValidity())return 'Проверь остаток до S';
- const need=(+d[k]||Math.max(0,cap-st.pity))+((d[k]?d['g'+k]:st.guar)?0:cap);
- costs.push(need);return (i?'Сигнатура':'Агент / M1')+' · до лимитного S максимум '+need+' '+plural(need,'крутка','крутки','круток')+(!d[k]&&!st.total?' с нуля':'')+' · '+(total>=need?'запас '+(total-need):'не хватает '+(need-total))
+ const options=channels.map((k,i)=>{
+   const st=pullStat(k),cap=90-i*10;
+   if(d[k]&&!by('rem'+k).checkValidity())return 'Проверь остаток до S';
+   const rem=+d[k]||Math.max(1,cap-st.pity),guar=!!d['g'+k],stats=odds(k,rem,guar,total);
+   const sample=d['series'+k]?.length&&d['at'+k]?d['series'+k]:st.s.slice(1).reverse().map(z=>({count:z.pity,up:!z.std}));
+   const mean=sample.length?Math.round(sample.reduce((s,x)=>s+x.count,0)/sample.length):null;
+   const hist=mean?'<details><summary>Твои S · '+sample.length+' · в среднем за '+mean+'</summary><div class="signalChips">'+sample.slice(0,50).map(z=>'<span class="'+(z.up?'won':'')+'">'+z.count+(z.up?' UP':' стандарт')+'</span>').join('')+'</div></details>':'';
+   const split=i?'75/25':'50/50';
+   return '<section><small>'+(i?'Оружие':'Агент · одна копия')+' · '+(guar?'гарант':split+(d['g'+k]==null?' по умолчанию':''))+'</small><strong>'+stats.chance.toLocaleString('ru')+'% <small>шанс получить</small></strong><div>50% за '+stats.median+' · 90% за '+stats.p90+'</div><small>'+(cap-rem>=st.kind.soft-1?'Шанс S уже повышен':'Рост шанса S через '+(st.kind.soft-(cap-rem))+' '+plural(st.kind.soft-(cap-rem),'крутку','крутки','круток'))+'</small>'+hist+'</section>'
  });
- by('axPriority').innerHTML=recommend(costs,total);
- by('axTotal').innerHTML='<b>До '+e(d.until)+' ≈ '+total+' '+plural(total,'крутка','крутки','круток')+'</b> · накопишь ещё '+c.poly+' полихромов в эквиваленте<br>'+options.join('<br>')+'<p class="subx">Два отдельных сценария для одной копии при проигрыше без гаранта. M1 предполагает, что M0 уже есть.</p>'
+ by('axPriority').innerHTML=recommend();
+ by('axTotal').innerHTML='<div class="budgetLine"><strong>К '+e(new Date(deadline*1000).toLocaleDateString('ru'))+' ≈ '+total+' '+plural(total,'крутка','крутки','круток')+'</strong><span>Сейчас '+(Math.floor(d.poly/160)+d.tapes)+' · заработаешь ещё ≈ '+c.pulls+'</span></div><div class="signalOdds">'+options.join('')+'</div><details><summary>Как считается прогноз</summary>Бюджет целиком направлен в один из двух каналов. Модель учитывает текущий счётчик, проигрыш и повторный S. Рост шанса оценочный с 74-й крутки для агента и 65-й для оружия. Показаны крутки от текущей позиции. История нужна для счётчика и гаранта, прошлое везение не меняет вероятность. Если данных нет, считаем с нуля. <a href="https://signalsearch.moe/guides/pity-model/" target="_blank" rel="noopener">Модель ↗</a></details>'
  };by('forecast').oninput=calc;calc();
  };
  function transferred(){
@@ -204,6 +274,22 @@ const order=[...new Set([...(prefs.order||[]),...Object.keys(labels)])].filter(k
 home.className='ax';home.innerHTML='<div class="rowx"><strong>Сегодня · '+new Date().toLocaleDateString('ru',{day:'numeric',month:'long'})+'</strong><button id="axGo">Поиск · Ctrl K</button><button id="axEdit">Настроить</button></div><div id="axSetup" hidden></div><div id="axGrid" class="gridx"></div>';
 function paint(){by('axGrid').innerHTML=order.filter(k=>!prefs[k]).map(k=>cards[k]||'').join('')}
 function put(k,t,b,s,url){cards[k]='<a class="tilex" href="'+url+'"><small>'+e(t)+'</small><b>'+e(b)+'</b><small>'+e(s)+'</small></a>';paint()}
+// Подогреть текущие версии каталога и скриптов, пока открыта главная.
+async function warmGame(game){
+ if(!navigator.serviceWorker?.controller||document.hidden||navigator.connection?.saveData)return;
+ try{
+  const path=game+'/',opt={priority:'low',signal:AbortSignal.timeout(15000)};
+  const html=await (await fetch(path+'index.html',opt)).text();
+  const version=html.match(/src="app\.js\?v=(\d+)"/)?.[1];
+  if(!version)return;
+  for(const name of ['app.js?v='+version,(game==='nte'?'start.json':'data/ef-db.json')+'?v=v'+version]){
+    if(document.hidden)return;
+    const r=await fetch(path+name,{priority:'low',signal:AbortSignal.timeout(15000)});
+    if(r.ok)await r.arrayBuffer()
+  }
+ }catch{}
+}
+if(home)setTimeout(async()=>{await warmGame('nte');await warmGame('ef')},1800);
 const covers=raw('ax-art-cache');
 for(const k of games)if(!/^(?:img\/zzz\/agents|nte\/img\/art|ef\/img\/art)\/[\w.-]+$/.test(covers[k]))delete covers[k];
 bannersArt();
