@@ -37,7 +37,7 @@ const ASSETS = ['./', './index.html', './money.html', './zzz.html', './zzz-db.js
                 './zzz-extra.json', './zzz-guide.json', './manifest.json', './icon.svg',
                 './manifest-zzz.json',
                 './todo-app.js', './money-app.js', './zzz-app.js',
-                './app.html', './app-shell.js', './app-news.js', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
+                './app.html', './app-shell.js', './app-news.js', './home.js', './home.css', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
                 // оболочка: арты плиток и шрифты (берутся из NTE)
                 './img/app/zzz.webp', './img/app/nte.webp', './img/app/ef.webp', './img/app/mark.svg', './img/app/favicon.svg', './img/app/icon.svg', './img/app/icon-192.png',
                 './nte/fonts/oswald-cyr.woff2', './nte/fonts/oswald-latin.woff2',

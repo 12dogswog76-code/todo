@@ -83,7 +83,9 @@ function eventCard(x,i){
 }
 function refresh(){
  const all=events(),live=all.filter(x=>!status(x)&&cat(x)!=='Внешние'),urgent=live[0];
- if(home){put('events','ZZZ · события',urgent?urgent.n:loaded?'Нет открытых':'Загрузка…',urgent?'До конца '+left(urgent.end)+' · всего '+live.length:'Календарь EU','zzz.html#events');return}
+ if(home){
+ agendas[0]=all.filter(x=>!status(x)).map(x=>({...x,g:0,pic:/^https:\/\/fastcdn\.hoyoverse\.com\//.test(x.cover)?x.cover:''}));
+ drawAgenda();put('events','ZZZ · события',urgent?urgent.n:loaded?'Нет открытых':'Загрузка…',urgent?'До конца '+left(urgent.end)+' · всего '+live.length:'Календарь EU','zzz.html#events');return}
  by('urgentZ').innerHTML=urgent?'<button id="evQuick">События · '+live.length+' <b>'+left(urgent.end)+' →</b></button>':'';
  if(by('evQuick'))by('evQuick').onclick=()=>menuOpen('events',true);
  if(by('axTrack')?.clientWidth){scrollX=by('axTrack').scrollLeft;scrollY=by('axTrack').scrollTop}
@@ -307,10 +309,12 @@ if(panel){
  if(by('pullBox')?.children.length)window.drawForecast();
  return
 }
-const labels={energy:'Батарея ZZZ',events:'События ZZZ',nte:'События NTE',ef:'События Endfield',banner:'Баннеры',codes:'Промокоды',tasks:'Мои дела',money:'Деньги'},
-prefs=raw('ax-home'),cards={},games=['zzz','nte','ef'],titles=['ZZZ','NTE','EF'],paths=['zzz.html','nte/','ef/'];
+const labels={energy:'Батарея ZZZ',pulls:'Крутки ZZZ',deadlines:'Ближайшие сроки',codes:'Промокоды',banner:'Баннеры',events:'События ZZZ',nte:'События NTE',ef:'События Endfield'},
+prefs=raw('ax-home'),cards={},games=['zzz','nte','ef'],titles=['ZZZ','NTE','Endfield'],paths=['zzz.html','nte/','ef/'];
+for(const k of ['events','nte','ef','banner'])prefs[k]??=true;
+prefs.art??=true;
 const order=[...new Set([...(prefs.order||[]),...Object.keys(labels)])].filter(k=>Object.hasOwn(labels,k));
-home.className='ax';home.innerHTML='<div class="rowx"><strong>Сегодня · '+new Date().toLocaleDateString('ru',{day:'numeric',month:'long'})+'</strong><button id="axGo">Поиск · Ctrl K</button><button id="axEdit">Настроить</button></div><div id="axSetup" hidden></div><div id="axGrid" class="gridx"></div>';
+home.className='ax';home.innerHTML='<div class="rowx"><strong>Сегодня</strong><button id="axGo">Поиск · Ctrl K</button><button id="axEdit">Настроить</button></div><div id="axSetup" hidden></div><div id="axGrid" class="gridx"></div>';
 let paintFrame=0;
 function paint(){
  if(paintFrame)return;
@@ -318,6 +322,8 @@ function paint(){
    paintFrame=0;
    const grid=by('axGrid');
    if(!grid)return;
+   by('homeEvents').hidden=!!prefs.hideAgenda;
+   by('feed').hidden=!!prefs.hideFeed;
    const items=order.filter(k=>!prefs[k]&&cards[k]);
    for(const node of [...grid.children])if(!items.includes(node.dataset.widget))node.remove();
    items.forEach((k,i)=>{
@@ -365,22 +371,85 @@ function bannersArt(){
  }
 }
 function setup(){
- by('axSetup').innerHTML='<label><input id="axArt" type="checkbox" '+(prefs.art?'checked':'')+'> Обложки текущих баннеров</label>'+order.map((k,i)=>'<div class="rowx"><strong><label><input type="checkbox" data-show="'+k+'" '+(prefs[k]?'':'checked')+'> '+labels[k]+'</label></strong>'+(i?'<button data-up="'+i+'">Выше</button>':'')+'</div>').join('');
+ by('axSetup').innerHTML='<label><input id="axArt" type="checkbox" '+(prefs.art?'checked':'')+'> Обложки текущих баннеров</label>'+['hideAgenda','hideFeed'].map((k,i)=>'<label><input type="checkbox" data-show="'+k+'" '+(prefs[k]?'':'checked')+'> '+['События всех игр','Telegram'][i]+'</label>').join('')+'<hr>'+order.map((k,i)=>'<div class="rowx"><strong><label><input type="checkbox" data-show="'+k+'" '+(prefs[k]?'':'checked')+'> '+labels[k]+'</label></strong>'+(i?'<button data-up="'+i+'">Выше</button>':'')+'</div>').join('');
  prefs.order=order;save('ax-home',prefs);paint()
 }
 by('axSetup').onclick=v=>{let i=+v.target.dataset.up;if(i){order.splice(i-1,0,order.splice(i,1)[0]);setup()}};
 by('axSetup').onchange=v=>{if(v.target.id==='axArt'){prefs.art=v.target.checked;bannersArt();setup();return}prefs[v.target.dataset.show]=!v.target.checked;setup()};
 by('axEdit').onclick=()=>{setup();by('axSetup').hidden=!by('axSetup').hidden};
 
-const today=new Date().toLocaleDateString('sv-SE'),tasks=raw('alexey_todo_v1',[]).filter(t=>!t.done&&!t.arc&&t.due&&t.due<=today).sort((a,b)=>a.due.localeCompare(b.due));
-put('tasks','Мои дела · по сроку',tasks.length?tasks.length+' со сроком до конца дня':'На сегодня свободно',tasks[0]?.title||'Нет срочных задач','index.html');
-const money=raw('alexey_money_v1').periods?.filter(p=>!p.plan).at(-1),due=money?.items.filter(i=>!i.paid)||[];
-put('money','Деньги',money?due.length+' к оплате':'Период не задан',money?.title||'Открыть бюджет','money.html');
+let today=new Date().toLocaleDateString('sv-SE');
+const agendas=[[],[],[]],links=['zzz.html#events','nte/#ban','ef/#cal'],popup=by('eventInfo'),content=popup.querySelector('div');
+let gameFilter=-1,expanded=false,agenda=[],groupHTML={};
+const shortDate=t=>new Date(t*1000).toLocaleDateString('ru',{day:'numeric',month:'short'});
+const until=x=>x.dayOnly?'До '+shortDate(x.end-1):left(x.end);
+function meter(v){
+ return Number.isFinite(v)?'<div class="meter"><i style="width:'+Math.min(100,Math.max(0,100*v))+'%"></i></div>':''
+}
+function tile(k,title,value,sub,ratio,url){
+ const tag=url?'a':'button';
+ cards[k]='<'+tag+' class="tilex" '+(url?'href="'+url+'"':'data-open="'+k+'"')+'><small>'+e(title)+'</small><b>'+e(value)+'</b>'+meter(ratio)+'<small title="'+e(sub)+'">'+e(sub)+'</small></'+tag+'>';
+ paint()
+}
+function pullTile(){
+ const owner=localStorage.getItem(key+'_uid'),d=owner?raw('ax-save-'+owner):{},n=+d[2001];
+ const ok=n>=1&&n<=90;
+ tile('pulls','Крутки ZZZ',ok?n+' до S':'Открыть крутки',ok?'Выделенный канал'+(d.g2001?' · гарант':''):'Нет данных о счётчике',ok?1-n/90:null,'zzz.html#pull')
+}
+function showInfo(title,html){
+ content.innerHTML='<h2>'+e(title)+'</h2>'+html;popup.scrollTop=0;
+ if(!popup.open)popup.showModal()
+}
+function details(x){
+ const rewards=x.all?x.got+' / '+x.all+' полихромов':x.rewards?.map(y=>y.amount+' '+y.name).join(' · ');
+ const source=[x.article,x.url].find(u=>/^https:\/\/(?:zenless\.hoyoverse\.com|endfield\.wiki\.gg|www\.twitch\.tv)\//.test(u));
+ const info=x.g===0?facts(x):[];
+ showInfo(x.n,'<p>'+titles[x.g]+' · '+(x.start?shortDate(x.start)+' — ':'до ')+(x.dayOnly?shortDate(x.end-1):date(x.end))+'</p>'+
+ (x.pic?'<img alt="" src="'+e(x.pic)+'">':'')+(info[2]?'<p>'+e(info[2])+'</p>':'')+
+ (rewards||info[3]?'<p>'+e(rewards||info[3])+'</p>':'')+
+ '<a href="'+links[x.g]+'">События '+titles[x.g]+' →</a>'+(source?'<a target="_blank" rel="noopener noreferrer" href="'+e(source)+'">Открыть источник ↗</a>':''))
+}
+function drawAgenda(){
+ agenda=agendas.flat().filter(x=>x.end>now()&&(!x.start||x.start<=now())).sort((a,b)=>a.end-b.end);
+ const first=agenda[0];
+ tile('deadlines','Ближайшие сроки',first?until(first):'Нет данных',first?titles[first.g]+' · '+first.n:'Календари игр',first?.start?(now()-first.start)/(first.end-first.start):null);
+ const selected=agenda.filter(x=>gameFilter<0||x.g===gameFilter);
+ const list=expanded?selected:gameFilter<0?games.map((_,g)=>selected.find(x=>x.g===g&&x.pic)||selected.find(x=>x.g===g)).filter(Boolean):selected.slice(0,3);
+ const more=by('moreEvents');more.hidden=selected.length<=3&&!expanded&&selected.length===list.length;
+ more.textContent=expanded?'Свернуть':'Все · '+selected.length;
+ const filters=by('homeEvents').querySelector('.filters');
+ if(!filters.children.length)filters.innerHTML=['Все','ZZZ','NTE','Endfield'].map((t,i)=>'<button data-game="'+(i-1)+'">'+t+'</button>').join('');
+ for(const b of filters.children){b.classList.toggle('selected',+b.dataset.game===gameFilter);b.setAttribute('aria-pressed',String(+b.dataset.game===gameFilter))}
+ const grid=by('homeEvents').querySelector('.agenda');
+ const html=list.map(x=>'<button class="event card g'+x.g+'" data-detail="'+agenda.indexOf(x)+'">'+
+ (x.pic?'<img loading="lazy" alt="" referrerpolicy="no-referrer" src="'+e(x.pic)+'">':'<div class="calendar"><em>'+new Date((x.end-1)*1000).getDate()+'</em>'+new Date((x.end-1)*1000).toLocaleDateString('ru',{month:'short'})+'</div>')+
+ '<span><b>'+titles[x.g]+'</b><strong>'+e(x.n)+'</strong><small>'+until(x)+'</small></span><i>›</i></button>').join('')||'<span>Нет доступных событий</span>';
+ if(grid._last!==html){grid.innerHTML=html;grid._last=html}
+}
+function rowsList(xs){
+ return xs.map(x=>'<button data-detail="'+agenda.indexOf(x)+'">'+titles[x.g]+' · '+e(x.n)+'<small>'+until(x)+'</small></button>').join('')
+}
+by('homeEvents').onclick=v=>{
+ const b=v.target.closest('button');if(!b)return;
+ if(b.dataset.detail!=null)return details(agenda[b.dataset.detail]);
+ if(b.dataset.game!=null){gameFilter=+b.dataset.game;expanded=false}
+ else if(b.id==='moreEvents')expanded=!expanded;
+ drawAgenda()
+};
+by('axGrid').onclick=v=>{
+ const k=v.target.closest('[data-open]')?.dataset.open;if(!k)return;
+ if(k==='deadlines'){
+  const snapshot=agenda.slice();
+  showInfo('Ближайшие сроки',rowsList(snapshot)||links.map((u,i)=>'<a href="'+u+'">'+titles[i]+'</a>').join(''));
+  content.onclick=ev=>{const b=ev.target.closest('[data-detail]');if(b)details(snapshot[b.dataset.detail])}
+ }else showInfo(labels[k],groupHTML[k]||'Данные загружаются…')
+};
+pullTile();window.addEventListener('focus',pullTile);window.addEventListener('storage',pullTile);
 async function energy(){
  let a=/^\d+$/.test(uid)?await api('zzz/hoyo/'+uid+'/note'):{},x=a.energy;
  const cached=raw('ax-note-'+uid);
  if(!x&&cached.energy&&Date.now()-cached.at<600000)x=cached.energy;
- put('energy','Батарея ZZZ',x?x.cur+' / '+x.max:uid?'Проверить хронику':'Подключить профиль',x?x.cur>=x.max?'Полная':'До полной '+left((a.energy?now():cached.at/1000)+x.restore):'Энергия и ежедневки','zzz.html')
+ tile('energy','Батарея ZZZ',x?x.cur+' / '+x.max:uid?'К хронике':'Войти в ZZZ',x?x.cur>=x.max?'Полная':'До полной '+left((a.energy?now():cached.at/1000)+x.restore):'Энергия и ежедневки',x?x.cur/x.max:null,'zzz.html')
 }
 energy();setInterval(()=>{if(!document.hidden)energy()},600000);
 const jumps=[['Мои дела','index.html'],['Деньги','money.html'],['Новости','#news'],['ZZZ · события','zzz.html#events'],['ZZZ · прогноз круток','zzz.html#pull'],['NTE · карта','nte/#map'],['Endfield · фабрика','ef/#fac']];
@@ -395,11 +464,19 @@ palette.onclick=v=>{const t=v.target;if(t.tagName==='A'){save('ax-recent',[t.get
 q.oninput=search;q.onkeydown=v=>{if(v.key==='Enter')palette.querySelector('a')?.click()};
 by('axGo').onclick=()=>{q.value='';search();palette.showModal();q.focus()};
 document.addEventListener('keydown',v=>{if(v.ctrlKey&&v.code==='KeyK'){v.preventDefault();by('axGo').click()}});
-function group(k,t,html){cards[k]='<div class="tilex"><small>'+t+'</small>'+html+'</div>';paint()}
+function group(k,t,html){
+ groupHTML[k]=html;
+ tile(k,t,'По играм','Открыть список',null)
+}
+for(const k of ['energy','codes','deadlines'])if(!cards[k])tile(k,labels[k],'Загрузка…','',null,k==='energy'?'zzz.html':null);
 Promise.all(games.map(async(g,i)=>{
- const d=await api(g+'/codes'),used=raw(i?g+'-codes-used':key+'_codes'),list=d.list?.filter(a=>!used[a.code]);
- return '<a style="display:block;margin:4px 0" href="'+paths[i]+'#codes">'+titles[i]+' · '+(list?list.length+' '+e(list[0]?.code):'нет связи')+'</a>'
-})).then(x=>group('codes','Промокоды · без отметки',x.join('')));
+ const d=await api(g+'/codes'),used=raw(i?g+'-codes-used':key+'_codes'),all=Array.isArray(d.list)?d.list:null,list=all?.filter(a=>!used[a.code]);
+ return {total:all?.length,remaining:list?.length,html:'<a href="'+paths[i]+'#codes">'+titles[i]+' · '+(list?list.length+' '+e(list[0]?.code):'нет связи')+'</a>'}
+})).then(xs=>{
+ groupHTML.codes=xs.map(x=>x.html).join('');
+ const total=xs.reduce((s,x)=>s+(x.total||0),0),remaining=xs.reduce((s,x)=>s+(x.remaining||0),0),partial=xs.some(x=>x.total==null);
+ tile('codes','Промокоды',total?(total-remaining)+' из '+total:partial?'Нет связи':'Нет активных',partial?'Данные неполные':'Без отметки · '+remaining,total?(total-remaining)/total:null)
+});
 const active=x=>(x.to?.length>10?Date.parse(x.to)>Date.now():x.to>=today)&&(!x.from||(x.from.length>10?Date.parse(x.from)<=Date.now():x.from<=today)),decode=x=>String(x).replace(/&#x27;|&#39;/g,"'").replace(/&amp;/g,'&');
 Promise.all([get('zzz-guide.json'),get('zzz-db.json'),get('nte/nte-guide.json'),get('nte/nte-db.json'),api('ef/events'),get('ef/data/ef-names.json')]).then(([z,zd,n,nd,f,fd])=>{
  const za=z.banners?.list?.find(active),na=n.banners?.find(x=>x.kind==='esper'&&active(x));
@@ -414,11 +491,29 @@ Promise.all([get('zzz-guide.json'),get('zzz-db.json'),get('nte/nte-guide.json'),
  const names=[x=>zd.agents?.find(y=>y.id==x.id)?.ru,x=>nd.agents?.find(y=>y.slug===x.slug)?.ru,x=>fd.оп?.[x.name]||fd.ор?.[x.name]||fd.банн?.[x.name]];
  group('banner','Баннеры · сейчас',[z.banners?.list,n.banners,f.banners].map((xs,i)=>{
  let list=[...new Set((xs||[]).filter(x=>active(x)&&(i!==0||zd.agents?.find(y=>y.id==x.id)?.rarity==='S')).map(x=>names[i](x)||decode(x.name)))];
+ const caption=document.querySelector('[data-banner="'+games[i]+'"]');
+ caption.textContent=list.length?'Баннер · '+list.slice(0,2).join(', '):'Открыть раздел';
  return '<a style="display:block;margin:4px 0" href="'+paths[i]+'#'+['banner','ban','cal'][i]+'">'+titles[i]+' · '+(e(list.slice(0,2).join(', '))||'Расписание')+(list.length>2?' +'+(list.length-2):'')+'</a>'
  }).join(''))
 });
+function updateCalendars(){
+today=new Date().toLocaleDateString('sv-SE');
 for(const g of ['nte','ef'])Promise.all([api(g+'/events'),get(g+'/'+(g==='nte'?'nte-ev-ru.json':'data/ef-ev-ru.json')).then(x=>x.ev||{})]).then(([d,ru])=>{
+ if(!Array.isArray(d.events||d.list)&&agendas[games.indexOf(g)].length)return;
  const xs=(d.events||d.list||[]).filter(x=>!x.perm&&active(x)).sort((a,b)=>a.to.localeCompare(b.to)),x=xs[0];
+ const stamp=(str,end=false)=>str?.length===10?new Date(str+'T00:00:00').getTime()/1000+(end?86400:0):Date.parse(str)/1000;
+ agendas[games.indexOf(g)]=xs.map(row=>({g:games.indexOf(g),n:ru[row.slug]||ru[row.name]||decode(row.name),start:stamp(row.from),end:stamp(row.to,true),dayOnly:row.to.length===10,url:row.url}));
+ drawAgenda();
  put(g,labels[g],x?ru[x.slug]||ru[x.name]||decode(x.name):d.ok?'Нет срочных':'Проверить сроки',x?'До '+(x.to.length>10?date(Date.parse(x.to)/1000):new Date(x.to+'T12:00:00').toLocaleDateString('ru',{day:'numeric',month:'short'}))+' · всего '+xs.length:'Календарь',g+'/#'+(g==='nte'?'ban':'cal'))
 });
+}
+updateCalendars();
+let calendarAt=Date.now();
+function checkCalendars(){
+ if(document.hidden||Date.now()-calendarAt<1800000&&today===new Date().toLocaleDateString('sv-SE'))return;
+ calendarAt=Date.now();updateCalendars();
+ get('zzz-events.json').then(d=>{if(d.events?.length){rows=d.events;refresh()}})
+}
+document.addEventListener('visibilitychange',checkCalendars);
+setInterval(checkCalendars,60000);
 })();

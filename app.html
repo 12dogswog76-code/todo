@@ -7,12 +7,10 @@
 <!-- Общая оболочка на все разделы: отсюда открываются трекер ZZZ, справочники
      NTE и Endfield, задачи и деньги. Здесь же лента новостей из Telegram-каналов
      (через воркер, см. app-news.js) и докачка офлайна (app-shell.js).
-     Оформление — смесь двух разделов: от NTE сухая типографика (Oswald,
-     разрядка, зелёный акцент), от ZZZ — крупные арты, диагональные надписи
-     на фоне и жёлтые «предупреждающие» полосы. -->
+     Главная и сезонные эффекты — home.css, home.js. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://api.alextask.ru https://alextask-push.12dogswog76.workers.dev https://api.npoint.io https://api.jsonbin.io; object-src 'none'; base-uri 'none'; frame-src https://t.me; form-action 'none'">
 <link rel="manifest" href="manifest-app.json">
-<meta name="theme-color" content="#0a0a0c">
+<meta name="theme-color" content="#102e35">
 <link rel="icon" type="image/svg+xml" href="img/app/favicon.svg">
 <link rel="apple-touch-icon" href="img/app/icon-180.png">
 <style>
@@ -49,31 +47,6 @@
   a{color:inherit}
   .wrap{max-width:1320px;margin:0 auto;position:relative}
 
-  /* ── фон ─────────────────────────────────────────────────────────────────
-     Четыре слоя, всё CSS: точечная сетка (NTE), два пятна света (зелёное и
-     жёлтое), огромная диагональная надпись контуром (ZZZ) и тонкие полосы
-     развёртки. Надпись медленно ползёт — если система не просит меньше
-     движения. */
-  .bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg)}
-  .bg:before{content:'';position:absolute;inset:0;
-    background-image:radial-gradient(#ffffff14 1px,transparent 1.3px);background-size:22px 22px;
-    mask-image:radial-gradient(ellipse at 50% 30%,#000 30%,transparent 85%)}
-  .bg:after{content:'';position:absolute;inset:0;
-    background:repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 4px)}
-  .glow{position:absolute;border-radius:50%;filter:blur(90px);opacity:.5}
-  .glow.g1{width:620px;height:620px;left:-180px;top:-220px;background:#16a34a55}
-  .glow.g2{width:680px;height:680px;right:-220px;bottom:-260px;background:#eab30840}
-  .glow.g3{width:420px;height:420px;right:18%;top:-200px;background:#a3e63522}
-  .words{position:absolute;left:-20%;top:-10%;width:140%;height:130%;transform:rotate(-14deg);
-    display:flex;flex-direction:column;justify-content:space-around;opacity:.9}
-  .words div{font-family:var(--disp);font-size:clamp(90px,13vw,200px);line-height:1;white-space:nowrap;
-    letter-spacing:.04em;color:transparent;-webkit-text-stroke:1.5px #ffffff0b;
-    animation:ползти 90s linear infinite}
-  .words div:nth-child(2n){animation-direction:reverse;-webkit-text-stroke-color:#4ade800e}
-  .words div:nth-child(3n){-webkit-text-stroke-color:#ffd54a0d}
-  @keyframes ползти{from{transform:translateX(0)}to{transform:translateX(-33.33%)}}
-  @media (prefers-reduced-motion:reduce){.words div{animation:none}}
-
   /* ── шапка ─────────────────────────────────────────────────────────────── */
   .hd{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;margin-bottom:26px;
     padding-bottom:18px;border-bottom:1px solid var(--line);position:relative}
@@ -103,39 +76,6 @@
   .cap .ln{flex:1;height:1px;background:linear-gradient(90deg,var(--line2),transparent)}
   .cap small{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--tx3)}
 
-  /* ── игры: большие плитки с артом ──────────────────────────────────────── */
-  .games{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-  a.gt{--c:var(--acc);position:relative;display:block;min-height:300px;border-radius:20px;overflow:hidden;
-    text-decoration:none;color:var(--tx);background:linear-gradient(160deg,#17171c,#0f0f12 60%);
-    border:1px solid var(--line);isolation:isolate;transition:border-color .2s,transform .2s,box-shadow .2s}
-  a.gt:hover{border-color:var(--c);transform:translateY(-2px);
-    box-shadow:0 18px 40px -18px var(--c),0 0 0 1px var(--c) inset}
-  a.gt.gt-zzz{--c:var(--zzz)} a.gt.gt-nte{--c:var(--nte)} a.gt.gt-ef{--c:var(--ef)}
-  /* подложка: цветное пятно за персонажем и полосы (ZZZ) / скобки (EF) */
-  a.gt:before{content:'';position:absolute;right:-60px;top:-40px;width:340px;height:340px;border-radius:50%;
-    background:radial-gradient(circle,color-mix(in srgb,var(--c) 38%,transparent),transparent 70%);z-index:-1;
-    opacity:.55;transition:opacity .25s}
-  a.gt:hover:before{opacity:.9}
-  .gt-str{position:absolute;left:0;right:0;bottom:0;height:10px;z-index:2;opacity:.85;
-    background:repeating-linear-gradient(135deg,var(--c) 0 10px,transparent 10px 20px)}
-  .gt-art{position:absolute;right:-6px;bottom:0;height:112%;max-width:70%;object-fit:contain;
-    object-position:right bottom;z-index:-1;filter:drop-shadow(0 10px 30px #000c);
-    transition:transform .45s cubic-bezier(.2,.8,.2,1)}
-  a.gt:hover .gt-art{transform:scale(1.045) translateX(-6px)}
-  .gt-fade{position:absolute;inset:0;z-index:-1;
-    background:linear-gradient(90deg,#0f0f12 0%,#0f0f12cc 34%,transparent 70%)}
-  .gt-in{position:relative;padding:22px 22px 30px;display:flex;flex-direction:column;height:100%;min-height:300px}
-  .gt-no{font-family:var(--disp);font-size:13px;letter-spacing:.2em;color:var(--c)}
-  .gt-tag{margin-top:14px;font-size:10px;font-weight:800;letter-spacing:.26em;text-transform:uppercase;color:var(--tx2)}
-  .gt-name{margin-top:6px;font-family:var(--disp);font-weight:600;font-size:40px;line-height:.95;
-    letter-spacing:.03em;text-transform:uppercase;text-shadow:0 2px 18px #000}
-  .gt-sub{margin-top:10px;font-size:12px;color:var(--tx2);max-width:230px;line-height:1.5}
-  .gt-foot{margin-top:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .gt-go{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:10px;
-    font-size:11px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;
-    background:#0b0b0dcc;border:1px solid color-mix(in srgb,var(--c) 55%,transparent);color:var(--c);
-    backdrop-filter:blur(6px);transition:.2s}
-  a.gt:hover .gt-go{background:var(--c);color:#0a0a0c}
   .gt-new{display:none;padding:6px 10px;border-radius:9px;font-size:10.5px;font-weight:800;letter-spacing:.12em;
     text-transform:uppercase;background:#0b0b0dcc;border:1px solid var(--line2);color:var(--tx)}
   .gt-new.on{display:inline-flex}
@@ -254,8 +194,6 @@
     .chset .r{grid-template-columns:1fr;gap:5px}
   }
 </style>
-<!-- новый облик (редизайн, п. 34): последним, перекрывает стили выше -->
-<link rel="stylesheet" href="design.css?v=19">
 <style>
 .nc .im{position:relative;display:grid;place-items:center;overflow:hidden;background:linear-gradient(130deg,color-mix(in srgb,var(--c) 22%,#16171c),#18191f)}
 .im .cover{position:absolute;width:100%;height:100%;object-fit:cover;inset:0}
@@ -272,19 +210,19 @@
 #tgPlayer a{color:#92cef9}
 #tgPlayer button{font:inherit;background:transparent;color:inherit;border:0;cursor:pointer;padding:7px}
 </style><link rel="stylesheet" href="focus.css?v=5">
-<style>.gt.gt-nte img.gt-art.bannerHero{max-width:none!important;width:159%!important;height:auto!important;bottom:auto!important;top:-30%!important;left:-29.5%!important;right:auto!important;object-fit:contain;image-rendering:auto;filter:none}</style></head>
-<body>
-<div class="bg" aria-hidden="true">
-  <i class="glow g1"></i><i class="glow g2"></i><i class="glow g3"></i>
-  <div class="words">
-    <div>ALEXTASK · ZENLESS · NEVERNESS · ENDFIELD · ALEXTASK · ZENLESS · NEVERNESS · ENDFIELD · ALEXTASK · ZENLESS · NEVERNESS · ENDFIELD ·</div>
-    <div>ЗАДАЧИ · ПРОКАЧКА · КРУТКИ · КАРТА · ФАБРИКА · ЗАДАЧИ · ПРОКАЧКА · КРУТКИ · КАРТА · ФАБРИКА · ЗАДАЧИ · ПРОКАЧКА · КРУТКИ · КАРТА · ФАБРИКА ·</div>
-    <div>NEW ERIDU · HETHEREAU · TALOS-II · NEW ERIDU · HETHEREAU · TALOS-II · NEW ERIDU · HETHEREAU · TALOS-II · NEW ERIDU · HETHEREAU · TALOS-II ·</div>
-    <div>ALEXTASK · ZENLESS · NEVERNESS · ENDFIELD · ALEXTASK · ZENLESS · NEVERNESS · ENDFIELD · ALEXTASK · ZENLESS · NEVERNESS · ENDFIELD ·</div>
-  </div>
-</div>
-
-<div class="wrap">
+<link rel="stylesheet" href="home.css?v=1">
+</head>
+<body><div id="sky"></div><div id="sun"></div><canvas id="air" aria-hidden="true"></canvas>
+<div id="weather" popover="auto" role="dialog" aria-labelledby="wxTitle">
+<div class="between"><h2 id="wxTitle">Погода и фон</h2><button popovertarget="weather" popovertargetaction="hide" aria-label="Закрыть">✕</button></div>
+<h3>Сезон</h3><div id="seasons"></div><small id="weatherInfo"></small>
+<div class="control"><label for="density">Эффекты</label><input id="density" type="range" min="0" max="100" step="5"><output for="density"></output></div>
+<h3>Градиент</h3><div id="presets"></div>
+<div id="mix"><label>Верх<input type="color" id="topColor"><small></small></label><label>Низ<input type="color" id="endColor"><small></small></label></div>
+<div class="control"><label for="light">Яркость</label><input id="light" type="range" min="30" max="130" step="5"><output for="light"></output></div>
+<div class="control"><label for="angle">Направление</label><input id="angle" type="range" min="0" max="360" step="5"><output for="angle"></output></div>
+<div class="between end"><button id="weatherReset" class="quiet">Сбросить</button><button class="done" popovertarget="weather" popovertargetaction="hide">Готово</button></div>
+</div><div class="wrap" id="root">
   <header class="hd">
     <!-- Знак alextask (шестигранник с «Λ», 17.10). Это кнопка: обновляет
          страницу как F5, заодно проверяет новую версию сайта — после неё ZZZ,
@@ -300,54 +238,46 @@
     <!-- Тоже только в окне: запускать alextask вместе с Windows (сразу в трей). -->
     <button class="chip imp" id="auto" hidden title="Запускать alextask вместе с Windows — свёрнутым в трей">Автозапуск</button>
     <div class="clock"><b id="clk">--:--</b><span id="dt"></span></div>
+    <button id="weatherBtn" aria-label="Погода и фон" title="Погода и фон" class="inline" popovertarget="weather"></button>
   </header>
 
   <div id="today"></div><div class="cap"><b>Игры</b><span class="ln"></span><small>ZZZ, NTE, Endfield</small></div>
   <div class="games">
-    <a class="gt gt-zzz" href="zzz.html">
-      <img class="gt-art" src="img/app/zzz.webp" alt="" loading="eager">
-      <i class="gt-fade"></i>
-      <div class="gt-in">
-        <div class="gt-no">01 / ZZZ</div>
-        <div class="gt-tag">// аккаунт</div>
-        <div class="gt-name">Zenless Zone Zero</div>
-        <div class="gt-sub">агенты, сборки, крутки, эндгейм, баннеры</div>
-        <div class="gt-foot"><span class="gt-new" data-new="zzz"><i></i><span></span></span></div>
-      </div>
-      <i class="gt-str"></i>
-    </a>
-    <a class="gt gt-nte" href="nte/">
-      <img class="gt-art" src="img/app/nte.webp" alt="" loading="eager">
-      <i class="gt-fade"></i>
-      <div class="gt-in">
-        <div class="gt-no">02 / NTE</div>
-        <div class="gt-tag">// справочник</div>
-        <div class="gt-name">Neverness to Everness</div>
-        <div class="gt-sub">эсперы, снаряжение, карта, события, коды</div>
-        <div class="gt-foot"><span class="gt-new" data-new="nte"><i></i><span></span></span></div>
-      </div>
-      <i class="gt-str"></i>
-    </a>
-    <a class="gt gt-ef" href="ef/">
-      <img class="gt-art" src="img/app/ef.webp" alt="" loading="eager">
-      <i class="gt-fade"></i>
-      <div class="gt-in">
-        <div class="gt-no">03 / EF</div>
-        <div class="gt-tag">// справочник</div>
-        <div class="gt-name">Arknights Endfield</div>
-        <div class="gt-sub">операторы, карта, рецепты, календарь</div>
-        <div class="gt-foot"><span class="gt-new" data-new="ef"><i></i><span></span></span></div>
-      </div>
-      <i class="gt-str"></i>
-    </a>
-  </div>
-
-  <div class="mine">
-    <a class="mt" href="index.html"><i class="mic"><img src="img/app/dela.svg" alt=""></i><div><b>Мои дела</b><span>задачи, напоминания, синхронизация</span></div><em>04</em></a>
-    <a class="mt" href="money.html"><i class="mic"><img src="img/app/dengi.svg" alt=""></i><div><b>Мои деньги</b><span>расходы, доходы, периоды</span></div><em>05</em></a>
-  </div>
-
-  <div class="cap"><b>Новости</b><span class="ln"></span><small>из Telegram-каналов</small></div>
+  <a class="game-hit" href="zzz.html">
+    <div class="game card g0 gt-zzz">
+      <img class="gt-art" alt="" src="img/app/zzz.webp">
+      <b>ZZZ</b>
+      <div><h3>Zenless Zone Zero</h3><span data-banner="zzz"></span></div>
+      <span class="gt-new" data-new="zzz"><i></i><span></span></span>
+      <i class="glint" aria-hidden="true"></i>
+    </div>
+  </a>
+  <a class="game-hit" href="nte/">
+    <div class="game card g1 gt-nte">
+      <img class="gt-art" alt="" src="img/app/nte.webp">
+      <b>NTE</b>
+      <div><h3>Neverness to Everness</h3><span data-banner="nte"></span></div>
+      <span class="gt-new" data-new="nte"><i></i><span></span></span>
+      <i class="glint" aria-hidden="true"></i>
+    </div>
+  </a>
+  <a class="game-hit" href="ef/">
+    <div class="game card g2 gt-ef">
+      <img class="gt-art" alt="" src="img/app/ef.webp">
+      <b>Endfield</b>
+      <div><h3>Arknights: Endfield</h3><span data-banner="ef"></span></div>
+      <span class="gt-new" data-new="ef"><i></i><span></span></span>
+      <i class="glint" aria-hidden="true"></i>
+    </div>
+  </a>
+</div>
+  <section id="homeEvents">
+    <div class="cap"><b>События</b><div class="filters"></div><button id="moreEvents" class="chip">Развернуть</button></div>
+    <div class="agenda"></div>
+  </section>
+  <dialog id="eventInfo"><form method="dialog"><button class="chip">Закрыть</button></form><div></div></dialog>
+  <section id="feed">
+  <div class="cap"><b>Telegram</b></div>
   <div class="nbar">
     <button class="chip on" data-f="all">Все</button>
     <button class="chip" data-f="zzz">ZZZ</button>
@@ -378,6 +308,12 @@
   <div class="news" id="news"></div>
   <button class="more" id="nMore" hidden>Показать ещё</button>
 
+  </section>
+  <div class="mine">
+    <a class="mt" href="index.html"><i class="mic"><img src="img/app/dela.svg" alt=""></i><div><b>Мои дела</b><span>задачи, напоминания, синхронизация</span></div><em>04</em></a>
+    <a class="mt" href="money.html"><i class="mic"><img src="img/app/dengi.svg" alt=""></i><div><b>Мои деньги</b><span>расходы, доходы, периоды</span></div><em>05</em></a>
+  </div>
+
   <details class="off" id="off">
     <summary><b>Работа без сети</b><span id="offSum">докачка страниц и картинок</span></summary>
     <div class="offin">
@@ -396,7 +332,8 @@
 </div>
 <script src="app-shell.js?v=2" defer></script>
 <script src="app-news.js?v=11" defer></script>
-<script src="focus.js?v=12" defer></script>
+<script src="home.js?v=1" defer></script>
+<script src="focus.js?v=13" defer></script>
 <!-- menu.js здесь ничего не рисует, только запоминает «вошли через оболочку» -
      по этой метке разделы показывают кнопку «← Разделы». -->
 <script src="menu.js?v=7" defer></script>
