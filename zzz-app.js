@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v322';
+const APP_VER = 'v323';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -1740,7 +1740,6 @@ function pctOfP(p, id) {
   if (!parts.length) return 100;
   return Math.round(parts.reduce((a, b) => a + b, 0) / parts.length * 100);
 }
-function isDone(id) { return pctOf(id) >= 100; }
 
 // Чего именно не хватает до цели. «Готовность 84%» само по себе не говорит,
 // за что браться, — а «навыки 43/60» говорит.
@@ -8037,13 +8036,25 @@ async function savePatchPng() {
 }
 
 // ─────────────── банбу ───────────────
-// Что есть у тебя — отмечается руками: ни Enka, ни боевая хроника HoYoLab
-// список банбу не отдают, только агентов. Отметки живут в ui.boo и едут в
-// облако вместе с остальными настройками.
-function booHave(n) { return !!(ui.boo && (ui.boo[n]||ui.boo[booRu(n)])); }
+// Хроника подтверждает только выпавших S. Ручное исключение привязано к UID.
+function booSignal(n) {
+  const uid=localStorage.getItem('alexey_zzz_v1_uid');
+  if(!uid)return false;
+  try {
+    const rows=JSON.parse(localStorage.getItem('ax-save-'+uid)||'{}').archive?.['5001'];
+    return rows?.some(x=>x.name===booRu(n)||x.name===n)||false;
+  }catch{return false}
+}
+function booHave(n) {
+  return !!(ui.boo?.[n]||ui.boo?.[booRu(n)]||(booSignal(n)&&!localStorage.getItem('ax-boo-hide-'+localStorage.getItem('alexey_zzz_v1_uid')+'-'+n)));
+}
 function booToggle(n) {
   if (!ui.boo) ui.boo = {};
-  if(booHave(n)){delete ui.boo[n];delete ui.boo[booRu(n)]}else ui.boo[n]=1;
+  const hide='ax-boo-hide-'+localStorage.getItem('alexey_zzz_v1_uid')+'-'+n;
+  if(booHave(n)){
+    delete ui.boo[n];delete ui.boo[booRu(n)];
+    if(booSignal(n))localStorage.setItem(hide,'1');
+  }else{ui.boo[n]=1;localStorage.removeItem(hide)}
   ui.booT = Date.now();     // отметка времени нужна для слияния с облаком
   save();
 }

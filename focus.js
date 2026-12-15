@@ -69,9 +69,11 @@ function calendar(all){
 function eventCard(x,i){
  const [,kind,info,loot,pic,days]=facts(x),active=x.start<=now()&&x.end>now();
  const count=checks[id(x)]||[],reward=x.all?x.got+' / '+x.all+' полихромов':loot;
+ const official=/^https:\/\/zenless\.hoyoverse\.com\/ru-ru\/news\/\d+$/.test(x.article)&&/^https:\/\/fastcdn\.hoyoverse\.com\/content-v2\/nap\/[\w./%-]+$/.test(x.cover);
+ const cover=official?'<a href="'+e(x.article)+'" target="_blank" rel="noopener noreferrer" title="Открыть анонс HoYoverse" style="float:right;margin:0 0 2px 6px"><img width="74" height="36" loading="lazy" referrerpolicy="no-referrer" style="border-radius:6px;object-fit:cover" src="'+e(x.cover)+'" alt="Анонс ↗"></a>':'';
  return '<article class="evZ" id="evt'+i+'" style="--h:'+hue(x)+'">'+
  (pic?'<img loading="lazy" src="img/zzz/agents/'+pic+'.png" alt="">':'')+
- '<div class="rowx"><strong>'+e(kind)+'</strong><span class="'+(active&&x.end-now()<day*3?'hotx':'')+'">'+(completed(x)?'Готово':status(x)===1?'Старт через '+left(x.start):left(x.end))+'</span></div><h3>'+e(x.n)+'</h3>'+
+ '<div class="rowx"><strong>'+e(kind)+'</strong><span class="'+(active&&x.end-now()<day*3?'hotx':'')+'">'+(completed(x)?'Готово':status(x)===1?'Старт через '+left(x.start):left(x.end))+'</span></div><h3>'+cover+e(x.n)+'</h3>'+
  '<small>'+(x.start?fmtDay(x.start)+' — ':'до ')+date(x.end)+'</small><p>'+e(info)+'</p>'+
   (x.url?.startsWith('https://www.twitch.tv/')?'<a target="_blank" rel="noopener" href="'+e(x.url)+'">Забрать на Twitch ↗</a>':'')+
   (!x.all&&x.rewards?.length?'<div class="loot items">'+x.rewards.map(r=>'<span title="'+e(r.name)+'">'+(r.img?'<img loading="lazy" src="'+e(r.img)+'" alt="'+e(r.name)+'">':e(r.name)+' ')+e(r.amount)+'</span>').join('')+'</div>':'<div class="loot">'+(reward?'<i class="'+(/полихром/.test(reward)?'poly':'boxZ')+'"></i>'+e(reward):'<small>Награды не подтверждены</small>')+'</div>')+
@@ -129,15 +131,26 @@ if(panel){
    for(const [i,k] of channels.entries()){
      const x=data.channels?.[k],cap=90-i*10;
      if(!x||!Number.isInteger(x.remaining)||x.remaining<1||x.remaining>cap||data.at<=Math.max(d['at'+k]||0,d['edited'+k]||0))continue;
+     d['partial'+k]=data.incomplete?.includes(k)===true;
+     if(d['partial'+k]&&!d['backup'+k])d['backup'+k]=d['series'+k]||[];
+     if(!d['partial'+k])delete d['backup'+k];
      d[k]=x.remaining;d['at'+k]=data.at;delete d['manual'+k];
      d['series'+k]=(Array.isArray(x.series)?x.series:[]).filter(z=>Number.isInteger(z?.count)&&z.count>0&&z.count<=cap&&typeof z.up==='boolean').slice(0,500).map(z=>({count:z.count,up:z.up,name:typeof z.name==='string'?z.name.slice(0,70):''}));
      d['g'+k]=typeof x.guaranteed==='boolean'?x.guaranteed:null;
      changed=true
    }
-   if(data.schema===2&&Number.isInteger(data.tapes)&&data.tapes>=0&&data.tapes<=9999999&&data.at>(d.tapeAt||0)){
-     d.tapes=data.tapes;d.tapeAt=data.at;d.tapeSource='HoYoLAB';changed=true
+   if(data.schema===3&&data.archive&&data.at>(d.archiveAt||0)){
+     d.archive={};d.archiveAt=data.at;
+     for(const k of ['1001','5001','special','sound']){
+       const list=data.archive[k];
+       if(Array.isArray(list))d.archive[k]=list.filter(x=>x&&Number.isInteger(x.count)&&x.count>0&&x.count<=90&&typeof x.name==='string'&&x.name.length<=70).slice(0,500)
+     }
+     changed=true
    }
-   if(data.schema===2&&Number.isInteger(data.poly)&&data.poly>=0&&data.poly<=9999999&&data.at>(d.polyAt||0)){
+   if(data.schema===3&&Number.isInteger(data.tapes)&&data.tapes>=0&&data.tapes<=9999999&&data.at>(d.tapeAt||0)){
+     d.tapes=data.tapes;d.tapeAt=data.at;d.walletSchema=3;d.tapeSource='HoYoLAB';changed=true
+   }
+   if(data.schema===3&&Number.isInteger(data.poly)&&data.poly>=0&&data.poly<=9999999&&data.at>(d.polyAt||0)){
      d.poly=data.poly;d.polyAt=data.at;d.polySource='HoYoLAB';changed=true
    }
    if(changed)save(fk,d);
@@ -176,6 +189,9 @@ if(panel){
  const box=by('pullBox');if(!box)return;
  by('forecast')?.remove();
  const fk=planKey(),d=raw(fk),end=new Date(Date.now()+21*86400000).toISOString().slice(0,10);
+ if(d.tapeSource==='HoYoLAB'&&d.walletSchema!==3){
+   delete d.tapes;delete d.tapeSource;delete d.tapeAt
+ }
  channels.forEach((k,i)=>{
    const st=pullStat(k),at=+d['at'+k]||0;
    if(d['manual'+k])return;
@@ -226,13 +242,14 @@ if(panel){
      const source=at?'HoYoLAB · '+new Date(at).toLocaleString('ru-RU'):d['history'+k]?'История из игры':'Введено вручную';
      return '<div class="tilex" style="border-color:var(--acc,#49bb84)"><small>'+(i?'Амплификатор':'Выделенный канал')+' · '+e(source)+'</small><b>До S осталось '+num+' '+plural(num,'крутка','крутки','круток')+'</b><progress value="'+(cap-num)+'" max="'+cap+'"></progress><small>После S · '+(cap-num)+' из '+cap+'</small></div>'
    }).join('');
-   const series=channels.map((k,i)=>{
-     const items=d['series'+k]||[];
+   const seriesNames={'2001':'Агенты','3001':'Амплификаторы','1001':'Стабильный канал','5001':'Банбу',special:'Эксклюзивный показ',sound:'Звук на полную'};
+   const series=[...channels,'1001','5001','special','sound'].map((k,i)=>{
+     const items=i<2?d['series'+k]||[]:d.archive?.[k]||[];
      if(!items.length)return '';
-     return '<section><b>'+(i?'Амплификаторы':'Агенты')+' · '+items.length+'</b>'+items.map(x=>'<div class="rowx"><span class="fillx">'+e(x.name||'Выпадение S')+'</span><strong>'+e(x.count)+'</strong><small>'+(x.up?'Лимитный':'Стандартный')+'</small></div>').join('')+'</section>';
+     return '<section><b>'+seriesNames[k]+' · '+items.length+'</b>'+items.map(x=>'<div class="rowx"><span class="fillx">'+e(x.name||'Выпадение S')+'</span><strong>'+e(x.count)+'</strong><small>'+(i<2?(x.up?'Лимитный':'Стандартный'):'')+'</small></div>').join('')+'</section>';
    }).join('');
    const previous=!!by('axReceipt').querySelector('details[open]');
-   by('axReceipt').innerHTML=html?'<div class="rowx"><strong>'+(stamp?'Получено из HoYoLAB':'Остаток до S')+'</strong></div><div class="gridx">'+html+'</div><p class="subx">При выпадении стандартного S следующий S этого канала гарантированно лимитный. При смене баннера счётчик сохраняется.</p>'+(series?'<details '+(previous?'open':'')+'><summary>История S из HoYoLAB</summary><small>Сначала новые. Число справа — сколько круток ушло на выпадение S. Отдельные A и B в этот список не входят.</small><div class="gridx">'+series+'</div></details>':''):'';
+   by('axReceipt').innerHTML=html?'<div class="rowx"><strong>'+(stamp?'Получено из HoYoLAB':'Остаток до S')+'</strong></div><div class="gridx">'+html+'</div><p class="subx">При выпадении стандартного S следующий S этого канала гарантированно лимитный. При смене баннера счётчик сохраняется.</p>'+(series?'<details '+(previous?'open':'')+'><summary>История S из HoYoLAB</summary><small>'+(channels.some(k=>d['partial'+k])?'История загрузилась частично. ':'')+'Сначала новые. Число справа — сколько круток ушло на выпадение S. Отдельные A и B в этот список не входят.</small><div class="gridx">'+series+'</div></details>':''):'';
 
    lastKey=fk;lastRead=localStorage.getItem(fk)||'';
  }

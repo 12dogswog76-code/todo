@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v138';
+const APP_VER = 'v139';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -46,7 +46,14 @@ let BUILT_NB = '', BUILT_ART = '';   // даты прогона build-nte-build 
 function tr(s) {
   if (!s) return s;
   const d = I18N && I18N.t;
-  return (d && d[s]) || s;
+  const value=(d&&d[s])||s;
+  if(typeof value!=='string')return value;
+  return value.replace(/Под Arc «The Rain That Shook the World»/g,'С оружием «Дождь, сотрясший мир»')
+    .replace(/её сигнатурного Arc/g,'её сигнатурного оружия')
+    .replace(/\bRemora\b/g,'«Ремора»').replace(/\bStain\b/g,'«След»')
+    .replace(/\bNightmare\b/g,'«Кошмар»').replace(/\bDoT\b/g,'периодический урон')
+    .replace(/^Daffodil Горение$/,'Даффодил · Горение').replace(/^Scarlet Пробитие$/,'Алое пробитие');
+
 }
 // Приоритеты («Crit Rate > Crit DMG > ATK %») и порядок прокачки — это не
 // предложения, а перечни через > и =. Переводим по токенам, разделители
@@ -187,7 +194,14 @@ function ruName(kind, s) {
     if (arc && arc.ru) return arc.ru;
   }
   const d = RU[kind];
-  return (d && d[s]) || s;
+  const value=(d&&d[s])||s;
+  if(typeof value!=='string')return value;
+  return value.replace(/Под Arc «The Rain That Shook the World»/g,'С оружием «Дождь, сотрясший мир»')
+    .replace(/её сигнатурного Arc/g,'её сигнатурного оружия')
+    .replace(/\bRemora\b/g,'«Ремора»').replace(/\bStain\b/g,'«След»')
+    .replace(/\bNightmare\b/g,'«Кошмар»').replace(/\bDoT\b/g,'периодический урон')
+    .replace(/^Daffodil Горение$/,'Даффодил · Горение').replace(/^Scarlet Пробитие$/,'Алое пробитие');
+
 }
 function statName(k, a) {
   if (k === 'elem') return 'Урон: ' + ((a && EL_RU[a.el]) || 'стихии');
@@ -839,7 +853,6 @@ function geoSize(name) {
   const flat = (GEAR.shapes || {})[name];
   return flat ? flat.length / 2 : 0;
 }
-function suitById(id) { return (GEAR.suits || []).filter(s => s.id === id)[0]; }
 
 // ── картриджи ──────────────────────────────────────────────────────────────
 // В игре на сетку Console кладут две разные детали, и путать их нельзя:
@@ -1336,6 +1349,7 @@ function bindPlan() {
 // оружия ещё нет — в расписании стоит имя эспера, которому оно достанется
 // («Blackbird», «Akane»). Русского названия для такой строки в базе оружия не
 // найдётся, поэтому подставляем имя эспера и пишем, что это его оружие.
+function patchRu(s){return String(s||'').replace(/Patch\s+([\d.]+)\s+Phase\s+(\d+)/gi,'Версия $1 · фаза $2')}
 function banName(b) {
   const ru = GEAR.arcs.find(a=>a.en===b.name)?.ru || ruName('arcs', b.name);
   if (ru && ru !== b.name) return ru;
@@ -1436,7 +1450,7 @@ function drawBanners() {
             '<b><span class="bc-k' + (b.kind === 'arc' ? ' arc' : '') + '">' +
               (b.kind === 'arc' ? 'оружие' : 'эспер') + '</span>' +
               esc(a ? a.ru : banName(b)) + '</b>' +
-            (b.patch ? '<i>' + esc(b.patch) + '</i>' : '') +
+            (b.patch ? '<i>' + esc(patchRu(b.patch)) + '</i>' : '') +
             (b.from ? '<i class="bc-d">' + esc(banDates(b)) + '</i>' :
               (b.dates ? '<i class="bc-d">' + esc(b.dates) + '</i>' :
                          '<i class="bc-d off">даты ещё не объявлены</i>')) +
@@ -4920,6 +4934,10 @@ function bindCharPlan(slug) {
 // куски, остальное оставляем как есть: новые роли появятся с патчами, и
 // английский ярлык лучше пропуска.
 const TEAMROLE_RU = {
+  'damage':'Урон','buff':'Поддержка','survival':'Выживание','shield':'щит',
+  'healing':'лечение','dot':'периодический урон','instant cycle':'мгновенный цикл',
+  'dmg boost':'усиление урона','break boost':'усиление пробития','summoner':'призыв',
+  'control':'контроль','dmg redirection':'перенаправление урона','sustain':'выживаемость',
   'main dps': 'основной урон', 'sub-dps': 'второй номер по урону',
   'sub dps': 'второй номер по урону', 'burst dps': 'урон по всплеску',
   'support': 'поддержка', 'buffer': 'усиливает команду',
@@ -4934,8 +4952,8 @@ function roleRu(s) {
     const t = p.trim().replace(/\s+/g, ' ');
     // ранг и стихия в начале строки у нас и так показаны в шапке — убираем
     const cut = t.replace(/^[SAB]-rank\s+/i, '')
-                 .replace(/^(Anima|Cosmos|Chaos|Plasma|Lakshana|Incantation)\s+/i, '');
-    return TEAMROLE_RU[cut.toLowerCase()] || cut;
+                 .replace(/^(Anima|Cosmos|Chaos|Plasma|Lakshana|Incantation|Psyche)\s+/i, '');
+    return TEAMROLE_RU[cut.toLowerCase()] || EL_RU[cut] || cut.replace(/^DPS, rated (T[\d.]+)$/i,'Урон · $1');
   }).filter(Boolean).join(' · ');
 }
 function roleHtml(slug) {
@@ -5075,10 +5093,10 @@ function nowHtml(slug, g, a, cap) {
     roleHtml(slug);
   const banner = live
     ? '<div class="verdict">Баннер <b>идёт прямо сейчас</b>: ' + esc(banDates(live) + banLeft(live)) +
-      (live.patch ? ' · ' + esc(live.patch) : '') + '</div>'
+      (live.patch ? ' · ' + esc(patchRu(live.patch)) : '') + '</div>'
     : next
       ? '<div class="box"><b>Ближайший баннер</b>' + esc(next.group) + ': ' + esc(banDates(next) + banLeft(next)) +
-        (next.patch ? ' · ' + esc(next.patch) : '') + '</div>'
+        (next.patch ? ' · ' + esc(patchRu(next.patch)) : '') + '</div>'
       : '<div class="hint">Баннера в расписании нет — либо он уже прошёл, либо ещё не объявлен.</div>';
   const cal = (g.goals && (g.goals.cr || g.goals.cd))
     ? cap('Что качать дальше', 'отдача одного сабстата') + '<div id="calcBox">' + calcHtml() + '</div>' +
@@ -5090,7 +5108,7 @@ function nowHtml(slug, g, a, cap) {
     : '';
   return tiles + banner +
     (rat.mode ? '<div class="hint">Оценка prydwen: ' + esc(RATE_RU[rat.role] || rat.role || '') +
-      ', режим ' + esc(RATE_RU[rat.mode] || rat.mode) + '.</div>' : '') +
+      ', режим ' + esc(/^Endgame PVE/i.test(rat.mode)?'эндгейм PvE':RATE_RU[rat.mode] || rat.mode) + '.</div>' : '') +
     plan +
     (buildHtml(slug, g)
       ? cap('Что собирать', 'главные статы, доп. статы, пределы') + buildHtml(slug, g)
