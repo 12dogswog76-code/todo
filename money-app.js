@@ -74,7 +74,7 @@ function setDot(c, t) { const d = $('cloudDot'); d.className = c || ''; d.title 
 function save() {
   data.mod = Date.now();
   localStorage.setItem(LSM, JSON.stringify(data));
-  if (sync) { clearTimeout(pushT); pushT = setTimeout(cloudPush, 1000); }
+  if (sync) { clearTimeout(pushT); pushT = setTimeout(cloudPull, 1000); }
   scheduleRem();
 }
 // адрес, заголовки и метод — своё для каждого хранилища
@@ -100,19 +100,32 @@ async function cloudPush() {
     setDot('ok', 'синхронизировано ' + new Date().toTimeString().slice(0, 5));
   } catch (e) { setDot('err', 'ошибка отправки (' + (e.name === 'AbortError' ? 'нет ответа' : e.message) + ')'); }
 }
-async function cloudPull(force) {
-  if (!sync) return;
+// Сначала читаем актуальную запись. Соседние окна выполняют полный цикл по очереди.
+let syncQueue=Promise.resolve();
+function cloudPull(force=false){
+  const cfg=sync;
+  const job=()=>cfg&&cfg===sync?syncRound(cfg,force):undefined;
+  const run=()=>navigator.locks?navigator.locks.request('ax-periods',job):job();
+  syncQueue=syncQueue.then(run,run);
+  return syncQueue;
+}
+window.addEventListener('online',()=>{if(sync)cloudPull()});
+async function syncRound(cfg,force){
   setDot('syncing', 'загрузка…');
   try {
     const r = await fetch(cloudUrl(false), { headers: cloudHead(), signal: abortIn(12000) });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     // jsonbin заворачивает данные в record, npoint отдаёт их как есть
+    if(cfg!==sync)return;
     const rec = (j && j.record) ? j.record : j;
-    const adopt = rec && rec.periods && (force ? rec.periods.length > 0 : (rec.mod || 0) > (data.mod || 0));
+    if(!rec||Array.isArray(rec)||typeof rec!=='object'||(Object.keys(rec).length&&!Array.isArray(rec.periods)))throw Error('неверный тип хранилища');
+
+    const adopt=rec.periods&&(force?rec.periods.length>0:(rec.mod||0)>(data.mod||0));
     if (adopt) {
+      localStorage.setItem(LSM+'_before_sync',JSON.stringify(data));
       data = rec; migratePaid(data); migrateYears(data); localStorage.setItem(LSM, JSON.stringify(data)); renderAll();
-    } else if (rec && (rec.mod || 0) < (data.mod || 0)) { clearTimeout(pushT); pushT = setTimeout(cloudPush, 500); }
+    } else if (rec && (rec.mod || 0) < (data.mod || 0)) { clearTimeout(pushT); return cloudPush(); }
     setDot('ok', 'синхронизировано ' + new Date().toTimeString().slice(0, 5));
   } catch (e) { setDot('err', 'ошибка загрузки (' + e.message + ')'); }
 }
@@ -778,7 +791,7 @@ $('syncConnect').onclick = async () => {
     // если в хранилище пусто, cloudPull сам отправит туда локальные данные —
     // так первое подключение не стирает то, что уже введено
     await cloudPull(true);
-    $('syncMsg').textContent = 'Готово ✓ Устройство подключено к облаку.';
+    $('syncMsg').textContent = $('cloudDot').title;
     return;
   }
   $('syncMsg').textContent = 'Создаю хранилище…';
@@ -797,7 +810,7 @@ $('syncCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(code); $('syncMsg').textContent = 'Код скопирован ✓'; }
   catch (e) { $('syncKey').style.display = ''; $('syncKey').value = code; $('syncKey').select(); document.execCommand('copy'); $('syncMsg').textContent = 'Код в поле выше — скопируй.'; }
 };
-$('syncNow').onclick = async () => { await cloudPush(); await cloudPull(); $('syncMsg').textContent = 'Синхронизировано ✓'; };
+$('syncNow').onclick = async () => { await cloudPull(); $('syncMsg').textContent = $('cloudDot').title; };
 $('syncOff').onclick = () => { sync = null; localStorage.removeItem(LSM + '_sync'); syncUI(); setDot('', ''); };
 
 $('expBtn').onclick = () => {
@@ -929,7 +942,7 @@ renderAll(); syncUI();
 if (sync) cloudPull();
 setInterval(() => { if (sync && !document.hidden) cloudPull(); }, 45000);
 window.addEventListener('focus', () => { if (sync) cloudPull(); });
-window.addEventListener('pagehide', () => { if (sync) { clearTimeout(pushT); cloudPush(); } });
+window.addEventListener('pagehide', () => { if (sync) { clearTimeout(pushT); cloudPull(); } });
 
 // ── бюджет по группам (с 27.10.2026) ────────────────────────────────────────
 // data.budget = { группа: лимит в месяц }. «Потрачено» — сумма строк этой

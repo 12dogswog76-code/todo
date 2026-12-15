@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v321';
+const APP_VER = 'v322';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -805,6 +805,7 @@ let saveWarned = false;
 function writeProg() {
   const json = JSON.stringify(prog);
   try {
+    if(localStorage.getItem(LS)===json&&localStorage.getItem(LS_BAK)===json)return true;
     localStorage.setItem(LS, json);
     localStorage.setItem(LS_BAK, json);
     return true;
@@ -2681,7 +2682,7 @@ function planProg(p) {
                                      br: q.br != null ? q.br : 5, phase: q.phase || 1 } });
 }
 
-function openAgent(id) { curId = id; curTab = 'now'; haveOpen = null; editing = null; info = null; cbOpen = false; modOpen = false; tgtOpen = false; renderSheet(); }
+function openAgent(id) { $('sheet').scrollTop=0; curId = id; curTab = 'now'; haveOpen = null; editing = null; info = null; cbOpen = false; modOpen = false; tgtOpen = false; renderSheet(); }
 
 // ─────────────── вкладка «Гайд» ───────────────
 // Показываем сборку так, как её даёт prydwen: диапазоны характеристик остаются
@@ -6054,7 +6055,7 @@ function cloudUI() {
 function scheduleSync() {
   if (!sync) return;
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(cloudPush, 1500);
+  pushTimer = setTimeout(()=>cloudSync(true,true), 1500);
 }
 // адрес и заголовки для текущего хранилища
 function cloudUrl(forWrite) {
@@ -6217,7 +6218,27 @@ function mergeProg(remote) {
 // Забирает из облака и сразу отдаёт назад то, что локально свежее.
 // Раньше был только забор, причём вручную по кнопке — из-за этого второе
 // устройство могло сколько угодно «синхронизироваться» и не отдавать своё.
-async function cloudSync(quiet) {
+// Не допускаем параллельных GET→merge→PUT. Окно игры и основное окно делят блокировку.
+let cloudJob=null,cloudPending=false,cloudDirty=false;
+async function cloudSync(quiet,dirty=false){
+  if(!sync)return;
+  cloudDirty ||= dirty;
+  if(cloudJob){cloudPending=true;return cloudJob}
+  const run=async()=>{
+    do{
+      cloudPending=false;
+      const cfg=sync;
+      if(!cfg)break;
+      const doSync=()=>cfg===sync?cloudRound(quiet,cfg):undefined;
+      if(navigator.locks)await navigator.locks.request('alextask-zzz-sync',doSync);
+      else await doSync();
+    }while(cloudPending);
+  };
+  cloudJob=run().catch(e=>{setCloud('cloud-err','ошибка синхронизации');cloudLog(cloudErrText(e))}).finally(()=>{cloudJob=null});
+  return cloudJob;
+}
+window.addEventListener('online',()=>{if(sync)cloudSync(true)});
+async function cloudRound(quiet,cfg) {
   if (!sync) return;
   setCloud('cloud-sync', 'синхронизация…');
   let data = null;
@@ -6231,10 +6252,17 @@ async function cloudSync(quiet) {
   }
   // jsonbin с ?meta=false отдаёт запись как есть, без обёртки record
   const rec = (data && data.record) ? data.record : data;
+  if(sync!==cfg)return;
+  const uid=localStorage.getItem(LS+'_uid');
+  if(uid&&rec?.uid&&String(rec.uid)!==uid){
+    setCloud('cloud-err','UID облака не совпадает');
+    cloudLog('Синхронизация остановлена. Проверь UID в подключённом хранилище.');
+    return;
+  }
   const remoteN = progCount(rec && rec.prog);
   const localN  = progCount(prog);
 
-  if (!rec || typeof rec !== 'object' || !('prog' in rec)) {
+  if (!rec?.prog || typeof rec.prog !== 'object' || Array.isArray(rec.prog)) {
     setCloud('cloud-err', 'в облаке не данные трекера');
     cloudLog('В этом хранилище нет прогресса ZZZ. Похоже, вставлен код подключения ' +
              'от задач или денег — у ZZZ свой отдельный код.');
@@ -6253,7 +6281,11 @@ async function cloudSync(quiet) {
   // локальное свежее — вернём в облако, иначе второе устройство своё потеряет
   const newLocalN = progCount(prog);
   let pushed = false;
-  if (newLocalN > remoteN || hasNewerLocal(rec)) pushed = await cloudPush();
+  if (newLocalN > remoteN || hasNewerLocal(rec) || cloudDirty){
+    cloudDirty=false;
+    pushed=await cloudPush();
+    if(!pushed){if(cfg===sync)cloudDirty=true;return}
+  }
 
   if (!pushed) setCloud('cloud-ok', 'синхронизировано ' + new Date().toTimeString().slice(0, 5));
   if (!quiet) {
@@ -6300,7 +6332,7 @@ $('cloudConnect').onclick = async () => {
     localStorage.setItem(LS + '_sync', JSON.stringify(sync));
     cloudUI(); $('cloudMsg').textContent = 'Подключаюсь…';
     await cloudSync(); render();
-    $('cloudMsg').textContent = 'Готово ✓ Данные объединены с облаком.';
+    $('cloudMsg').textContent = $('cloudDot').title;
     return;
   }
   $('cloudMsg').textContent = 'Создаю хранилище…';
@@ -6393,11 +6425,11 @@ $('cloudTest').onclick = async () => {
 $('cloudNow').onclick = async () => {
   $('cloudMsg').textContent = 'Синхронизирую…';
   await cloudSync();
-  $('cloudMsg').textContent = 'Синхронизировано ✓ Подробности ниже.';
+  $('cloudMsg').textContent = $('cloudDot').title;
 };
 $('cloudOff').onclick = () => {
   if (!confirm('Отключить облако? Данные останутся в этом браузере.')) return;
-  sync = null; localStorage.removeItem(LS + '_sync');
+  clearTimeout(pushTimer);cloudDirty=false;sync = null; localStorage.removeItem(LS + '_sync');
   cloudUI(); setCloud('', 'облако не подключено'); $('cloudMsg').textContent = 'Облако отключено.';
 };
 

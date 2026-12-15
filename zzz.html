@@ -2509,6 +2509,12 @@
     .hbody{overflow-y:auto;min-height:0;overscroll-behavior:contain}
     .sheet>.foot2{flex:none}
   }
+html:has(#modal.open),body:has(#modal.open){overflow:hidden;overscroll-behavior:none}
+  #modal.open{overscroll-behavior:contain}
+  @media(max-width:860px){
+    #modal.open{padding:6px;overflow:hidden}
+    #modal.open #sheet{min-height:0;max-height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y pinch-zoom}
+  }
 </style>
 <!-- новый облик (редизайн 28.10.2026): последним, перекрывает стили выше -->
 <link rel="stylesheet" href="design.css?v=28">
@@ -2915,8 +2921,8 @@
   </div>
 </div></div>
 
-<script src="zzz-app.js?v=321" defer></script>
-<script src="focus.js?v=9" defer></script>
+<script src="zzz-app.js?v=322" defer></script>
+<script src="focus.js?v=10" defer></script>
 <script src="menu.js?v=7" defer></script>
 <script src="install.js?v=3" defer></script>
 <script src="states.js?v=1" defer></script>

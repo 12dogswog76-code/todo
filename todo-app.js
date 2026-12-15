@@ -1375,7 +1375,7 @@ function abortIn(ms) { const c = new AbortController(); setTimeout(() => c.abort
 function scheduleSync() {
   if (!sync) return;
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(cloudPush, 1000);
+  pushTimer = setTimeout(cloudPull, 1000);
 }
 
 async function cloudPush() {
@@ -1427,23 +1427,38 @@ function mergeData(remote) {
   }
 }
 
-async function cloudPull() {
-  if (!sync) return;
+// Сначала читаем актуальную запись. Соседние окна выполняют полный цикл по очереди.
+let syncQueue=Promise.resolve();
+function cloudPull(force=false){
+  const cfg=sync;
+  const job=()=>cfg&&cfg===sync?syncRound(cfg,force):undefined;
+  const run=()=>navigator.locks?navigator.locks.request('ax-tasks',job):job();
+  syncQueue=syncQueue.then(run,run);
+  return syncQueue;
+}
+window.addEventListener('online',()=>{if(sync)cloudPull()});
+async function syncRound(cfg,force){
   setCloud('cloud-sync', 'загрузка…');
   try {
     const r = await fetch(cloudUrl(false), { headers: cloudHead(), signal: abortIn(12000) });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
     // jsonbin заворачивает данные в record, npoint отдаёт их как есть
+    if(cfg!==sync)return;
     const rec = (data && data.record) ? data.record : data;
+    if(!rec||Array.isArray(rec)||typeof rec!=='object'||(Object.keys(rec).length&&!Array.isArray(rec.tasks)))throw Error('неверный тип хранилища');
+
     const before = JSON.stringify(tasks) + JSON.stringify(tombstones);
     mergeData(rec);
     const after = JSON.stringify(tasks) + JSON.stringify(tombstones);
     localStorage.setItem(LS, JSON.stringify(tasks));
     localStorage.setItem(LS + '_tomb', JSON.stringify(tombstones));
     if (before !== after && !document.querySelector('.editInput')) render();
-    const remoteStr = JSON.stringify((rec && rec.tasks) || []);
-    if (JSON.stringify(tasks) !== remoteStr) scheduleSync();
+    const byId=rows=>JSON.stringify([...(rows||[])].sort((a,b)=>String(a.id).localeCompare(String(b.id))));
+    if(byId(tasks)!==byId(rec.tasks)||byId(tombstones)!==byId(rec.tomb)||catsMod>(rec.catsMod||0)||(pushKey&&!rec.pushKey)){
+      clearTimeout(pushTimer);
+      return cloudPush();
+    }
     setCloud('cloud-ok', 'синхронизировано ' + new Date().toTimeString().slice(0,5));
   } catch(e) {
     const why = (e && e.name === 'AbortError') ? 'нет ответа' : ((e && e.message) || 'нет сети');
@@ -1475,7 +1490,7 @@ $('syncConnect').onclick = async () => {
     localStorage.setItem(LS + '_sync', JSON.stringify(sync));
     syncUI(); syncMsg('Подключаюсь…');
     await cloudPull(); render();
-    syncMsg('Готово ✓ Данные объединены с облаком.');
+    syncMsg($('cloudDot').title);
     return;
   }
   // это Master Key — создаём хранилище
@@ -1506,7 +1521,7 @@ $('syncCopyCode').onclick = async () => {
     syncMsg('Скопируй код вручную (Ctrl+C).');
   }
 };
-$('syncNow').onclick = async () => { syncMsg('Проверяю…'); await cloudPush(); await cloudPull(); syncMsg(''); };
+$('syncNow').onclick = async () => { syncMsg('Проверяю…'); await cloudPull(); syncMsg(''); };
 $('syncOff').onclick = () => {
   if (!$('syncOff').dataset.c) {
     $('syncOff').dataset.c = '1';
@@ -2586,10 +2601,10 @@ autoBackup(); fillBakSel();
 document.addEventListener('visibilitychange', () => {
   if (!sync) return;
   if (!document.hidden) cloudPull();
-  else { clearTimeout(pushTimer); cloudPush(); }
+  else { clearTimeout(pushTimer); cloudPull(); }
 });
 window.addEventListener('focus', () => { if (sync && !document.querySelector('.editInput')) cloudPull(); });
-window.addEventListener('pagehide', () => { if (sync) { clearTimeout(pushTimer); cloudPush(); } });
+window.addEventListener('pagehide', () => { if (sync) { clearTimeout(pushTimer); cloudPull(); } });
 
 setInterval(() => {
   if (!document.querySelector('.editInput')) render();
