@@ -21,8 +21,50 @@
  const gradient=k=>'linear-gradient('+w.angle+'deg,'+colors(k).join(',')+')';
  $('#seasons').innerHTML=Object.keys(seasons).map(k=>'<button data-season="'+k+'">'+icon(k)+seasons[k]+'</button>').join('');
  $('#presets').innerHTML=Object.keys(palettes).map(k=>'<button data-palette="'+k+'"><i></i>'+palettes[k][0]+'</button>').join('');
- const snow='<svg xmlns="http://www.w3.org/2000/svg" width="420" height="18" viewBox="0 0 420 18" preserveAspectRatio="none"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#f8ffff"/><stop offset="1" stop-color="#b2d8e9"/></linearGradient></defs><path fill="url(#a)" d="M0 9Q7 0 20 0H147Q153 2 147 3Q137 6 120 5Q111 4 103 8Q98 10 91 8Q81 6 74 9Q60 14 46 10Q36 7 29 12Q26 15 23 11Q16 6 0 9M190 0H231Q226 4 218 3Q208 2 201 4Q196 4 190 0M274 0H402Q413 0 420 7Q408 5 400 8Q393 11 383 9Q371 6 357 11Q341 16 333 10Q328 7 313 8Q302 10 298 6Q292 3 282 4Q276 4 274 0"/></svg>';
- doc.style.setProperty('--snow','url("data:image/svg+xml,'+encodeURIComponent(snow)+'")');
+ // Формируем снежную кромку в пикселях по ширине каждой карточки.
+ const selector='.game,.tilex,.event,.nc';
+ const observed=new Set();
+ const sizes=new WeakMap();
+ function drift(el){
+  const width=el.clientWidth;
+  if(!width||sizes.get(el)===width)return;
+  sizes.set(el,width);
+  const large=el.matches('.game'),height=large?13:8;
+  const holder=large?el.parentElement:el;
+  const index=Array.prototype.indexOf.call(holder.parentElement.children,holder);
+  let seed=(index+1)*6397;
+  const key=el.dataset.widget||el.dataset.detail||el.className;
+  for(const ch of key)seed=(Math.imul(seed,31)+ch.charCodeAt(0))>>>0;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  let banks='',x=15+rand()*Math.min(50,width*.12);
+  while(x<width-48){
+   const span=Math.min(width-x-15, (large?60:34)+rand()*(large?122:84));
+   if(span<25)break;
+   const amp=(height-1)*(.48+rand()*.5),parts=Math.max(4,Math.round(span/10));
+   let path='M'+x.toFixed(1)+' 0',lastX=x,lastY=0;
+   for(let j=1;j<=parts;j++){
+    const u=j/parts,b=x+span*u,y=amp*Math.pow(Math.sin(Math.PI*u),.58)*(.52+.48*rand()),mid=((lastX+b)/2).toFixed(1);
+    path+=' C'+mid+' '+lastY.toFixed(1)+' '+mid+' '+y.toFixed(1)+' '+b.toFixed(1)+' '+y.toFixed(1);
+    lastX=b;lastY=y;
+   }
+   banks+='<path d="'+path+' Z" fill="url(#f)"/>';
+   x+=span+14+rand()*58;
+  }
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><defs><linearGradient id="f" x2="0" y2="1"><stop stop-color="#f8ffff"/><stop offset="1" stop-color="#b3d2e6"/></linearGradient></defs>'+banks+'</svg>';
+  el.style.setProperty('--snow','url("data:image/svg+xml,'+encodeURIComponent(svg)+'")');
+ }
+ const observer=new ResizeObserver(entries=>{for(const entry of entries)if(entry.target.isConnected)drift(entry.target)});
+ function updateDrifts(){
+  const nodes=new Set(current()==='winter'&&w.density?document.querySelectorAll(selector):[]);
+  for(const el of observed)if(!nodes.has(el)){observer.unobserve(el);observed.delete(el)}
+  for(const el of nodes)if(!observed.has(el)){observer.observe(el);observed.add(el)}
+ }
+ new MutationObserver(changes=>{
+  if(changes.some(c=>[...c.addedNodes,...c.removedNodes].some(n=>n.nodeType===1&&(n.matches(selector)||n.querySelector(selector)))))updateDrifts();
+ }).observe($('#root'),{childList:true,subtree:true});
+ const inApp=new URLSearchParams(location.search).get('app')==='1'||!!window.chrome?.webview;
+ const motion=()=>w.motion||(inApp?'on':'system');
+ const animated=()=>motion()==='on'||(motion()==='system'&&!reduce.matches);
  const canvas=$('#air'),ctx=canvas.getContext('2d'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
  const rnd=Math.random,flakes=Array.from({length:360},()=>({x:rnd(),y:rnd(),z:rnd(),a:rnd()*6.28}));
  let width,height,frame=0,last=0,time=0;
@@ -71,18 +113,22 @@
  }
  function restart(){
   cancelAnimationFrame(frame);last=performance.now();paint();
-  if(!document.hidden&&!reduce.matches&&w.density&&current()!=='off')frame=requestAnimationFrame(tick)
+  if(!document.hidden&&animated()&&w.density&&current()!=='off')frame=requestAnimationFrame(tick)
  }
  function apply(){
   const k=current();doc.dataset.weather=k;$('#sky').style.background=gradient(w.palette);$('#sky').style.filter='brightness('+w.light+'%)';
   const rgb=colors(w.palette).map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)*w.light/100));
   const brightest=Math.max(...rgb.map(([r,g,b])=>.213*r+.715*g+.072*b));
   $('#sky').style.opacity=Math.min(1,100/Math.max(1,brightest));
+  doc.dataset.motion=animated()?'on':'off';
+  if(!animated())resetTilt();
+  $('#motionMode').value=motion();
+  updateDrifts();
   doc.style.setProperty('--cap',w.density?Math.min(.95,w.density/85):0);
   doc.toggleAttribute('data-lit',w.density>0);
   $('#sun').style.opacity=k==='summer'?w.density/100:0;
   $('#weatherBtn').innerHTML=icon(k)+'<span>'+seasons[k]+'</span>';
-  $('#weatherInfo').textContent=(w.season==='auto'?'По календарю · ':'Вручную · ')+seasons[k]+(reduce.matches?' · Без движения':'');
+  $('#weatherInfo').textContent=(w.season==='auto'?'По календарю · ':'Вручную · ')+seasons[k]+(animated()?'':' · Без движения');
   $('#density').disabled=k==='off';
   for(const name of ['season','palette'])document.querySelectorAll('[data-'+name+']').forEach(b=>{
    b.setAttribute('aria-pressed',String(b.dataset[name]===w[name]));
@@ -105,14 +151,14 @@
  };
  $('#weather').oninput=e=>{
   const input=e.target;
-  if(input.type==='color'){const pair=colors(w.palette);w.topColor=pair[0];w.endColor=pair[1];w.palette='custom';w[input.id]=input.value}
+  if(input.id==='motionMode')w.motion=input.value;
+  else if(input.type==='color'){const pair=colors(w.palette);w.topColor=pair[0];w.endColor=pair[1];w.palette='custom';w[input.id]=input.value}
   else w[input.id]=+input.value;
   apply()
  };
  addEventListener('resize',size);document.addEventListener('visibilitychange',()=>{if(current()!==doc.dataset.weather)apply();else restart()});
  reduce.addEventListener('change',apply);setInterval(()=>{if(current()!==doc.dataset.weather)apply()},60000);
 // Неподвижная зона ссылки исключает дрожание у краёв наклонённой карточки.
-const fine=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
 let activeCard=null,pending=0;
 function resetTilt(){
  cancelAnimationFrame(pending);
@@ -121,7 +167,7 @@ function resetTilt(){
 }
 $('#root').addEventListener('pointermove',ev=>{
  const a=ev.target.closest('.game-hit');
- if(!a||ev.pointerType==='touch'||!fine.matches)return resetTilt();
+ if(!a||ev.pointerType==='touch'||!animated())return resetTilt();
  if(a!==activeCard){resetTilt();activeCard=a}
  cancelAnimationFrame(pending);
  pending=requestAnimationFrame(()=>{
@@ -137,6 +183,6 @@ $('#root').addEventListener('pointermove',ev=>{
 $('#root').addEventListener('pointerout',e=>{if(activeCard&&!activeCard.contains(e.relatedTarget))resetTilt()});
 addEventListener('blur',resetTilt);
 addEventListener('scroll',resetTilt,{passive:true});
-fine.addEventListener('change',resetTilt);
+
  size();apply()
 })();
