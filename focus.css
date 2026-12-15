@@ -3,12 +3,12 @@
 @media(max-width:600px){.ax .tilex{padding:10px}.ax .gridx{grid-template-columns:1fr 1fr}.ax .tilex>b{font-size:14px}.ax button,.ax input{font-size:14px;min-height:36px}.ax input[type=checkbox]{min-height:0}}
 body.ax-private>.wrap>*:not(h1):not(.axbtn){visibility:hidden!important}body.ax-private .axbtn{visibility:visible}
 #evQuick{display:flex;width:100%;gap:12px;align-items:center;justify-content:space-between;padding:7px 12px;border:1px solid #8883;border-radius:10px;background:#8881;color:inherit;font:600 12px system-ui;cursor:pointer;margin:8px 0}#evQuick span{flex:1;min-width:0;text-align:left;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#evQuick b{color:var(--acc)}
-#eventsPanel .evGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));gap:10px}
+#eventsPanel .evGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr));gap:10px}
 .evZ{display:flex;flex-direction:column;position:relative;overflow:hidden;padding:12px 16px;border:1px solid #8883;border-left:3px solid var(--h);border-radius:14px;background:linear-gradient(120deg,color-mix(in srgb,var(--h) 9%,transparent),#8881)}
 .evZ>img{position:absolute;right:-9px;bottom:0;width:98px;opacity:.22;pointer-events:none;mask-image:linear-gradient(to right,transparent,#000)}
 .evZ .rowx>strong{font-size:12px;color:var(--h)}.evZ h3{line-height:1.2;font-size:17px}.evZ p{font-size:13px;color:var(--tx2);margin:7px 0 12px}.evZ .loot{margin-top:auto;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650}.evZ label{cursor:pointer;font-size:13px}
 .loot i{flex:none;display:inline-block;width:19px;height:19px}.loot .poly{border-radius:4px;transform:rotate(45deg) scale(.8);background:conic-gradient(#73edff,#f6b6ff,#f8eb86,#79fbdd,#73edff);border:2px solid #fff9;box-shadow:inset 0 0 0 4px #2228}.loot .boxZ{background:linear-gradient(to right,transparent 42%,#ffda88 42% 57%,transparent 57%),linear-gradient(#89a7fa 28%,#383a61 28% 35%,#7080cf 35%);border-radius:4px}
-#axRoad summary{padding:9px 0;font-weight:600}#axRoad summary small{font-weight:400;margin-left:10px}
+#axRoad header{padding:9px 0;font-weight:600}#axRoad header small{font-weight:400;margin-left:10px}
 #axTrack{overflow:auto;max-height:300px;cursor:grab;user-select:none;border:1px solid #8884;border-radius:12px;--col:150px;--bgtrack:var(--pan,#17191e)}
 #axTrack:active{cursor:grabbing}.roadGrid{width:calc(1176px + var(--col))}.roadHead,.roadRow{display:flex;height:35px;font-size:12px;align-items:center}.roadHead{position:sticky;top:0;z-index:3;background:var(--bgtrack)}.roadHead span{width:168px;text-align:center;border-left:1px solid #8885}
 .roadHead b,.roadRow b{width:var(--col);position:sticky;left:0;z-index:2;background:var(--bgtrack);line-height:35px;padding:0 10px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}.roadRow>div{position:relative;height:100%;flex:1;background:repeating-linear-gradient(90deg,#8882 0 1px,transparent 1px 24px),repeating-linear-gradient(90deg,#8885 0 1px,transparent 1px 168px)}
@@ -48,3 +48,37 @@ body.ax-private>.wrap>*:not(h1):not(.axbtn){visibility:hidden!important}body.ax-
 #forecast .priorityArt img{width:53%;height:90%;bottom:5%;transform:none}
 #forecast .priorityArt img+img{width:49%;right:0;transform:none}
 @media(min-width:851px){#urgentZ:not(:empty){margin-left:auto!important}#urgentZ:not(:empty)+#toolsBox{margin-left:0!important}}
+
+/* Компактные карточки, неподвижная область наведения и единая навигация */
+html[data-sec="zzz"] .top .dz-back{position:static!important;flex:none;font-size:13px;padding:8px 13px;color:var(--tx);margin:0 auto 0 0!important}
+html[data-sec="zzz"] .card:hover{transform:none!important;translate:none!important}
+#eventsPanel .evGrid{gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#eventsPanel .evZ{min-width:0;padding:9px 12px;border-radius:11px;gap:3px;font-size:13px}
+#eventsPanel .evZ .rowx{margin:0;justify-content:space-between}
+#eventsPanel .evZ h3{margin:2px 0;font-size:15px;line-height:1.22}
+#eventsPanel .evZ p{margin:2px 0 5px;font-size:13px;line-height:1.3}
+#eventsPanel .evZ small,#eventsPanel .evZ label{font-size:12px}
+#eventsPanel .evZ .loot{font-size:13px}
+#eventsPanel .evZ .loot.items img{width:20px;height:20px}
+@media(max-width:1190px){#eventsPanel .evGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:690px){#eventsPanel .evGrid{grid-template-columns:1fr}}
+@media(max-width:760px){html[data-sec="zzz"] .top{flex-wrap:wrap}}
+#adviceBox details>summary{list-style:none;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:600;line-height:1.35;color:var(--tx);padding:11px 12px;cursor:pointer;background:#ffffff09;border-radius:9px;margin:6px 0}
+#adviceBox details>summary::-webkit-details-marker{display:none}
+#adviceBox details>summary:before{content:'';display:block;width:7px;height:7px;border:solid var(--acc);border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 6px 0 0;flex:none}
+#adviceBox details[open]>summary:before{transform:rotate(45deg)}
+#adviceBox details>summary:hover{background:#ffffff16}
+#adviceBox :is(.adv-mode,.adv-suit,.adv-main-opt,.adv-cap,.adv-subs,.adv-note,.adv-cfg-foot){font-size:13px;line-height:1.4}
+#adviceBox .adv-first,#adviceBox .adv-lock{display:flex;gap:8px;align-items:center;font-size:14px;padding:9px 12px;flex-wrap:wrap}
+#adviceBox .adv-lock{cursor:pointer}
+#adviceBox .adv-first{color:var(--acc)}
+#adviceBox .adv-first br{display:none}
+#mapSearch{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:14px;color:#fff;background:#101921;border:1px solid #536478;padding:10px;border-radius:8px;margin:10px 0}
+#mapSearch::placeholder{color:#c6d3e2}
+#mapHits{color:#c6d3e2;font-size:13px}
+.mapside [hidden]{display:none!important}
+html .mapside .mgrp summary b,html .mapside .mgrp .mcat span,html .mapside .mapside-h b{font-size:14px!important;line-height:1.3;color:#edf4ff!important;opacity:1}
+html .mapside .mgrp .mcat.off{opacity:1;color:#c5d0df}
+html .mapside .mgrp .mcat.off span{color:#c5d0df!important}
+html .mapside .mgrp em{color:#fff!important;font-size:13px!important;font-weight:600;opacity:1!important;min-width:26px;padding:2px 5px;text-align:center;border-radius:6px;background:#455468;font-variant-numeric:tabular-nums}
+@media(min-width:1900px){html .mapside .mgrp summary b,html .mapside .mgrp .mcat span{font-size:15px!important}}

@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v320';
+const APP_VER = 'v321';
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -3202,6 +3202,7 @@ function booPas(b) {
            : { n: b.pn || '', d: b.p || '', ru: false };
 }
 const RU_BOO = {
+  Sleepwalkerboo:'Сомнамбу',
   'Ariel': 'Ариэль',
   'Eous': 'Эос', 'Penguinboo': 'Пингвибу', 'Luckyboo': 'Счастливчик',
   'Exploreboo': 'Искатель', 'Sumoboo': 'Сумобу', 'Paperboo': 'Бумабу',
@@ -3245,6 +3246,18 @@ const BOO_PROF = { attack:'Attack', stun:'Stun', anomaly:'Anomaly',
 function facKey(s) {
   return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
+function booKey(n){
+  const key=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,'');
+  return Object.keys(RU_BOO).find(k=>key(k)===key(n)||key(RU_BOO[k])===key(n))||n;
+}
+function teamBoo(t){
+  const list=GUIDE?.bangboo?.list||[];
+  for(const name of (Array.isArray(t.booNames)?t.booNames:[])){
+    const b=list.find(x=>x.n===booKey(name));
+    if(b)return [{b,why:'Prydwen · состав'}];
+  }
+  return bangbooFor(t.ids).map(r=>({...r,why:'По пассивке · '+r.why}));
+}
 function bangbooFor(ids) {
   const list = (GUIDE && GUIDE.bangboo && GUIDE.bangboo.list) || [];
   if (!list.length || !ids.length) return [];
@@ -3265,7 +3278,7 @@ function bangbooFor(ids) {
     const p = b.p || '';
     let why = '', rank = 3;
     // «When <Имя> is in the squad» — самый узкий и самый сильный случай
-    const nm = p.match(/^When ([A-Z][A-Za-z'\- ]{2,20}) is in the squad/);
+    const nm = p.match(/^When ([A-Z][A-Za-z'\- ]{2,20}) is in (?:the|your) squad/i);
     // имя пишем по-русски: в пассивке оно английское, а в строке рядом
     // стоят русские имена агентов, и «Ariel (Remielle)» читается как ошибка
     if (nm && names[nm[1].toLowerCase()]) {
@@ -3300,6 +3313,10 @@ function bangbooFor(ids) {
         const parts = one[1].split(/\s+or\s+/).map(x => x.trim());
         const hit = parts.filter(x => profs[x]);
         if (hit.length) { why = 'в отряде ' + profRu(hit[0]); rank = 2; }
+        else {
+          const camp=Object.keys(facs).find(f=>facKey(f)===facKey(one[1]));
+          if(camp){why='фракция '+facRu(camp);rank=1}
+        }
       }
     }
     if (why) out.push({ b: b, why: why, rank: rank, dmg: /DMG|Anomaly Buildup|Daze/i.test(p) ? 1 : 0 });
@@ -3334,13 +3351,13 @@ function teamRow(t, n) {
       '<i>' + esc(shortRu(a.ru)) + '</i></span>';
   }).join('');
   const miss = t.ids.filter(id => !(prog[id] && prog[id].have)).length;
-  const boo = bangbooFor(t.ids);
+  const boo = teamBoo(t);
   const b = boo.length ? boo[0] : null;
   return '<div class="tm-row' + (miss ? '' : ' full') + '">' +
     '<div class="tm-rank">' + (n || '') + '</div>' +
     '<div class="tm-ags">' + ics + '</div>' +
     (b
-      ? '<div class="tm-boo" title="Банбу, у которого с этим составом срабатывает пассивка">' +
+      ? '<div class="tm-boo" title="Источник указан под именем">' +
           (b.b.icon ? img(imgUrl('bangboo', b.b.icon), 'tm-bic', booRu(b.b.n), true)
                     : '<span class="tm-bic tm-none">?</span>') +
           '<span><b class="tm-boo-n">' + esc(booRu(b.b.n)) + '</b>' +
@@ -3411,6 +3428,9 @@ function adviceConfig(a, p) {
                 set2: s2 ? +s2.id : (two ? +two.sid : 0), mainMode: g ? 'guide' : 'current', main: main };
   const own = ui.discAdvice && ui.discAdvice[a.id] || {};
   const cfg = Object.assign({}, def, own);
+  if(cfg.setMode==='guide'){cfg.set4=def.set4;cfg.set2=def.set2}
+  const fifth=base.find(d=>+d.slot===5);
+  cfg.lock5=!!fifth && (own.lock5??(fifth.subs?.length===4&&discScore(fifth,modKeys(a.id,p),priOf(a.id,p),statWeights(a,p))?.grade==='S+'));
   cfg.main = Object.assign({}, main, own.main || {});
   return cfg;
 }
@@ -3424,7 +3444,7 @@ function adviceSetPenalty(discs, cfg, a, p) {
   if (cfg.setMode === 'any') return 0;
   if (cfg.setMode === 'current') {
     const before = adviceCounts(planDiscs(p)), keys = Object.keys(Object.assign({}, before, cnt));
-    return keys.reduce((n, sid) => n + Math.abs((before[sid] || 0) - (cnt[sid] || 0)) / 2, 0);
+    return keys.reduce((n, sid) => n + Math.max(0,(before[sid] || 0) - (cnt[sid] || 0)), 0);
   }
   let n = 0;
   if (cfg.set4) n += Math.max(0, 4 - (cnt[cfg.set4] || 0));
@@ -3529,10 +3549,10 @@ function adviceProfiles(a, p, old, targets, main) {
   return out;
 }
 function adviceCandidateSets(cfg, old) {
-  if (cfg.setMode === 'current') return old && old.suit ? [+old.suit] : [];
-  if (cfg.setMode === 'guide') {
+  if (cfg.setMode === 'current') return old && old.suit ? [+old.suit] : [cfg.set4||cfg.set2||DB.suits[0].id];
+  if (cfg.setMode === 'guide'||cfg.setMode==='custom'&&(cfg.set4||cfg.set2)) {
     const ids = [cfg.set4, cfg.set2, old && +old.suit].filter(Boolean);
-    return ids.filter((id, ix) => ids.indexOf(id) === ix);
+    return ids.length?ids.filter((id, ix) => ids.indexOf(id) === ix):DB.suits.map(s=>+s.id);
   }
   return DB.suits.map(s => +s.id);
 }
@@ -3544,7 +3564,7 @@ function adviceCandidates(a, p, cfg, base, targets, baseT, farm) {
     const sets = adviceCandidateSets(cfg, old);
     const profilesByMain=new Map(mains.map(m=>[m[0],adviceProfiles(a,p,old,targets,m[0])]));
     const weights=statWeights(a,p),current=old&&discScore(old,modKeys(a.id,p),priOf(a.id,p),weights);
-    if(slot===5&&old?.subs?.length===4&&current?.grade==='S+'){bySlot[slot]=[];continue}
+    if(slot===5&&cfg.lock5){bySlot[slot]=[];continue}
     const protect=rollRisk(old,weights)+(slot===5?2.5:0)+(current?.grade==='S+'?1:0);
     const before=adviceMetrics(a,p,targets,baseT,baseT), basePenalty=adviceSetPenalty(base,cfg,a,p);
     let best=null;
@@ -3587,7 +3607,7 @@ function adviceSearch(a, p) {
   const cfg = adviceConfig(a, p), baseM = adviceMetrics(a, p, targets, baseT, baseT);
   const empty = { targets: targets, cfg: cfg, base: base, baseT: baseT, baseM: baseM,
                   exact: [], acceptable: [], near: [], candidates: 0, ms: 0 };
-  if (!Object.keys(targets).length) return empty;
+  empty.rebuild=base.length<6||adviceSetPenalty(base,cfg,a,p)>0||base.some(d=>!adviceMainOk(a,p,cfg,d));
   empty.farm=[];
   const candidates = adviceCandidates(a, p, cfg, base, targets, baseT,empty.farm);
   const count = Object.keys(candidates).reduce((n, slot) => n + candidates[slot].length, 0);
@@ -3622,7 +3642,30 @@ function adviceSearch(a, p) {
     state.quality = adviceQuality(a, p, state.discs);
     return state;
   };
-  const ready = all.map(finish).filter(Boolean);
+  // Перебор всех размещений 4+2 отдельно от поиска по характеристикам.
+  // Лучшие по статам промежуточные состояния могут потерять нужный комплект.
+  const valid=d=>!!d?.suit&&adviceMainOk(a,p,cfg,d);
+  const penalty=ds=>adviceSetPenalty(ds,cfg,a,p)+6-ds.filter(valid).length;
+  const trial=[];
+  for(let mask=0;mask<64;mask++){
+    if(mask.toString(2).split('1').length!==5)continue;
+    const discs=[],changes=[];let risk=0;
+    for(let slot=1;slot<=6;slot++){
+      const old=base.find(d=>+d.slot===slot);
+      const sid=['guide','custom'].includes(cfg.setMode)?(mask&(1<<(slot-1))?cfg.set4:cfg.set2):0;
+      if(valid(old)&&(!sid||+old.suit===+sid)){discs.push(old);continue}
+      const c=candidates[slot].find(c=>!sid||+c.d.suit===+sid)||candidates[slot][0];
+      if(!c){if(old)discs.push(old);continue}
+      discs.push(c.d);changes.push({slot,old,d:c.d,key:c.key});risk+=c.risk;
+    }
+    const T=adviceTotals(a,p,discs);
+    trial.push({discs,changes,risk,T,m:adviceMetrics(a,p,targets,T,baseT)});
+  }
+  const combined=all.concat(trial);
+  let minPenalty=Infinity;
+  for(const x of combined){x.pending=penalty(x.discs);minPenalty=Math.min(minPenalty,x.pending)}
+  empty.pending=minPenalty;
+  const ready=combined.filter(x=>x.pending===minPenalty).map(finish);
   empty.exact = ready.filter(x => x.m.exact && x.changes.length).sort(adviceResultCompare);
   empty.acceptable = ready.filter(x => !x.m.exact && x.m.floorOk && x.changes.length).sort(adviceResultCompare);
   empty.near = ready.filter(x => !x.m.floorOk && x.changes.length).sort((x, y) =>
@@ -3633,7 +3676,7 @@ function adviceSearch(a, p) {
 }
 function adviceCached(a, p) {
   const cfg = adviceConfig(a, p);
-  const key = JSON.stringify([a.id, p.mod, gameSig(p), p.plan, p.goal, cfg]);
+  const key = JSON.stringify([a.id, p.mod, gameSig(p), gameStats(p), p.plan, p.goal, cfg, adviceTargets(a,p)]);
   if (ADVICE_CACHE.key !== key) ADVICE_CACHE = { key: key, result: adviceSearch(a, p) };
   return ADVICE_CACHE.result;
 }
@@ -3651,11 +3694,11 @@ function adviceGoalText(k, t) {
 }
 function adviceChoices(r,a,p) {
 
-  const useful = x => r.baseM.exact ? false :
-    (r.baseM.floorOk ? x.m.miss < r.baseM.miss - 0.001 : x.m.floorMiss < r.baseM.floorMiss - 0.001);
+  const useful = x => r.rebuild || (!r.baseM.exact && (
+    (r.baseM.floorOk ? x.m.miss < r.baseM.miss - 0.001 : x.m.floorMiss < r.baseM.floorMiss - 0.001)));
   let pool = (r.exact.length ? r.exact : (r.acceptable.length ? r.acceptable : r.near)).filter(useful);
   const out = [];
-  const add = (x, label) => { if (x && !out.some(y => y.state === x) && out.length < 3) out.push({ state: x, label: label }); };
+  const add = (x, label) => { if (x && !out.some(y => y.state === x||y.state.changes.map(c=>c.key).sort().join()===x.changes.map(c=>c.key).sort().join()) && out.length < 3) out.push({ state: x, label: label }); };
   const cost=x=>x.m.excess+x.risk*2;
   const miss=x=>x.m.manualMiss*100+x.m.floorMiss*20+x.m.upperMiss*5;
   add(pool.slice().sort((x,y)=>(r.exact.length?0:x.m.manualMiss-y.m.manualMiss)||x.changes.length-y.changes.length||miss(x)-miss(y)||cost(x)-cost(y))[0], 'Минимум замен');
@@ -3681,7 +3724,7 @@ function adviceConfigHtml(a, p, cfg) {
         return rec(x) - rec(y) || (x.ru || x.en || '').localeCompare(y.ru || y.en || '', 'ru');
       }).map(s => suitBtn(kind, s, selected)).join('') + '</div></div>';
   let h = '<details class="adv-settings"' + (ui.advCfgOpen ? ' open' : '') + '><summary>' +
-    '<span>Комплекты и мейн-статы</span><span class="adv-summary-icons">' + [cfg.set4, cfg.set2].map(id => {
+    '<span>Настроить комплекты и основные статы</span><span class="adv-summary-icons">' + [cfg.set4, cfg.set2].map(id => {
       const s = id && DB.suitById[id];
       return s && s.icon ? img(imgUrl('discs', s.icon), 'adv-summary-ic', s.ru || s.en, true) : '';
     }).join('') + '</span></summary>' +
@@ -3747,7 +3790,7 @@ function adviceHtml(a, p) {
   let h = '<div class="sect adv" id="adviceBox"><h4><span class="tt">Подбор замен<i>DISC ADVISOR</i></span>' +
     '<span class="modbadge">' + (r.baseM.exact ? 'цели достигнуты' : (r.baseM.floorOk ? 'минимум достигнут' : 'есть недобор')) +
     '</span></h4>';
-  if (!keys.length) return h + '<div class="hint">Задай хотя бы одну цель в блоке характеристик выше.</div></div>';
+  if(!keys.length) h+='<div class="hint">Задай цель выше для оптимизации характеристик.</div>';
   h += '<div class="adv-targets">' + keys.map(k => {
     const t = r.targets[k], cur = +r.baseT[k] || 0, cls = cur >= t.want ? 'ok' : (cur >= t.min ? 'mid' : 'bad');
     return '<div class="adv-target ' + cls + '"' + (t.note ? ' title="' + esc(t.note) + '"' : '') + '><span>' +
@@ -3755,28 +3798,33 @@ function adviceHtml(a, p) {
       '<u>' + esc(adviceGoalText(k, t)) + '</u></div>';
   }).join('') + '</div>' + adviceConfigHtml(a, p, r.cfg);
   const fifth=r.base.find(d=>+d.slot===5);
-  if(fifth?.subs?.length===4&&discScore(fifth,modKeys(a.id,p),priOf(a.id,p),statWeights(a,p))?.grade==='S+')h+='<div class="goalInfo">Диск № 5 · S+ сохранён. Поиск только по остальным слотам.</div>';
-  const protectedSlots=r.base.filter(d=>rollRisk(d,statWeights(a,p))>0);
-  if(protectedSlots.length)h+='<div class="hint">Сложно повторить · '+protectedSlots.map(d=>'№ '+d.slot+' — '+d.subs.filter(x=>subRolls(x)>=2&&rollRisk({subs:[x]},statWeights(a,p))).map(x=>esc(farmName(x.p))+' +'+subRolls(x)).join(', ')).join(' · ')+'</div>';
+  if(fifth)h+='<label class="adv-lock"><input type="checkbox" id="advLock5" '+(r.cfg.lock5?'checked':'')+'> Сохранить диск № 5 · '+esc(mainName(fifth.mainP))+'</label>';
+  if(r.pending)h+='<div class="goalInfo">Часть требований не выполнена. '+(r.cfg.lock5?'Проверь защиту № 5 и выбор комплектов.':'Проверь выбранные комплекты и основные статы.')+'</div>';
   const farm=(r.farm||[]).sort((a,b)=>b.score-a.score);
-  h+='<div class="ax"><div class="tilex"><b>Что фармить первым</b>'+ (farm.slice(0,3).map(({slot,d,T,old},i)=>{
-    const changes=keys.filter(k=>Math.abs(T[k]-r.baseT[k])>.0001).map(k=>esc(statRu(k))+' '+esc(adviceFmt(k,r.baseT[k]))+' → '+esc(adviceFmt(k,T[k]))).join(' · ');
-    const target=d.subs.map(s=>esc(farmName(s.p))+(subRolls(s)?' +'+subRolls(s):'')).join(', ');
-    return '<details '+(i?'':'open')+'><summary>№ '+slot+' · '+esc(mainName(d.mainP))+' · '+(slot<=3?'фиксированная основа':'нужна подходящая основа')+'</summary><p>'+esc(DB.suits.find(x=>x.id==d.suit)?.ru||d.suit)+' · '+target+'</p><small>'+changes+'</small></details>'
-  }).join('')||'Одиночная замена не улучшает цели при этих ограничениях.')+'<small>Оценка по сокращению недобора, редкости основы и числу полезных проков. Минимумы и требования к сетам не ухудшаются. Это ориентир, без расчёта шансов выпадения.</small></div></div>';
   ADVICE_VIEW = adviceChoices(r,a,p);
+  const first=farm.find(x=>!r.rebuild&&(!ADVICE_VIEW[0]||ADVICE_VIEW[0].state.changes.some(c=>c.slot===x.slot))&&keys.some(k=>r.baseT[k]<r.targets[k].want&&x.T[k]>r.baseT[k]));
+  if(first){
+    const {slot,d}=first,T=ADVICE_VIEW.find(x=>x.state.changes.length===1&&x.state.changes[0].slot===slot)?.state.T||first.T;
+    const gain=keys.filter(k=>r.baseT[k]<r.targets[k].want&&T[k]>r.baseT[k]).map(k=>esc(statRu(k))+' '+adviceFmt(k,r.baseT[k])+' → '+adviceFmt(k,T[k])).join(' · ');
+    const su=DB.suitById[d.suit];
+    h+='<div class="adv-first"><b>Сначала № '+slot+' · '+esc(su.ru||su.en)+'</b><br>'+gain+'</div>';
+  }
+  if(first&&!ADVICE_VIEW.some(x=>x.state.changes.length===1&&x.state.changes[0].slot===first.slot)){
+    const {d,old,slot,T}=first;
+    ADVICE_VIEW.push({label:'Первый шаг',state:{changes:[{slot,d,old}],T,m:adviceMetrics(a,p,r.targets,T,r.baseT)}});
+  }
   if (ADVICE_VIEW.length) {
-    h += ADVICE_VIEW.map((item,ix)=>'<details class="ax variant"><summary>'+item.label+' · диски '+item.state.changes.map(c=>c.slot).sort().join(', ')+'</summary>'+adviceVariantHtml(a,p,r,item,ix)+'</details>').join('');
+    h += ADVICE_VIEW.map((item,ix)=>'<details class="ax variant" '+(ix?'':'open')+'><summary>'+item.label+' · диски '+item.state.changes.map(c=>c.slot).sort().join(', ')+'</summary>'+adviceVariantHtml(a,p,r,item,ix)+'</details>').join('');
   } else {
     h += '<div class="hint adv-empty">' + (r.baseM.exact
       ? 'Текущая сборка уже закрывает цели. Полезных замен не требуется.'
       : 'Подходящего сочетания не найдено. Попробуй разрешить другие комплекты или мейн-статы.') + '</div>';
   }
-  return h + '<div class="adv-note">Это целевые диски для фарма, а не предметы из инвентаря. Модель S-диска +15: ' +
+  return h + '<details><summary>Как читать результат</summary><div class="adv-note">Это целевые диски для фарма, а не предметы из инвентаря. Модель S-диска +15: ' +
     '3 стартовых стата и 5 усилений. +N — число усилений. Полезные +2 и +3 сложнее воспроизвести. Превышение цели не даёт очков, возможен избыток из-за шага проков. ' +
     'Пассивки четырёх предметов и ' +
     'условные боевые бафы в характеристиках профиля не моделируются. ' +
-    (r.ms ? 'Расчёт: ' + r.candidates + ' кандидатов, ' + r.ms + ' мс.' : '') + '</div></div>';
+    (r.ms ? 'Расчёт: ' + r.candidates + ' кандидатов, ' + r.ms + ' мс.' : '') + '</div></details></div>';
 }
 function adviceApply(ix) {
   const item = ADVICE_VIEW[ix];
@@ -3804,6 +3852,7 @@ function adviceBind(a, p) {
     ui.discAdvice[a.id] = cfg;
     save(); renderSheet();
   };
+  if($('advLock5'))$('advLock5').onchange=e=>change(cfg=>cfg.lock5=e.target.checked);
   document.querySelectorAll('[data-adv-setmode]').forEach(el => el.onclick = () => change(cfg => {
     cfg.setMode = el.dataset.advSetmode;
   }));
@@ -3812,6 +3861,7 @@ function adviceBind(a, p) {
   }));
   document.querySelectorAll('[data-adv-suit]').forEach(el => el.onclick = () => change(cfg => {
     cfg[el.dataset.advSuit] = +el.dataset.id;
+    if(cfg.set4&&+cfg.set4===+cfg.set2)cfg[el.dataset.advSuit==='set4'?'set2':'set4']=0;
     cfg.setMode = 'custom';
   }));
   document.querySelectorAll('[data-adv-main]').forEach(el => el.onclick = () => change(cfg => {
@@ -5221,7 +5271,7 @@ function applyBuddy(list) {
   if (!ui.booInfo) ui.booInfo = {};
   let n = 0;
   list.forEach(b => {
-    const nm = String((b && b.n) || '').trim();
+    const nm = booKey(String((b && b.n) || '').trim());
     if (!nm) return;
     if (!ui.boo[nm]) { ui.boo[nm] = 1; n++; }
     ui.booInfo[nm] = { l: +b.lvl || 0, s: +b.star || 0, r: b.r || '' };
@@ -6557,6 +6607,7 @@ function syncBackBtn() {
       document.body.appendChild(b);
     }
     if (b.dataset.href === undefined) b.dataset.href = b.getAttribute('href') || '';
+    document.querySelector('.top .logo')?.after(b);
     b.textContent = '← Агенты';
     b.href = '#';
     b.onclick = e => { e.preventDefault(); menuClose(); window.scrollTo({ top: 0 }); };
@@ -7957,10 +8008,10 @@ async function savePatchPng() {
 // Что есть у тебя — отмечается руками: ни Enka, ни боевая хроника HoYoLab
 // список банбу не отдают, только агентов. Отметки живут в ui.boo и едут в
 // облако вместе с остальными настройками.
-function booHave(n) { return !!(ui.boo && ui.boo[n]); }
+function booHave(n) { return !!(ui.boo && (ui.boo[n]||ui.boo[booRu(n)])); }
 function booToggle(n) {
   if (!ui.boo) ui.boo = {};
-  if (ui.boo[n]) delete ui.boo[n]; else ui.boo[n] = 1;
+  if(booHave(n)){delete ui.boo[n];delete ui.boo[booRu(n)]}else ui.boo[n]=1;
   ui.booT = Date.now();     // отметка времени нужна для слияния с облаком
   save();
 }
@@ -7968,7 +8019,7 @@ function booToggle(n) {
 // Разбираем те же четыре вида, что и bangbooFor, но выводим общий текст.
 function booCond(b) {
   const p = (b && b.p) || '';
-  const nm = p.match(/^When ([A-Z][A-Za-z'\- ]{2,20}) is in the squad/);
+  const nm = p.match(/^When ([A-Z][A-Za-z'\- ]{2,20}) is in (?:the|your) squad/i);
   if (nm) {
     const ru = (DB.agents || []).filter(a => (a.en || '').toLowerCase() === nm[1].toLowerCase())[0];
     return { t: 'в отряде ' + esc(ru ? ru.ru : nm[1]), k: 'agent' };
@@ -7996,24 +8047,25 @@ function booCond(b) {
 function booFit(name) {
   let n = 0;
   const seen = {};
-  const check = ids => {
+  const check = row => {
+    const ids=row.ids;
     if (!ids || ids.length < 2) return;
     if (ids.some(id => !(prog[id] && prog[id].have))) return;   // состав недоступен
-    const key = ids.slice().sort().join(',');
+    const key = ids.slice().sort().join(',')+'|'+(row.booNames||[]).join(',');
     if (seen[key]) return;
     seen[key] = 1;
-    if (bangbooFor(ids).some(x => x.b.n === name)) n++;
+    if (teamBoo(row).some(x => x.b.n === name)) n++;
   };
   (DB.agents || []).forEach(a => {
     const t = teamsOf(a.id);
     if (!t) return;
-    (t.stages || []).forEach(g => (g.teams || []).forEach(r => check(r.ids)));
-    (t.shiyu || []).forEach(r => check(r.ids));
-    (t.da || []).forEach(r => check(r.ids));
+    (t.stages || []).forEach(g => (g.teams || []).forEach(r => check(r)));
+    (t.shiyu || []).forEach(r => check(r));
+    (t.da || []).forEach(r => check(r));
   });
   const e = egOf();
   if (e) ['shiyu', 'da'].forEach(k => (e[k] && e[k].stages || []).forEach(
-    g => (g.teams || []).forEach(r => check(r.ids))));
+    g => (g.teams || []).forEach(r => check(r))));
   return n;
 }
 const BOO_MODES = [
@@ -8047,6 +8099,8 @@ function drawBoo() {
       '" data-m="' + m[0] + '">' + m[1] + '</button>').join('') +
     '</div>';
 
+  const synced=rows.filter(r=>r.have&&(ui.booInfo?.[r.b.n]||ui.booInfo?.[booRu(r.b.n)])).length;
+  h+='<div class="hint">'+(synced?'Из хроники · '+synced+' из '+mine+' отмеченных':'Нет подтверждённых банбу из хроники. Отметить своих можно во вкладке «Все».')+'</div>';
   h += !shown.length
     ? '<div class="hint" style="margin-top:0">' +
       (mode === 'have' ? 'Ни один банбу не отмечен — жми по карточкам, чтобы отметить свои.'
@@ -8850,11 +8904,13 @@ function planAuto() {
   if (PLAN && Date.now() - (PLAN.at || 0) < PLAN_FRESH) return;
   planLoad(false);
 }
-// Конец патча — по расписанию баннеров из самой хроники: это точные даты, в
-// отличие от собранных с Prydwen. Берём самый поздний конец среди тех, что
-// идут прямо сейчас.
+function patchWindow(){
+  const x=window.axPatch,t=Date.now()/1000;
+  return x&&x.start<=t&&t<x.end?x:null;
+}
 function planPatchEnd() {
   const now = Math.floor(Date.now() / 1000);
+  if(patchWindow())return patchWindow().end;
   let end = 0;
   ((PLAN && PLAN.banners) || []).forEach(b => {
     if (b.from && b.to && b.from <= now && now <= b.to) end = Math.max(end, b.to);
@@ -8943,6 +8999,8 @@ function endLeft(kind, now, end) {
   // Штурм закрыт на девяти звёздах (три боя по три), Шиюй — на пятом этаже.
   const done = kind === 'mem' ? (last.star || 0) >= 9 : !!last.pass5;
   let t = Math.floor(to.getTime() / 1000), n = done ? 0 : 1;
+  while(t<=now)t+=14*86400;
+  if(to.getTime()/1000<=now)n=1;
   while (t < end) { t += 14 * 86400; n++; }
   return n;
 }
@@ -8951,9 +9009,12 @@ function planCalc(until) {
   if (!until && (!PLAN || !PLAN.acts)) return null;
   const now = Math.floor(Date.now() / 1000);
   // Событие с истёкшим сроком уже ничего не даст, даже если награда не забрана.
-  const live = (PLAN?.acts || []).filter(a => (!until || ((!a.from || a.from <= now) && a.to && a.to <= until)) && (a.all || 0) > (a.got || 0) && (!a.to || a.to > now));
-  const evt = live.reduce((s, a) => s + ((a.all || 0) - (a.got || 0)), 0);
   const end = until || planPatchEnd();
+  let marks={};
+  try{marks=JSON.parse(localStorage.getItem('ax-events-'+(localStorage.getItem(LS+'_uid')||''))||'{}')||{}}catch{}
+  const live=(PLAN?.acts||[]).filter(a=>end&&(!a.from||a.from<=now)&&a.to>now&&a.to<=end&&
+    +a.all>(+a.got||0)&&!marks[a.n+'@'+a.from]&&!/оборона ши[йю]|опасный штурм/i.test(a.n));
+  const evt=live.reduce((s,a)=>s+(+a.all-(+a.got||0)),0);
   const days = end ? Math.max(0, Math.ceil((end - now) / 86400)) : 0;
 
   // дни, которые попадают и в остаток патча, и в срок пропуска
@@ -9030,10 +9091,10 @@ function drawPlan() {
     '</div>';
 
   return '<div class="pl-plan">' +
-    '<div class="pl-ph"><b>До конца патча</b>' +
+    '<div class="pl-ph"><b>'+ (patchWindow()?'Прогноз до конца '+esc(patchWindow().version):'Оценка до конца баннера')+'</b>' +
       '<span>' + (c.days ? 'осталось ' + c.days + ' ' + plural(c.days, 'день', 'дня', 'дней') +
         ', до ' + esc(planDate(c.end)) : 'срок патча неизвестен') + '</span>' +
-      '<u class="pl-big">+' + c.pulls + ' ' + plural(c.pulls, 'крутка', 'крутки', 'круток') + '</u>' +
+      '<u class="pl-big">≈ +' + c.pulls + ' ' + plural(c.pulls, 'крутка', 'крутки', 'круток') + '</u>' +
     '</div>' +
     passRow + shopRow +
     '<div class="pl-rows">' + c.rows.filter(r => r.v).map(r =>
@@ -9045,8 +9106,8 @@ function drawPlan() {
       '<div class="pl-act"><b>' + esc(a.n) + '</b>' +
         '<i>' + nfmt((a.all || 0) - (a.got || 0)) + ' из ' + nfmt(a.all || 0) +
         (a.to ? ' · до ' + esc(planDate(a.to)) : '') + '</i></div>').join('') + '</div>'
-      : '<div class="pl-act" style="opacity:.7"><b>Все награды за события забраны</b></div>') +
-    '<div class="pl-note">События — точно из хроники. Остальное по нормам игры: ' +
+      : '<div class="pl-act" style="opacity:.7"><b>Нет подтверждённых остатков наград за этот период</b></div>') +
+    '<div class="pl-note">'+(patchWindow()?'Срок по GachaFans. ':'Срок версии неизвестен. ')+(PLAN?.at?'Хроника от '+new Date(PLAN.at).toLocaleString('ru')+'. ':'')+'События с известным остатком из хроники. Остальное по нормам игры: ' +
       'ежедневки и пропуск за день, энигма и задания периода за неделю (сброс в ' +
       'понедельник), эндгейм — за период, магазин — за месяц. Пройденный эндгейм ' +
       'не считается: награда уже забрана. Почта и компенсации не учтены.</div>' +
@@ -11154,13 +11215,13 @@ function egTeamRow(t, n) {
       '<i>' + esc(shortRu(a.ru)) + '</i></span>';
   }).join('');
   const miss = t.ids.filter(id => !(prog[id] && prog[id].have)).length;
-  const boo = bangbooFor(t.ids);
+  const boo = teamBoo(t);
   const b = boo.length ? boo[0] : null;
   return '<div class="tm-row' + (miss ? '' : ' full') + '">' +
     '<div class="tm-rank">' + (n || '') + '</div>' +
     '<div class="tm-ags">' + ics + '</div>' +
     (b
-      ? '<div class="tm-boo" title="Банбу, у которого с этим составом срабатывает пассивка">' +
+      ? '<div class="tm-boo" title="Источник указан под именем">' +
           (b.b.icon ? img(imgUrl('bangboo', b.b.icon), 'tm-bic', booRu(b.b.n), true)
                     : '<span class="tm-bic tm-none">?</span>') +
           '<span><b class="tm-boo-n">' + esc(booRu(b.b.n)) + '</b>' +

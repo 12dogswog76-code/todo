@@ -313,6 +313,12 @@
     }
     return 'shiyu';
   }
+  // Сохраняем только подписи картинок. Клиент сверит их со справочником банбу.
+  function teamBooNames(row){
+    return [...new Set([...row.querySelectorAll('img[alt],img[title],[class*="bangboo"][title]')]
+      .filter(el=>!el.closest('a[href*="/characters/"]'))
+      .flatMap(el=>[el.alt,el.title]).filter(n=>n&&n.length<60))];
+  }
   function readTeams(doc) {
     const out = { shiyu: [], da: [] };
     doc.querySelectorAll('.team-container-moc').forEach(box => {
@@ -332,7 +338,7 @@
           r: rank ? +rank : 0,
           u: rate ? +rate : 0,
           v: val ? +val.replace(/,/g, '') : 0,
-          ids: ids
+          ids: ids, booNames: teamBooNames(row)
         });
       });
     });
@@ -510,7 +516,7 @@
         const m = info.match(new RegExp(k + ':\\s*([\\d,.]+)'));
         return m ? +m[1].replace(/,/g, '') : 0;
       };
-      grp.teams.push({ r: +((info.match(/Rank\s+(\d+)/i) || [])[1] || 0),
+      grp.teams.push({ booNames:teamBooNames(row), r: +((info.match(/Rank\s+(\d+)/i) || [])[1] || 0),
                        u: num('rate'), v: num('Avg\\. Score'), ids: ids });
     });
     out.stages.forEach(g => { delete g.el; });

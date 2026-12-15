@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v137';
+const APP_VER = 'v138';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -2868,7 +2868,7 @@ function mapSideHtml(cats, off, cal) {
             : '<i style="--c:' + (MAP_COL[c.g] || '#fff') + '"></i>') +
       '<span>' + esc(c.name) + '</span><em>' + c.n + '</em>' +
     '</label>';
-  return '<div class="mapside-h"><b>Что показывать</b>' +
+  return '<input type="search" id="mapSearch" placeholder="Поиск предметов и категорий" aria-label="Поиск предметов и категорий"><div id="mapHits" role="status"></div><div class="mapside-h"><b>Что показывать</b>' +
       '<span><button data-mall="1">все</button><button data-mall="0">снять</button></span>' +
     '</div>' +
     groups.map(g => {
@@ -3091,6 +3091,29 @@ function drawMap() {
     document.addEventListener('fullscreenchange', again);
   }
 
+  const search=$('mapSearch');
+  const norm=s=>s.toLowerCase().replaceAll('ё','е').trim();
+  const groups=[...document.querySelectorAll('.mapside .mgrp')];
+  let prev=null;
+  search.oninput=()=>{
+    const q=norm(search.value);
+    if(q&&!prev)prev=groups.map(g=>g.open);
+    let total=0;
+    groups.forEach((g,i)=>{
+      const head=norm(g.querySelector('summary b').textContent);
+      let n=0;
+      g.querySelectorAll('.mcat').forEach(l=>{
+        const match=q.split(/ +/).every(t=>(head+' '+norm(l.title)).includes(t));
+        l.hidden=!match;
+        if(match){n++;total++}
+      });
+      g.hidden=!n;
+      if(q)g.open=!!n;else if(prev)g.open=prev[i];
+    });
+    if(!q)prev=null;
+    $('mapHits').textContent=q?(total?'Найдено категорий · '+total:'Нет совпадений. Попробуй английское название.'):'';
+    document.querySelectorAll('.mapside [data-mall],.mapside [data-mgrp]').forEach(b=>b.hidden=!!q);
+  };
   $('body').querySelectorAll('input[data-cat]').forEach(inp => inp.onchange = () => {
     const o = mapOff();
     if (inp.checked) delete o[inp.dataset.cat]; else o[inp.dataset.cat] = 1;

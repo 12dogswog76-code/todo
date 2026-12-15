@@ -30,7 +30,7 @@ function events(){
  return list.sort((a,b)=>a.end-b.end)
 }
 const status=x=>x.end<=now()||completed(x)?2:x.start>now()?1:0;
-let category='Все',timelineOpen=false,scrollX=0,scrollY=0;
+let category='Все',scrollX=0,scrollY=0;
 const day=86400, meta=[
  [/опасный штурм/i,'Эндгейм','Победи боссов этапа и набери очки.','до 300 полихромов'],
  [/оборона ши/i,'Эндгейм','Закрой критический узел с максимальными оценками.','до 780 полихромов'],
@@ -60,11 +60,11 @@ function calendar(all){
  const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);
  const start=d.getTime()/1000,dates=Array.from({length:7},(_,i)=>start+i*7*day);
  const list=all.filter(x=>x.end>start&&x.start<start+49*day&&(category==='Все'?cat(x)!=='Внешние':cat(x)===category));
- return '<details id="axRoad" '+(timelineOpen?'open':'')+'><summary>Календарь на 7 недель · '+list.length+' <small>Потяни влево, чтобы увидеть следующие недели</small></summary><div id="axTrack"><div class="roadGrid"><div class="roadHead">'+dates.map(t=>'<span>'+fmtDay(t)+' — '+fmtDay(t+6*day)+'</span>').join('')+'</div>'+
+ return '<section id="axRoad"><header>Календарь на 7 недель · '+list.length+' <small>Потяни влево, чтобы увидеть следующие недели</small></header><div id="axTrack"><div class="roadGrid"><div class="roadHead">'+dates.map(t=>'<span>'+fmtDay(t)+' — '+fmtDay(t+6*day)+'</span>').join('')+'</div>'+
  list.map(x=>{
  const a=Math.max(0,(x.start-start)/day),b=Math.min(49,(x.end-start)/day);
  return '<div class="roadRow"><div><i style="left:'+((now()-start)/day*24)+'px"></i><button title="'+e(x.n)+' · '+date(x.end)+'" data-evt="'+all.indexOf(x)+'" style="--h:'+hue(x)+';left:'+a*24+'px;width:'+Math.max(3,(b-a)*24)+'px">'+'<span>'+(completed(x)?'✓ ': '')+e(x.n)+'</span></button></div></div>'
- }).join('')+'</div></div></details>'
+ }).join('')+'</div></div></section>'
 }
 function eventCard(x,i){
  const [,kind,info,loot,pic,days]=facts(x),active=x.start<=now()&&x.end>now();
@@ -74,7 +74,7 @@ function eventCard(x,i){
  '<div class="rowx"><strong>'+e(kind)+'</strong><span class="'+(active&&x.end-now()<day*3?'hotx':'')+'">'+(completed(x)?'Готово':status(x)===1?'Старт через '+left(x.start):left(x.end))+'</span></div><h3>'+e(x.n)+'</h3>'+
  '<small>'+(x.start?fmtDay(x.start)+' — ':'до ')+date(x.end)+'</small><p>'+e(info)+'</p>'+
   (x.url?.startsWith('https://www.twitch.tv/')?'<a target="_blank" rel="noopener" href="'+e(x.url)+'">Забрать на Twitch ↗</a>':'')+
-  (x.rewards?.length?'<div class="loot items">'+x.rewards.map(r=>'<span title="'+e(r.name)+'">'+(r.img?'<img loading="lazy" src="'+e(r.img)+'" alt="'+e(r.name)+'">':e(r.name)+' ')+e(r.amount)+'</span>').join('')+'</div>':'<div class="loot">'+(reward?'<i class="'+(/полихром/.test(reward)?'poly':'boxZ')+'"></i>'+e(reward):'<small>Награды не подтверждены</small>')+'</div>')+
+  (!x.all&&x.rewards?.length?'<div class="loot items">'+x.rewards.map(r=>'<span title="'+e(r.name)+'">'+(r.img?'<img loading="lazy" src="'+e(r.img)+'" alt="'+e(r.name)+'">':e(r.name)+' ')+e(r.amount)+'</span>').join('')+'</div>':'<div class="loot">'+(reward?'<i class="'+(/полихром/.test(reward)?'poly':'boxZ')+'"></i>'+e(reward):'<small>Награды не подтверждены</small>')+'</div>')+
  (x.all?'<progress value="'+x.got+'" max="'+x.all+'"></progress>':'')+
  (active?'<div class="rowx">'+(days?'<button data-day="'+i+'" '+(count.length>=days&&!count.includes(todayEU())?'disabled':'')+'>'+(count.includes(todayEU())?'Снять отметку':'Вход сегодня')+' · '+count.length+'/'+days+'</button>':'')+
  (x.all&&x.got>=x.all?'По данным хроники':'<label><input data-done="'+i+'" type="checkbox" '+(done[id(x)]?'checked':'')+'> Забрал награды</label>')+'</div>':'')+'</article>'
@@ -89,11 +89,11 @@ function refresh(){
  if(!groups.includes(category))category='Все';
  const valid=x=>category==='Все'?cat(x)!=='Внешние':cat(x)===category;
  panel.classList.add('ax');
- panel.innerHTML='<div class="rowx"><strong>Европа · время устройства</strong><a href="https://gachafans.com/ru/zzz/events" target="_blank" rel="noopener">Сроки ↗</a><a href="https://avenshop.ru/blog/sobytiya-zenless-zone-zero-3-4" target="_blank" rel="noopener">Награды 3.4 ↗</a></div>'+
+ panel.innerHTML='<div class="rowx"><strong>Европа · время устройства</strong><a href="https://gachafans.com/ru/zzz/events" target="_blank" rel="noopener">GachaFans · календарь ↗</a><a href="https://avenshop.ru/blog/sobytiya-zenless-zone-zero-3-4" target="_blank" rel="noopener">AvenShop · обзор 3.4 ↗</a></div>'+
  '<div class="rowx">'+groups.map((g,i)=>'<button data-gr="'+i+'" class="'+(category===g?'sel':'')+'">'+e(i?g:'В игре')+'</button>').join('')+'</div>'+calendar(all)+
  '<div class="rowx">'+['Сейчас','Скоро','Завершены'].map((t,i)=>'<button data-tab="'+i+'" class="'+(tab===i?'sel':'')+'">'+t+' · '+all.filter(x=>valid(x)&&status(x)===i).length+'</button>').join('')+'</div><div class="evGrid">'+
  (all.map((x,i)=>status(x)===tab&&valid(x)?eventCard(x,i):'').join('')||(loaded?'В этой группе нет событий.':'Загрузка…'))+'</div>';
- const track=by('axTrack');by('axRoad').ontoggle=()=>{timelineOpen=by('axRoad').open};
+ const track=by("axTrack");
  track.scrollLeft=scrollX;track.scrollTop=scrollY;
  let drag=null,moved=false;
  track.onpointerdown=v=>{if(v.pointerType==='mouse'&&v.button===0){moved=false;drag=[v.clientX,track.scrollLeft]}};
@@ -110,7 +110,7 @@ function refresh(){
 }
 
 window.refreshFocus=refresh;
-get('zzz-events.json').then(d=>{rows=d.events||[];priorities=d.priority||{};loaded=true;refresh();if(panel&&by('axPriority')&&menuCur==='pull')window.drawForecast?.()});
+get('zzz-events.json').then(d=>{window.axPatch=d.patch;rows=d.events||[];priorities=d.priority||{};loaded=true;refresh();if(panel&&menuCur==='pull')drawPulls()});
 setInterval(()=>{if(!document.hidden)refresh()},60000);
 
 if(panel){
@@ -184,7 +184,7 @@ if(panel){
      if(d['g'+k]==null&&st.s.length&&90-i*10-st.pity===+d[k])d['g'+k]=st.guar
    }else if(d['history'+k]){delete d[k];delete d['history'+k];delete d['g'+k]}
  });
- box.insertAdjacentHTML('afterbegin','<section class="ax" id="forecast"><div id="axReceipt" role="status" aria-live="polite"></div><div class="tilex"><div class="rowx"><strong>Цель на баннер</strong><a target="_blank" rel="noopener" href="https://act.hoyolab.com/zzz/event/gacha-record/index.html?lang=ru-ru">История HoYoLAB ↗</a></div><div class="rowx"><input class="fillx" id="axName" placeholder="Кого коплю" value="'+e(d.name)+'"><label>До <input type="date" id="axUntil" value="'+e(d.until||end)+'"></label></div><div class="rowx"><label>Полихромы в наличии <input id="axPoly" style="width:95px" type="number" min="0" value="'+(+d.poly||0)+'"></label><label>Шифрокопии в наличии <small id="tapeSrc"></small> <input id="axTapes" style="width:75px" type="number" min="0" value="'+(+d.tapes||0)+'"></label></div><div id="axTotal"></div><details><summary>Счётчики и гарант · изменить</summary><p>При сборе расширение 2.2 читает статистику HoYoLAB по UID. Для ввода вручную укажи остаток до S. Для возврата к истории очисти поле.</p>'+['2001','3001'].map((k,i)=>'<div class="rowx">'+(i?'Амплификатор':'Агент')+' <input style="width:80px" type="number" min="1" max="'+(90-i*10)+'" id="rem'+k+'" value="'+e(d[k]??'')+'" placeholder="до S"><label><input type="checkbox" id="gu'+k+'" '+(d['g'+k]?'checked':'')+'> Гарант лимитки</label></div>').join('')+'</details><small>План при полном выполнении ежедневок и эндгейма. Учтены настройки магазина и пропуска. Из хроники учтены только активные события, заканчивающиеся до цели. Будущие подарки не заложены.</small></div></section>');
+ box.insertAdjacentHTML('afterbegin','<section class="ax" id="forecast"><div id="axReceipt" role="status" aria-live="polite"></div><div class="tilex"><div class="rowx"><strong>Цель на баннер</strong><a target="_blank" rel="noopener" href="https://act.hoyolab.com/zzz/event/gacha-record/index.html?lang=ru-ru">История HoYoLAB ↗</a></div><div class="rowx"><input class="fillx" id="axName" placeholder="Кого коплю" value="'+e(d.name)+'"><label>До <input type="date" id="axUntil" value="'+e(d.until||end)+'"></label></div><div class="rowx"><label>Полихромы в наличии <input id="axPoly" style="width:95px" type="number" min="0" value="'+(+d.poly||0)+'"></label><label>Шифрокопии в наличии <small id="tapeSrc"></small> <input id="axTapes" style="width:75px" type="number" min="0" value="'+(+d.tapes||0)+'"></label></div><div id="axTotal"></div><details><summary>Настройки гаранта и расчёт прогноза</summary><p>При сборе расширение читает статистику HoYoLAB по UID. Для ввода вручную укажи остаток до S. Для возврата к истории очисти поле.</p>'+['2001','3001'].map((k,i)=>'<div class="rowx">'+(i?'Амплификатор':'Агент')+' <input style="width:80px" type="number" min="1" max="'+(90-i*10)+'" id="rem'+k+'" value="'+e(d[k]??'')+'" placeholder="до S"><label><input type="checkbox" id="gu'+k+'" '+(d['g'+k]?'checked':'')+'> Гарант лимитки</label></div>').join('')+'<p>Бюджет целиком направлен в один из двух каналов. Модель учитывает текущий счётчик, проигрыш и повторный S. Рост шанса оценочный с 74-й крутки для агента и 65-й для оружия. Показаны крутки от текущей позиции. История нужна для счётчика и гаранта, прошлое везение не меняет вероятность. Если данных нет, считаем с нуля. <a href="https://signalsearch.moe/guides/pity-model/" target="_blank" rel="noopener">Модель ↗</a></p><small>План при полном выполнении ежедневок и эндгейма. Учтены настройки магазина и пропуска. Из хроники учтены только активные события, заканчивающиеся до цели. Будущие подарки не заложены.</small></details></div></section>');
  const opts=(GUIDE?.banners?.list||[]).filter(b=>b.to>=new Date().toLocaleDateString('sv-SE')&&DB?.byId?.[b.id]?.rarity==='S');
  if(opts.length){
  const pick=document.createElement('select');pick.setAttribute('aria-label','Выбор баннера');pick.style.maxWidth='100%';
@@ -223,8 +223,8 @@ if(panel){
      const source=at?'HoYoLAB · '+new Date(at).toLocaleString('ru-RU'):d['history'+k]?'История из игры':'Введено вручную';
      return '<div class="tilex" style="border-color:var(--acc,#49bb84)"><small>'+(i?'Амплификатор':'Выделенный канал')+' · '+e(source)+'</small><b>До S осталось '+num+' '+plural(num,'крутка','крутки','круток')+'</b><progress value="'+(cap-num)+'" max="'+cap+'"></progress><small>После S · '+(cap-num)+' из '+cap+'</small></div>'
    }).join('');
-   by('axReceipt').innerHTML=html?'<div class="rowx"><strong>'+(stamp?'Получено из HoYoLAB':'Остаток до S')+'</strong><button type="button" id="editRem">Уточнить гарант</button></div><div class="gridx">'+html+'</div><p class="subx">При выпадении стандартного S следующий S этого канала гарантированно лимитный. При смене баннера счётчик сохраняется.</p>':'';
-   if(by('editRem'))by('editRem').onclick=()=>{const box=by('rem2001').closest('details');box.open=true;box.scrollIntoView({block:'center'})};
+   by('axReceipt').innerHTML=html?'<div class="rowx"><strong>'+(stamp?'Получено из HoYoLAB':'Остаток до S')+'</strong></div><div class="gridx">'+html+'</div><p class="subx">При выпадении стандартного S следующий S этого канала гарантированно лимитный. При смене баннера счётчик сохраняется.</p>':'';
+
    lastKey=fk;lastRead=localStorage.getItem(fk)||'';
  }
  const calc=(ev)=>{
@@ -257,7 +257,7 @@ if(panel){
    return '<section><small>'+(i?'Оружие':'Агент · одна копия')+' · '+(guar?'гарант':split+(d['g'+k]==null?' по умолчанию':''))+'</small><strong>'+stats.chance.toLocaleString('ru')+'% <small>шанс получить</small></strong><div>50% за '+stats.median+' · 90% за '+stats.p90+'</div><small>'+(cap-rem>=st.kind.soft-1?'Шанс S уже повышен':'Рост шанса S через '+(st.kind.soft-(cap-rem))+' '+plural(st.kind.soft-(cap-rem),'крутку','крутки','круток'))+'</small>'+hist+'</section>'
  });
  by('axPriority').innerHTML=recommend();
- by('axTotal').innerHTML='<div class="budgetLine"><strong>К '+e(new Date(deadline*1000).toLocaleDateString('ru'))+' ≈ '+total+' '+plural(total,'крутка','крутки','круток')+'</strong><span>Сейчас '+(Math.floor(d.poly/160)+d.tapes)+' · заработаешь ещё ≈ '+c.pulls+'</span></div><div class="signalOdds">'+options.join('')+'</div><details><summary>Как считается прогноз</summary>Бюджет целиком направлен в один из двух каналов. Модель учитывает текущий счётчик, проигрыш и повторный S. Рост шанса оценочный с 74-й крутки для агента и 65-й для оружия. Показаны крутки от текущей позиции. История нужна для счётчика и гаранта, прошлое везение не меняет вероятность. Если данных нет, считаем с нуля. <a href="https://signalsearch.moe/guides/pity-model/" target="_blank" rel="noopener">Модель ↗</a></details>'
+ by('axTotal').innerHTML='<div class="budgetLine"><strong>К '+e(new Date(deadline*1000).toLocaleDateString('ru'))+' ≈ '+total+' '+plural(total,'крутка','крутки','круток')+'</strong><span>Сейчас '+(Math.floor(d.poly/160)+d.tapes)+' · заработаешь ещё ≈ '+c.pulls+'</span></div><div class="signalOdds">'+options.join('')+'</div>'
  };by('forecast').oninput=calc;calc();
  };
  function transferred(){
