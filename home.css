@@ -113,9 +113,10 @@ html[data-weather=winter] #feed .nc:before{display:block}
 #eventInfo a,#eventInfo button[data-detail]{display:flex;gap:12px;align-items:center;text-align:left;width:100%;font:inherit;padding:12px 0;color:var(--mint);border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer}
 #eventInfo small{margin-left:auto;white-space:nowrap;color:var(--tx2)}
 .mine{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0}
-.mine a.mt{background:#0b1a2c99;border:1px solid var(--line);gap:8px;padding:7px 14px;border-radius:24px}
+.mine a.mt{display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap;transition:background .18s,border-color .18s;background:#0b1a2c99;border:1px solid var(--line);gap:8px;padding:7px 14px;border-radius:24px}
 .mine a.mt b{font:600 14px var(--body);letter-spacing:normal;text-transform:none}
-.mine a.mt span,.mine em{display:none}.mine .mic,.mine .mic img{width:21px;height:21px}
+.mine a.mt img{display:block;flex:none}
+.mine a.mt:is(:hover,:focus-visible){border-color:var(--mint);background:#142c40}
 #today .tilex:hover,.agenda .event:hover,.filters button:hover,#weatherBtn:hover,.chip:hover{border-color:var(--mint)}
 @media(max-width:1050px){#axGrid,#feed .news{grid-template-columns:repeat(2,minmax(0,1fr))}.game{height:238px;padding:14px}.game h3{font-size:19px}.game.g1 img.bannerHero{top:-17%}}
 @media(max-width:760px){.games,.agenda,#feed .news{grid-template-columns:1fr}.game{height:215px}.game.g1 img.bannerHero{width:485px;top:-89px;right:calc(50% - 242px)}.hd{gap:7px}.hd .imp{order:5}.clock{display:none}#homeEvents .cap b{width:100%}.filters{margin:0}.filters button,#moreEvents{padding:5px 9px}.ax #axGrid .tilex{padding:12px}#axGrid{gap:8px}.ax #axGrid .tilex b{font-size:16px}.ax #axGrid .tilex small:first-child{font-size:12px}#today>.rowx strong{font-size:20px}.event img{height:64px}.event .calendar{height:64px}#weather button{padding:5px 3px}#weatherBtn{padding:9px}.hd .ttl .sub{font-size:10px}.ax button{padding:6px 9px}}

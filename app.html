@@ -86,20 +86,6 @@
   .gt-ef .gt-in:before{left:10px;top:10px;border-right:0;border-bottom:0}
   .gt-ef .gt-in:after{right:10px;top:10px;border-left:0;border-bottom:0}
 
-  /* ── личное: две плитки поменьше ───────────────────────────────────────── */
-  .mine{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:14px}
-  a.mt{display:flex;align-items:center;gap:15px;padding:16px 18px;border-radius:16px;text-decoration:none;
-    background:#131316d9;border:1px solid var(--line);backdrop-filter:blur(6px);transition:.18s;color:var(--tx)}
-  a.mt:hover{border-color:#3f3f49;background:#19191ee6;transform:translateY(-1px)}
-  .mt i{width:44px;height:44px;border-radius:12px;flex:none;display:grid;place-items:center;font-style:normal;
-    font-family:var(--disp);font-size:22px;background:#0d0d10;border:1px solid var(--line2);color:var(--acc)}
-  /* значки разделов — иконки набора 17.10, на всю плашку */
-  .mt i.mic{background:none;border:0;padding:0}
-  .mt i.mic img{width:44px;height:44px;display:block;filter:drop-shadow(0 4px 12px rgba(0,0,0,.35))}
-  .mt b{display:block;font-family:var(--disp);font-weight:600;font-size:19px;letter-spacing:.1em;text-transform:uppercase}
-  .mt span{display:block;font-size:11.5px;color:var(--tx2);margin-top:3px}
-  .mt em{margin-left:auto;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.2em;color:var(--tx3)}
-
   /* ── новости ───────────────────────────────────────────────────────────── */
   .nbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
   .chip{background:#131316d9;border:1px solid var(--line);color:var(--tx2);cursor:pointer;border-radius:10px;
@@ -184,7 +170,7 @@
   }
   @media (max-width:680px){
     body{padding:18px 12px 50px}
-    .games,.mine{grid-template-columns:1fr}
+    .games{grid-template-columns:1fr}
     .games a.gt:last-child{grid-column:auto}
     a.gt,.gt-in{min-height:240px}
     .gt-name{font-size:32px}
@@ -210,7 +196,7 @@
 #tgPlayer a{color:#92cef9}
 #tgPlayer button{font:inherit;background:transparent;color:inherit;border:0;cursor:pointer;padding:7px}
 </style><link rel="stylesheet" href="focus.css?v=5">
-<link rel="stylesheet" href="home.css?v=3">
+<link rel="stylesheet" href="home.css?v=4">
 </head>
 <body><div id="sky"></div><div id="sun"></div><canvas id="air" aria-hidden="true"></canvas>
 <div id="weather" popover="auto" role="dialog" aria-labelledby="wxTitle">
@@ -311,8 +297,8 @@
 
   </section>
   <div class="mine">
-    <a class="mt" href="index.html"><i class="mic"><img src="img/app/dela.svg" alt=""></i><div><b>Мои дела</b><span>задачи, напоминания, синхронизация</span></div><em>04</em></a>
-    <a class="mt" href="money.html"><i class="mic"><img src="img/app/dengi.svg" alt=""></i><div><b>Мои деньги</b><span>расходы, доходы, периоды</span></div><em>05</em></a>
+    <a class="mt" href="index.html"><img src="img/app/dela.svg" width="21" height="21" alt=""><b>Мои дела</b></a>
+    <a class="mt" href="money.html"><img src="img/app/dengi.svg" width="21" height="21" alt=""><b>Мои деньги</b></a>
   </div>
 
   <details class="off" id="off">
