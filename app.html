@@ -210,7 +210,7 @@
 #tgPlayer a{color:#92cef9}
 #tgPlayer button{font:inherit;background:transparent;color:inherit;border:0;cursor:pointer;padding:7px}
 </style><link rel="stylesheet" href="focus.css?v=5">
-<link rel="stylesheet" href="home.css?v=2">
+<link rel="stylesheet" href="home.css?v=3">
 </head>
 <body><div id="sky"></div><div id="sun"></div><canvas id="air" aria-hidden="true"></canvas>
 <div id="weather" popover="auto" role="dialog" aria-labelledby="wxTitle">
@@ -274,7 +274,7 @@
 </div>
   <section id="homeEvents">
     <div class="cap"><b>События</b><div class="filters"></div><button id="moreEvents" class="chip">Развернуть</button></div>
-    <div class="agenda"></div>
+    <div id="agendaStatus" role="status" hidden></div><div class="agenda" tabindex="0" role="region" aria-label="Текущие события"></div>
   </section>
   <dialog id="eventInfo"><form method="dialog"><button class="chip">Закрыть</button></form><div></div></dialog>
   <section id="feed">
@@ -334,7 +334,7 @@
 <script src="app-shell.js?v=2" defer></script>
 <script src="app-news.js?v=11" defer></script>
 <script src="home.js?v=2" defer></script>
-<script src="focus.js?v=13" defer></script>
+<script src="focus.js?v=14" defer></script>
 <!-- menu.js здесь ничего не рисует, только запоминает «вошли через оболочку» -
      по этой метке разделы показывают кнопку «← Разделы». -->
 <script src="menu.js?v=7" defer></script>

@@ -84,6 +84,7 @@ function eventCard(x,i){
 function refresh(){
  const all=events(),live=all.filter(x=>!status(x)&&cat(x)!=='Внешние'),urgent=live[0];
  if(home){
+ sources[0]=loaded?(rows.length?"live":"missing"):"loading";
  agendas[0]=all.filter(x=>!status(x)).map(x=>({...x,g:0,pic:/^https:\/\/fastcdn\.hoyoverse\.com\//.test(x.cover)?x.cover:''}));
  drawAgenda();put('events','ZZZ · события',urgent?urgent.n:loaded?'Нет открытых':'Загрузка…',urgent?'До конца '+left(urgent.end)+' · всего '+live.length:'Календарь EU','zzz.html#events');return}
  by('urgentZ').innerHTML=urgent?'<button id="evQuick">События · '+live.length+' <b>'+left(urgent.end)+' →</b></button>':'';
@@ -380,7 +381,8 @@ by('axEdit').onclick=()=>{setup();by('axSetup').hidden=!by('axSetup').hidden};
 
 let today=new Date().toLocaleDateString('sv-SE');
 const agendas=[[],[],[]],links=['zzz.html#events','nte/#ban','ef/#cal'],popup=by('eventInfo'),content=popup.querySelector('div');
-let gameFilter=-1,expanded=false,agenda=[],groupHTML={};
+const sources=["loading","loading","loading"];
+let gameFilter=-1,expanded=raw("ax-agenda-expanded",false),agenda=[],groupHTML={};
 const shortDate=t=>new Date(t*1000).toLocaleDateString('ru',{day:'numeric',month:'short'});
 const until=x=>x.dayOnly?'До '+shortDate(x.end-1):left(x.end);
 function meter(v){
@@ -414,16 +416,30 @@ function drawAgenda(){
  const first=agenda[0];
  tile('deadlines','Ближайшие сроки',first?until(first):'Нет данных',first?titles[first.g]+' · '+first.n:'Календари игр',first?.start?(now()-first.start)/(first.end-first.start):null);
  const selected=agenda.filter(x=>gameFilter<0||x.g===gameFilter);
- const list=expanded?selected:gameFilter<0?games.map((_,g)=>selected.find(x=>x.g===g&&x.pic)||selected.find(x=>x.g===g)).filter(Boolean):selected.slice(0,3);
- const more=by('moreEvents');more.hidden=selected.length<=3&&!expanded&&selected.length===list.length;
- more.textContent=expanded?'Свернуть':'Все · '+selected.length;
+ const list=selected;
+ const more=by('moreEvents'),grid=by('homeEvents').querySelector('.agenda');
+ const short=selected.length<=(matchMedia('(max-width:760px)').matches?2:6);
+ more.hidden=short;
+ more.textContent=expanded?'Свернуть':'Развернуть';
+ more.setAttribute('aria-expanded',String(expanded||short));
+ grid.classList.toggle('compact',!expanded&&!short);
  const filters=by('homeEvents').querySelector('.filters');
- if(!filters.children.length)filters.innerHTML=['Все','ZZZ','NTE','Endfield'].map((t,i)=>'<button data-game="'+(i-1)+'">'+t+'</button>').join('');
- for(const b of filters.children){b.classList.toggle('selected',+b.dataset.game===gameFilter);b.setAttribute('aria-pressed',String(+b.dataset.game===gameFilter))}
- const grid=by('homeEvents').querySelector('.agenda');
+ if(!filters.children.length)filters.innerHTML=['Все',...titles].map((t,i)=>'<button data-game="'+(i-1)+'"></button>').join('');
+ for(const b of filters.children){
+   const g=+b.dataset.game;
+   b.textContent=(g<0?'Все':titles[g])+' · '+(g<0?agenda.length:agenda.filter(x=>x.g===g).length);
+   b.classList.toggle('selected',g===gameFilter);b.setAttribute('aria-pressed',String(g===gameFilter))
+ }
+ const note=by('agendaStatus');
+ const groups=[['backup','Резервная копия'],['missing','Нет связи'],['loading','Загрузка']];
+ note.textContent=groups.map(([state,title])=>{
+   const names=titles.filter((_,i)=>(gameFilter<0||gameFilter===i)&&sources[i]===state);
+   return names.length?title+' · '+names.join(', '):''
+ }).filter(Boolean).join('  /  ');
+ note.hidden=!note.textContent;
  const html=list.map(x=>'<button class="event card g'+x.g+'" data-detail="'+agenda.indexOf(x)+'">'+
  (x.pic?'<img loading="lazy" alt="" referrerpolicy="no-referrer" src="'+e(x.pic)+'">':'<div class="calendar"><em>'+new Date((x.end-1)*1000).getDate()+'</em>'+new Date((x.end-1)*1000).toLocaleDateString('ru',{month:'short'})+'</div>')+
- '<span><b>'+titles[x.g]+'</b><strong>'+e(x.n)+'</strong><small>'+until(x)+'</small></span><i>›</i></button>').join('')||'<span>Нет доступных событий</span>';
+ '<span><b>'+titles[x.g]+'</b><strong>'+e(x.n)+'</strong><small>'+until(x)+'</small></span><i>›</i></button>').join('')||(sources.some((v,i)=>v==='loading'&&(gameFilter<0||gameFilter===i))?'':'<span>Нет доступных событий</span>');
  if(grid._last!==html){grid.innerHTML=html;grid._last=html}
 }
 function rowsList(xs){
@@ -432,8 +448,8 @@ function rowsList(xs){
 by('homeEvents').onclick=v=>{
  const b=v.target.closest('button');if(!b)return;
  if(b.dataset.detail!=null)return details(agenda[b.dataset.detail]);
- if(b.dataset.game!=null){gameFilter=+b.dataset.game;expanded=false}
- else if(b.id==='moreEvents')expanded=!expanded;
+ if(b.dataset.game!=null){gameFilter=+b.dataset.game;by('homeEvents').querySelector('.agenda').scrollTop=0}
+ else if(b.id==='moreEvents'){expanded=!expanded;save('ax-agenda-expanded',expanded)}
  drawAgenda()
 };
 by('axGrid').onclick=v=>{
@@ -496,23 +512,47 @@ Promise.all([get('zzz-guide.json'),get('zzz-db.json'),get('nte/nte-guide.json'),
  return '<a style="display:block;margin:4px 0" href="'+paths[i]+'#'+['banner','ban','cal'][i]+'">'+titles[i]+' · '+(e(list.slice(0,2).join(', '))||'Расписание')+(list.length>2?' +'+(list.length-2):'')+'</a>'
  }).join(''))
 });
-function updateCalendars(){
-today=new Date().toLocaleDateString('sv-SE');
-for(const g of ['nte','ef'])Promise.all([api(g+'/events'),get(g+'/'+(g==='nte'?'nte-ev-ru.json':'data/ef-ev-ru.json')).then(x=>x.ev||{})]).then(([d,ru])=>{
- if(!Array.isArray(d.events||d.list)&&agendas[games.indexOf(g)].length)return;
- const xs=(d.events||d.list||[]).filter(x=>!x.perm&&active(x)).sort((a,b)=>a.to.localeCompare(b.to)),x=xs[0];
- const stamp=(str,end=false)=>str?.length===10?new Date(str+'T00:00:00').getTime()/1000+(end?86400:0):Date.parse(str)/1000;
- agendas[games.indexOf(g)]=xs.map(row=>({g:games.indexOf(g),n:ru[row.slug]||ru[row.name]||decode(row.name),start:stamp(row.from),end:stamp(row.to,true),dayOnly:row.to.length===10,url:row.url}));
- drawAgenda();
- put(g,labels[g],x?ru[x.slug]||ru[x.name]||decode(x.name):d.ok?'Нет срочных':'Проверить сроки',x?'До '+(x.to.length>10?date(Date.parse(x.to)/1000):new Date(x.to+'T12:00:00').toLocaleDateString('ru',{day:'numeric',month:'short'}))+' · всего '+xs.length:'Календарь',g+'/#'+(g==='nte'?'ban':'cal'))
-});
+const stamp=(str,end=false)=>str?.length===10?new Date(str+(end?'T23:59:59.999':'T00:00:00')).getTime()/1000:Date.parse(str)/1000;
+let loadingCalendars=false,calendarAt=0;
+async function updateCalendars(){
+ if(loadingCalendars)return;
+ loadingCalendars=true;calendarAt=Date.now();
+ today=new Date().toLocaleDateString('sv-SE');
+ const backup=get('home-events.json');
+ try{
+  await Promise.all(['nte','ef'].map(async g=>{
+   const i=games.indexOf(g),live=api(g+'/events');
+   const ru=(await get(g+'/'+(g==='nte'?'nte-ev-ru.json':'data/ef-ev-ru.json'))).ev||{};
+   function use(items,source){
+    if(!Array.isArray(items))return false;
+    const valid=items.filter(x=>x?.name&&!x.perm&&Number.isFinite(stamp(x.to,true)));
+    if(!valid.length)return false;
+    const rows=valid.map(row=>({g:i,n:ru[row.slug]||ru[row.name]||decode(row.name),start:stamp(row.from),end:stamp(row.to,true),dayOnly:row.to.length===10,url:row.url}));
+    const current=rows.filter(x=>x.end>now()&&(!x.start||x.start<=now())).sort((a,b)=>a.end-b.end);
+    if(source==='backup'&&!current.length)return false;
+    agendas[i]=rows;
+    sources[i]=source;
+    const x=current[0];
+    put(g,labels[g],x?x.n:'Нет срочных',x?until(x)+' · всего '+current.length:'Календарь',links[i]);
+    drawAgenda();return true
+   }
+   const cached=backup.then(d=>{if(sources[i]==='loading')use(d[g],'backup')});
+   const data=await live;
+   if(!data.error&&use(data.events||data.list,'live'))return;
+   await cached;
+   sources[i]=agendas[i].some(x=>x.end>now()&&(!x.start||x.start<=now()))?'backup':'missing';
+   if(sources[i]==='missing')put(g,labels[g],'Нет связи','Проверить сроки',links[i]);
+   drawAgenda()
+  }))
+ }finally{loadingCalendars=false}
 }
 updateCalendars();
-let calendarAt=Date.now();
+matchMedia('(max-width:760px)').addEventListener('change',drawAgenda);
+window.addEventListener('online',()=>{calendarAt=0;checkCalendars()});
 function checkCalendars(){
- if(document.hidden||Date.now()-calendarAt<1800000&&today===new Date().toLocaleDateString('sv-SE'))return;
+ if(document.hidden||Date.now()-calendarAt<(sources.some(v=>v!=='live')?60000:1800000)&&today===new Date().toLocaleDateString('sv-SE'))return;
  calendarAt=Date.now();updateCalendars();
- get('zzz-events.json').then(d=>{if(d.events?.length){rows=d.events;refresh()}})
+ get('zzz-events.json').then(d=>{if(d.events?.length){rows=d.events;loaded=true;refresh()}})
 }
 document.addEventListener('visibilitychange',checkCalendars);
 setInterval(checkCalendars,60000);

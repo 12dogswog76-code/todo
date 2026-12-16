@@ -132,3 +132,8 @@ html[data-weather=winter] :is(.game,.tilex,.event,.nc)::before{
 #weather .motionRow{display:flex;justify-content:space-between;margin-top:12px}
 #motionMode{border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:#162941;color:inherit;font:inherit}
 html[data-motion=off] .game-hit :is(.game,.glint,img){transition:none}
+
+#homeEvents .agenda.compact{max-height:232px;overflow-y:auto;scrollbar-color:#7acbb978 transparent;scrollbar-width:thin;padding-right:5px}
+#agendaStatus{color:#c3d6e5;font-size:13px;margin:0 0 10px}
+#homeEvents .event:focus-visible{outline:2px solid var(--mint);outline-offset:-3px}
+@media(max-width:760px){#homeEvents .filters{flex-wrap:wrap}#homeEvents .agenda.compact{max-height:222px}#homeEvents .cap{gap:7px}}
