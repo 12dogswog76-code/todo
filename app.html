@@ -196,20 +196,10 @@
 #tgPlayer a{color:#92cef9}
 #tgPlayer button{font:inherit;background:transparent;color:inherit;border:0;cursor:pointer;padding:7px}
 </style><link rel="stylesheet" href="focus.css?v=5">
-<link rel="stylesheet" href="home.css?v=4">
+<link rel="stylesheet" href="weather.css?v=1">
+<link rel="stylesheet" href="home.css?v=5">
 </head>
-<body><div id="sky"></div><div id="sun"></div><canvas id="air" aria-hidden="true"></canvas>
-<div id="weather" popover="auto" role="dialog" aria-labelledby="wxTitle">
-<div class="between"><h2 id="wxTitle">Погода и фон</h2><button popovertarget="weather" popovertargetaction="hide" aria-label="Закрыть">✕</button></div>
-<h3>Сезон</h3><div id="seasons"></div><small id="weatherInfo"></small>
-<label class="motionRow">Анимации и 3D<select id="motionMode"><option value="on">Вкл.</option><option value="system">Как в системе</option><option value="off">Выкл.</option></select></label>
-<div class="control"><label for="density">Эффекты</label><input id="density" type="range" min="0" max="100" step="5"><output for="density"></output></div>
-<h3>Градиент</h3><div id="presets"></div>
-<div id="mix"><label>Верх<input type="color" id="topColor"><small></small></label><label>Низ<input type="color" id="endColor"><small></small></label></div>
-<div class="control"><label for="light">Яркость</label><input id="light" type="range" min="30" max="130" step="5"><output for="light"></output></div>
-<div class="control"><label for="angle">Направление</label><input id="angle" type="range" min="0" max="360" step="5"><output for="angle"></output></div>
-<div class="between end"><button id="weatherReset" class="quiet">Сбросить</button><button class="done" popovertarget="weather" popovertargetaction="hide">Готово</button></div>
-</div><div class="wrap" id="root">
+<body><div class="wrap" id="root">
   <header class="hd">
     <!-- Знак alextask (шестигранник с «Λ», 17.10). Это кнопка: обновляет
          страницу как F5, заодно проверяет новую версию сайта — после неё ZZZ,
@@ -319,7 +309,7 @@
 </div>
 <script src="app-shell.js?v=2" defer></script>
 <script src="app-news.js?v=11" defer></script>
-<script src="home.js?v=2" defer></script>
+<script src="home.js?v=3" defer></script>
 <script src="focus.js?v=14" defer></script>
 <!-- menu.js здесь ничего не рисует, только запоминает «вошли через оболочку» -
      по этой метке разделы показывают кнопку «← Разделы». -->

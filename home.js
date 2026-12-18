@@ -1,6 +1,23 @@
 (()=>{
  const $=s=>document.querySelector(s);
  const doc=document.documentElement,storeKey='ax-weather';
+ const home=!!$('#root');
+ if(!$('#sky'))document.body.insertAdjacentHTML('afterbegin',`<div id="sky"></div><div id="sun"></div><canvas id="air" aria-hidden="true"></canvas>
+<div id="weather" popover="auto" role="dialog" aria-labelledby="wxTitle">
+<div class="between"><h2 id="wxTitle">Погода и фон</h2><button popovertarget="weather" popovertargetaction="hide" aria-label="Закрыть">✕</button></div>
+<h3>Сезон</h3><div id="seasons"></div><small id="weatherInfo"></small>
+<label class="motionRow">Анимации и 3D<select id="motionMode"><option value="on">Вкл.</option><option value="system">Как в системе</option><option value="off">Выкл.</option></select></label>
+<div class="control"><label for="density">Эффекты</label><input id="density" type="range" min="0" max="100" step="5"><output for="density"></output></div>
+<h3>Градиент</h3><div id="presets"></div>
+<div id="mix"><label>Верх<input type="color" id="topColor"><small></small></label><label>Низ<input type="color" id="endColor"><small></small></label></div>
+<div class="control"><label for="light">Яркость</label><input id="light" type="range" min="30" max="130" step="5"><output for="light"></output></div>
+<div class="control"><label for="angle">Направление</label><input id="angle" type="range" min="0" max="360" step="5"><output for="angle"></output></div>
+<div class="between end"><button id="weatherReset" class="quiet">Сбросить</button><button class="done" popovertarget="weather" popovertargetaction="hide">Готово</button></div>
+</div>`);
+ if(!home){
+  $('#urgentZ').insertAdjacentHTML('beforebegin','<button id="weatherBtn" aria-label="Погода и фон" title="Погода и фон" popovertarget="weather"></button>');
+  $('#weather .motionRow').firstChild.textContent='Анимации';
+ }
  const defaults={season:'auto',palette:'season',density:60,angle:155,light:85,topColor:'#14423e',endColor:'#142441'};
  let w={...defaults};try{Object.assign(w,JSON.parse(localStorage.getItem(storeKey)))}catch{}
  const seasons={auto:'Авто',winter:'Зима',spring:'Весна',summer:'Лето',autumn:'Осень',rain:'Дождь',off:'Без погоды'};
@@ -22,7 +39,7 @@
  $('#seasons').innerHTML=Object.keys(seasons).map(k=>'<button data-season="'+k+'">'+icon(k)+seasons[k]+'</button>').join('');
  $('#presets').innerHTML=Object.keys(palettes).map(k=>'<button data-palette="'+k+'"><i></i>'+palettes[k][0]+'</button>').join('');
  // Формируем снежную кромку в пикселях по ширине каждой карточки.
- const selector='.game,.tilex,.event,.nc';
+ const selector=home?'.game,.tilex,.event,.nc':'.top > .logo,#menuBtn';
  const observed=new Set();
  const sizes=new WeakMap();
  function drift(el){
@@ -59,7 +76,7 @@
   for(const el of observed)if(!nodes.has(el)){observer.unobserve(el);observed.delete(el)}
   for(const el of nodes)if(!observed.has(el)){observer.observe(el);observed.add(el)}
  }
- new MutationObserver(changes=>{
+ if(home)new MutationObserver(changes=>{
   if(changes.some(c=>[...c.addedNodes,...c.removedNodes].some(n=>n.nodeType===1&&(n.matches(selector)||n.querySelector(selector)))))updateDrifts();
  }).observe($('#root'),{childList:true,subtree:true});
  const inApp=new URLSearchParams(location.search).get('app')==='1'||!!window.chrome?.webview;
@@ -69,7 +86,7 @@
  const rnd=Math.random,flakes=Array.from({length:360},()=>({x:rnd(),y:rnd(),z:rnd(),a:rnd()*6.28}));
  let width,height,frame=0,last=0,time=0;
  function size(){
-  const ratio=Math.min(1.5,devicePixelRatio);width=innerWidth;height=innerHeight;
+  const ratio=Math.min(1.5,devicePixelRatio*innerWidth/Math.max(1,canvas.clientWidth));width=canvas.clientWidth; height=canvas.clientHeight;
   canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);restart()
  }
  function paint(){
@@ -115,7 +132,7 @@
   cancelAnimationFrame(frame);last=performance.now();paint();
   if(!document.hidden&&animated()&&w.density&&current()!=='off')frame=requestAnimationFrame(tick)
  }
- function apply(){
+ function apply(persist=true){
   const k=current();doc.dataset.weather=k;$('#sky').style.background=gradient(w.palette);$('#sky').style.filter='brightness('+w.light+'%)';
   const rgb=colors(w.palette).map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)*w.light/100));
   const brightest=Math.max(...rgb.map(([r,g,b])=>.213*r+.715*g+.072*b));
@@ -138,7 +155,7 @@
    const input=$('#'+id);input.value=w[id];input.nextElementSibling.textContent=w[id]+(id==='angle'?'°':'%')
   }
   ;['topColor','endColor'].forEach((id,i)=>{const input=$('#'+id);input.value=colors(w.palette)[i];input.nextElementSibling.textContent=input.value.toUpperCase()});
-  try{localStorage.setItem(storeKey,JSON.stringify(w))}catch{}
+  if(persist)try{localStorage.setItem(storeKey,JSON.stringify(w))}catch{}
   restart()
  }
  $('#weather').onclick=e=>{
@@ -165,6 +182,7 @@ function resetTilt(){
  activeCard?.classList.remove('tracking');
  activeCard=null;
 }
+if(home){
 $('#root').addEventListener('pointermove',ev=>{
  const a=ev.target.closest('.game-hit');
  if(!a||ev.pointerType==='touch'||!animated())return resetTilt();
@@ -184,5 +202,10 @@ $('#root').addEventListener('pointerout',e=>{if(activeCard&&!activeCard.contains
 addEventListener('blur',resetTilt);
 addEventListener('scroll',resetTilt,{passive:true});
 
- size();apply()
+}
+ addEventListener('storage',e=>{
+  if(e.key!==storeKey)return;
+  try{w={...defaults,...JSON.parse(e.newValue)};apply(false)}catch{}
+ });
+ size();apply(false)
 })();

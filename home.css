@@ -7,50 +7,13 @@
 .calendar em{font-size:26px;font-weight:700;font-style:normal;line-height:1.1}
 .event img{object-position:center 20%}
 html{background:#0d1d30;--glass:#0b1828d9;--line:#c3e4ff26;--muted:#aab7ca}
-#sky,#air,#sun{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-#sky{background:linear-gradient(158deg,#103936,#101d39);z-index:-3}#air{z-index:-1}
-#sun{opacity:0;z-index:-2;background:radial-gradient(circle at 68% 4%,#fff7ca 0 17px,#ffda8880 19px,transparent 11%),radial-gradient(ellipse at 68% 0%,#ffd67755,transparent 48%)}
 .tilex{position:relative}
 html[data-weather=winter] .game{box-shadow:inset 0 12px 25px -20px #e3faff}
 .game{background:linear-gradient(135deg,color-mix(in srgb,var(--tone) 72%,#142334),#101d31)}
-#weatherBtn{color:#d7eaf7;gap:8px}#weatherBtn svg{color:#b6defb}
-#weather{border-radius:22px;border:1px solid #ffffff27;background:#101e30;color:#e8f4ff;box-shadow:0 12px 55px #04091177;position:fixed;inset:78px max(3vw,calc((100vw - 1320px) / 2)) auto auto;margin:0;padding:21px;width:min(392px,94vw);max-height:calc(100dvh - 94px);overflow:auto;scrollbar-width:thin}
-#weather::backdrop{background:none}
-#weather h2{font-size:19px}#weather h3{margin:18px 0 10px;font-size:14px}
-#weather label{font-size:13px;gap:6px;display:flex;align-items:center}
-#weather button{border-radius:11px;padding:8px 10px;font-size:13px}
-#weather button[aria-pressed=true]{background:#24404c;color:#b8ffe6;border-color:#7be6c5}
-#weather button:hover{border-color:#9ae5d2}
-#seasons,#presets{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
-#seasons button{display:grid;place-items:center;gap:4px}#seasons svg{height:21px;width:21px}
-#presets button{padding:5px 5px 7px;font-size:12px}
-#presets i{display:block;height:26px;margin-bottom:4px;border-radius:6px;border:1px solid #ffffff1f}
-#weather input{margin:0}#weather input[type=range]{width:100%;height:18px}
-#weather input[type=color]{height:32px;width:40px;padding:0;border:0;background:none;cursor:pointer}
-#weather output{color:#a8e7d5;font-size:12px;font-variant-numeric:tabular-nums}
-.control{display:grid;grid-template-columns:95px 1fr 44px;align-items:center;margin-top:12px;text-align:right}
-#mix{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:13px}
-#mix label{border:1px solid var(--line);border-radius:10px;padding:3px 8px;justify-content:space-between}
-#mix small{font-size:11px}
-#weather .end{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
-#weather .done{background:#9befd3;color:#0b3029;font-weight:650}
-#weather .quiet{color:#c3d3de;background:none}
-#weatherInfo{display:block;margin-top:7px}
-@media(max-width:760px){#weatherBtn span{display:none}#weatherBtn{padding:10px}header .inline{gap:6px}#settings{padding:8px 11px}#weather{inset:auto 3% 10px;margin:auto;width:94%;padding:15px;max-height:72dvh}#weather h3{margin:12px 0 6px}#weather button{padding:6px}#weather #presets button{padding:4px}#weather #seasons button{gap:2px}.control{margin-top:7px}#mix label{font-size:12px}}
-@media(max-width:370px){#settings svg,#mix small{display:none}}
+@media(max-width:760px){header .inline{gap:6px}#settings{padding:8px 11px}}
+@media(max-width:370px){#settings svg{display:none}}
 header,.row,footer{text-shadow:0 1px 5px #071628aa}
-@media(max-width:760px){#sun{background:radial-gradient(circle at 79% 11%,#fff7ca 0 12px,#ffda8880 14px,transparent 11%),radial-gradient(ellipse at 75% 0%,#ffd67755,transparent 48%)}}#seasons{grid-template-columns:repeat(6,1fr)}
-#seasons button{grid-column:span 2}
-#seasons button:nth-last-child(-n+2){grid-column:span 3}
 .event,.nc{position:relative}
-#sun{overflow:hidden}
-html[data-weather=summer] #sun::before{content:"";position:absolute;left:68%;top:4%;height:145vmax;width:145vmax;transform:translate(-50%,-50%);background:repeating-conic-gradient(from 6deg,transparent 0deg 7deg,#fff1ad44 11deg,transparent 15deg 23deg,#ffefab28 29deg,transparent 34deg 40deg);mask-image:radial-gradient(circle,#fff 0%,#fff9 23%,transparent 66%)}
-@media(max-width:760px){html[data-weather=summer] #sun::before{left:79%;top:11%}}
-@keyframes sunlight{0%{transform:translate(-50%,-50%) rotate(-7deg);opacity:.44}50%{opacity:1}100%{transform:translate(-50%,-50%) rotate(9deg);opacity:.72}}
-@keyframes glow{from{filter:brightness(.95)}to{filter:brightness(1.24)}}
-
- html[data-motion=on][data-weather=summer][data-lit] #sun::before{animation:sunlight 14s ease-in-out infinite alternate}
- html[data-motion=on][data-weather=summer][data-lit] #sun{animation:glow 4.5s ease-in-out infinite alternate}
 .game-hit{min-width:0;position:relative;display:block;border-radius:20px;perspective:1150px}
 .game-hit .game{pointer-events:none;transition:transform .32s ease-out,box-shadow .3s,border-color .3s}
 .game-hit .glint{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;mix-blend-mode:screen;background:radial-gradient(ellipse at var(--x) var(--y),#fff6 0%,#d1f6ff2b 18%,transparent 52%),linear-gradient(115deg,transparent 37%,#6aded71c 44%,#fff3 50%,#fdb7da18 55%,transparent 63%) var(--x) var(--y)/230% 170%}
@@ -59,10 +22,6 @@ html[data-weather=summer] #sun::before{content:"";position:absolute;left:68%;top
  html[data-motion=on] .game-hit.tracking .game{transform:rotateX(var(--rx)) rotateY(var(--ry));transition:transform 105ms ease-out,box-shadow .25s,border-color .25s;border-color:#cfefff78;box-shadow:0 16px 36px #04122059}
  html[data-motion=on] .game-hit.tracking img{scale:1.04}
  html[data-motion=on] .game-hit.tracking .glint{opacity:.79}
-#seasons{grid-template-columns:repeat(12,minmax(0,1fr))}
-#seasons button{grid-column:span 3;padding:8px 2px}
-#seasons button:nth-last-child(-n+3){grid-column:span 4}
-@media(max-width:760px){#weather #seasons button{padding:6px 1px;font-size:12px}}
 html{--mint:#84f4cc;--acc:var(--mint);--tx2:#b4c3d2;--tx3:#a4b7ca;--line2:#ffffff28;--disp:var(--body)}
 body{font-size:14px;padding:24px 3% 60px;line-height:1.45}
 [hidden]{display:none!important}
@@ -78,11 +37,9 @@ body{font-size:14px;padding:24px 3% 60px;line-height:1.45}
 .cap b,#today>.rowx strong{font:700 22px/1.45 var(--body);letter-spacing:-.5px;text-transform:none}
 #today>.rowx strong{font-size:25px}
 button,input,select{font-family:inherit}
-#weather button,#weatherBtn,.filters button,#moreEvents,.chip,.ax button{font:500 13px/1.4 var(--body);border:1px solid var(--line);border-radius:24px;color:inherit;cursor:pointer;background:#0b1a2c9c;letter-spacing:normal;text-transform:none;padding:7px 13px}
-#weather button{border-radius:10px;padding:6px 8px}
+.filters button,#moreEvents,.chip,.ax button{font:500 13px/1.4 var(--body);border:1px solid var(--line);border-radius:24px;color:inherit;cursor:pointer;background:#0b1a2c9c;letter-spacing:normal;text-transform:none;padding:7px 13px}
 #weather h2,#weather p,.game h3,#eventInfo h2{margin:0}
 #weather small,.event small{font-size:12px;color:var(--muted)}
-#weatherBtn svg{width:18px;height:18px}
 .filters button.selected,.chip.on{color:#0a3029;background:#adefd9}
 .cards,.games,.agenda,#feed .news{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
 .game-hit{text-decoration:none;min-width:0}
@@ -130,8 +87,6 @@ html[data-weather=winter] :is(.game,.tilex,.event,.nc)::before{
  position:absolute;content:"";inset:0 0 auto;width:100%;height:13px;
  background:var(--snow,none) no-repeat center top;pointer-events:none;opacity:var(--cap);z-index:1
 }
-#weather .motionRow{display:flex;justify-content:space-between;margin-top:12px}
-#motionMode{border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:#162941;color:inherit;font:inherit}
 html[data-motion=off] .game-hit :is(.game,.glint,img){transition:none}
 
 #homeEvents .agenda.compact{max-height:232px;overflow-y:auto;scrollbar-color:#7acbb978 transparent;scrollbar-width:thin;padding-right:5px}

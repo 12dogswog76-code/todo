@@ -7,8 +7,16 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v326';
+const APP_VER = 'v327';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
+if (new URLSearchParams(location.search).get('design') === '13') {
+  const style = document.createElement('link');
+  style.rel = 'stylesheet';
+  style.href = 'weather.css?v=1';
+  const weather = document.createElement('script');
+  weather.src = 'home.js?v=3';
+  document.head.append(style, weather);
+}
 let rosterQuery = '';
 if (previewGlass) {
   const style = document.createElement('link');
