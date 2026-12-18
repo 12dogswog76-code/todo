@@ -1,0 +1,89 @@
+/* Живой предпросмотр 12. Цветовые переменные раздела. */
+html[data-sec="zzz"] {
+  --sky-start:#12443e; --sky-mid:#102c38; --sky-end:#0d1832;
+  --glass-panel:#091a2bc2; --glass-line:#c1e6ff26; --glass-text:#c1d3df;
+  --acc:#a3f3d9; --tx2:#becfdd; --tx3:#a9bece;
+  background:var(--sky-end)!important;
+}
+html[data-sec="zzz"] body::before{
+  inset:0!important; filter:none; opacity:1!important; animation:none!important;
+  background:linear-gradient(158deg,var(--sky-start),var(--sky-mid) 42%,var(--sky-end))!important;
+}
+html[data-sec="zzz"] .top :is(.logo,#menuBtn),
+html[data-sec="zzz"] #menuWrap.page .mmnav,
+html[data-sec="zzz"] #filters {
+  background:var(--glass-panel)!important;border:1px solid var(--glass-line)!important;
+  box-shadow:inset 0 1px #ffffff08!important;
+}
+html[data-sec="zzz"] #menuWrap.page .mmnav{overflow-y:auto}
+html[data-sec="zzz"] #menuWrap.page .mmi{color:var(--glass-text)}
+html[data-sec="zzz"] #menuWrap.page .mmi.on{background:#a3f3d925!important;color:var(--acc)!important}
+html[data-sec="zzz"] #filters{
+  border-radius:20px;padding:14px 18px;gap:7px;margin:12px 0 16px;
+}
+html[data-sec="zzz"] #filters .ztitle{align-items:center;margin:0 0 4px;flex-wrap:wrap}
+html[data-sec="zzz"] #filters .ztitle h2{font:750 24px/1.2 var(--dz-sys)}
+#filters .ztitle input{
+  margin-left:auto;border:1px solid var(--glass-line);border-radius:11px;
+  background:#06132288;color:#fff;padding:8px 13px;width:230px;font:14px var(--dz-sys);
+}
+#filters .ztitle input::placeholder{color:#aabfce}
+#filters :is(input,.chip):focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+html[data-sec="zzz"] #filters .filterLine{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex-basis:100%}
+#filters .filterLine strong{width:72px;color:var(--glass-text);font:600 13px var(--dz-sys)}
+html[data-sec="zzz"] #filters .chip:not(.on){color:#e2edf5!important;background:#b9daef10!important;box-shadow:inset 0 0 0 1px #b9daef14!important}
+html[data-sec="zzz"] #filters .chip em{opacity:.82}
+html[data-sec="zzz"] #filters .chip:not(.on):hover{background:#c1f3ea28!important}
+html[data-sec="zzz"] #grid .card{
+  --tint:color-mix(in srgb,var(--el) 32%,#142b3b);
+  background:linear-gradient(151deg,var(--tint),#122438 65%,#0a1427)!important;
+  box-shadow:inset 0 0 0 1px var(--glass-line)!important;
+  transition:box-shadow .22s;
+}
+html[data-sec="zzz"] #grid .card.no{--tint:color-mix(in srgb,var(--el) 16%,#122534)}
+html[data-sec="zzz"] #grid .card.no .ph>img{filter:saturate(.64) brightness(.89)}
+html[data-sec="zzz"] #grid .card:hover .ph>img{filter:none}
+html[data-sec="zzz"] #grid .card .ph>img{transition:filter .25s,transform .28s}
+html[data-sec="zzz"] #grid .card .badges img{filter:none;transform:none}
+html[data-sec="zzz"] #grid .card:hover{box-shadow:inset 0 0 0 1px var(--el),0 8px 20px #040e1c55!important}
+html[data-sec="zzz"] #grid .card .nmb{
+  background:#071526dc;box-shadow:inset 0 1px #ffffff24;border-radius:12px;padding:8px 10px;
+}
+html[data-sec="zzz"] #grid .card .nmb b{font-weight:680;white-space:normal;overflow-wrap:anywhere}
+html[data-sec="zzz"] #modal #sheet{background:#0b1b2ef5!important;border-radius:22px!important}
+html[data-sec="zzz"] #sheet .hero::before{
+  inset:0;filter:none;animation:none;opacity:1;
+  background:linear-gradient(130deg,color-mix(in srgb,var(--el) 25%,#132838),#102435 48%,#0b172a)!important;
+}
+html[data-sec="zzz"] #sheet .foot2{background:#081629ed!important}
+html[data-sec="zzz"] #sheet .hseg .htab.on{background:var(--el)!important;color:#091628!important}
+@media(max-width:850px){
+  html[data-sec="zzz"] #filters{padding:12px;gap:10px}
+  html[data-sec="zzz"] #filters .ztitle{gap:6px}
+  #filters .ztitle input{order:5;width:100%}
+  #filters .filterLine strong{width:100%}
+  html[data-sec="zzz"] #filters .chip{padding:0 9px!important}
+}
+@media(max-width:550px){
+  html[data-sec="zzz"] #filters .filterLine{flex-wrap:nowrap;overflow-x:auto;padding:3px;scrollbar-width:thin}
+  #filters .filterLine strong{width:auto;min-width:55px}
+  #filters .filterLine .chip{flex:none}
+  html[data-sec="zzz"] #filters .ztitle h2{font-size:20px}
+  html[data-sec="zzz"] #filters .ztitle .link{font-size:11px!important}
+  html[data-sec="zzz"] #grid.grid:has(>.card),html[data-sec="zzz"] #grid .gsec .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+html[data-sec="zzz"] #grid .card .ph::after{
+  display:block;content:"";position:absolute;inset:auto 0 0;height:32%;pointer-events:none;
+  background:linear-gradient(transparent,#071526 96%);z-index:0
+}
+html[data-sec="zzz"] #grid .card .nmb{z-index:1}
+html[data-sec="zzz"] #grid .card:not(.no) .nmb::after{
+  content:"";display:block;margin-top:6px;border-radius:4px;height:3px;
+  background:linear-gradient(to right,var(--acc) var(--ready),#ffffff24 var(--ready))
+}
+html[data-sec="zzz"] #grid .card:not(.no) .nmb{box-shadow:inset 0 0 0 1px #b4f9e340}
+html[data-sec="zzz"] .logo [hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){
+  html[data-sec="zzz"] #grid .card:hover .ph>img{transform:none}
+  html[data-sec="zzz"] #grid .card .ph>img{transition:none}
+}

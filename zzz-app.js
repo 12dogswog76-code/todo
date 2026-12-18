@@ -7,7 +7,15 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v325';
+const APP_VER = 'v326';
+const previewGlass = new URLSearchParams(location.search).get('design') === '12';
+let rosterQuery = '';
+if (previewGlass) {
+  const style = document.createElement('link');
+  style.rel = 'stylesheet';
+  style.href = 'zzz-look.css?' + APP_VER;
+  document.head.append(style);
+}
 const LS = 'alexey_zzz_v1';
 const JB = 'https://api.jsonbin.io/v3/b';
 const NP = 'https://api.npoint.io';   // запасное хранилище: открыто там, где jsonbin закрыт
@@ -1816,6 +1824,38 @@ function renderFilters() {
        '<path d="M12 2 3 6.5v5c0 5 3.8 9.7 9 10.5 5.2-.8 9-5.5 9-10.5v-5L12 2zm0 4.2 2 4 4.4.5-3.3 3 .9 4.3L12 15.8 8 18l.9-4.3-3.3-3 4.4-.5 2-4z"/>' +
        '</svg>Руководство</a>';
   $('filters').innerHTML = h;
+  if (previewGlass) {
+    const root = $('filters');
+    const head = root.querySelector('.ztitle');
+    const field = document.createElement('input');
+    field.type = 'search';
+    field.placeholder = 'Поиск по имени';
+    field.setAttribute('aria-label', 'Имя агента на русском или английском');
+    field.value = rosterQuery;
+    field.oninput = () => { rosterQuery = field.value; render(); };
+    head.append(field, ...root.querySelectorAll('.link'));
+    for (const [label, selector] of [['Список','.f-all,.f-have,.f-sort'], ['Стихия','.f-el'], ['Роль','.f-pr']]) {
+      const row = document.createElement('div');
+      row.className = 'filterLine';
+      row.innerHTML = '<strong>' + label + '</strong>';
+      row.append(...root.querySelectorAll(selector));
+      root.append(row);
+    }
+    root.querySelectorAll('.fsep').forEach(el => el.remove());
+    root.querySelectorAll('span.chip').forEach(el => {
+      el.tabIndex = 0;
+      el.setAttribute('role','button');
+      el.setAttribute('aria-pressed',el.classList.contains('on'));
+      if (el.title) el.setAttribute('aria-label',el.title);
+      el.onkeydown = e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        const index = [...root.querySelectorAll('span.chip')].indexOf(el);
+        el.click();
+        root.querySelectorAll('span.chip')[index]?.focus({preventScroll:true});
+      };
+    });
+  }
 
   const tog = (arr, v) => { const i = arr.indexOf(v); if (i === -1) arr.push(v); else arr.splice(i, 1); };
   document.querySelectorAll('.f-el').forEach(c => c.onclick = () => { tog(ui.el, c.dataset.v); save(); renderFilters(); render(); });
@@ -1829,7 +1869,7 @@ function renderFilters() {
 }
 
 function visible() {
-  const q = (ui.q || '').toLowerCase().trim();
+  const q = (previewGlass ? rosterQuery : ui.q || '').toLowerCase().trim();
   return DB.agents.filter(a => {
     if (q && (a.ru || '').toLowerCase().indexOf(q) === -1
           && (a.en || '').toLowerCase().indexOf(q) === -1) return false;
@@ -2128,7 +2168,7 @@ function cardHTML(a, idx) {
   }
 
   return '<div class="card' + (have ? '' : ' no') + '" data-id="' + a.id +
-    '" style="--el:' + col + '">' +
+    '" style="--el:' + col + (previewGlass && have ? ';--ready:' + pc + '%' : '') + '">' +
     '<div class="ph">' +
       (pic ? '<img src="' + esc(pic) + '" alt="" width="480" height="480" decoding="async"' +
         (idx != null && idx < EAGER_CARDS ? ' fetchpriority="high"' : ' loading="lazy"') +
