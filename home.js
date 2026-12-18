@@ -22,7 +22,7 @@
 <div class="between end"><button id="weatherReset" class="quiet">Сбросить</button><button class="done" popovertarget="weather" popovertargetaction="hide">Готово</button></div>
 </div>`);
  if(!home){
-  const anchor=$({zzz:'#urgentZ',nte:'#tools',ef:'#opsBack',todo:'.wrap > h1',money:'#editModeBtn'}[section]);
+  const anchor=$({gen:'#menu',zzz:'#urgentZ',nte:'#tools',ef:'#opsBack',todo:'.wrap > h1',money:'#editModeBtn'}[section]);
   anchor.insertAdjacentHTML(section==='todo'?'beforeend':'beforebegin','<button type="button" id="weatherBtn" aria-label="Погода и фон" title="Погода и фон" popovertarget="weather"></button>');
   $('#weather .motionRow').firstChild.textContent='Анимации';
  }
@@ -43,7 +43,7 @@
  const month=()=>new Date().getMonth()===3?'rain':['winter','spring','summer','autumn'][Math.floor(((new Date().getMonth()+1)%12)/3)];
  const current=()=>w.season==='auto'?month():w.season;
  // В сезонном режиме сохраняем оттенок раздела. Явно выбранные палитры общие.
- const tones={nte:['#501430','#271332'],ef:['#353e0d','#0d2021'],todo:['#0b342a','#0d2032'],money:['#472310','#2b1224']};
+ const tones={gen:['#184757','#232047'],nte:['#501430','#271332'],ef:['#353e0d','#0d2021'],todo:['#0b342a','#0d2032'],money:['#472310','#2b1224']};
  function colors(k){
   if(k!=='season')return k==='custom'?[w.topColor,w.endColor]:palettes[k].slice(1);
   const base=seasonal[current()],tone=tones[section];
@@ -58,7 +58,7 @@
  const selector=home?'.game,.tilex,.event,.nc':{
   zzz:'.top > .logo,#menuBtn,#modal.open .hart .who',
   nte:'.top-in .logo,#toolsBtn',ef:'.top-in .logo,#toolsBox > button',
-  todo:'.addbox',money:'.tabs'
+  gen:'#account',todo:'.addbox',money:'.tabs'
  }[section];
  const observed=new Set();
  const sizes=new WeakMap();

@@ -310,8 +310,8 @@ if(panel){
  if(by('pullBox')?.children.length)window.drawForecast();
  return
 }
-const labels={energy:'Батарея ZZZ',pulls:'Крутки ZZZ',deadlines:'Ближайшие сроки',codes:'Промокоды',banner:'Баннеры',events:'События ZZZ',nte:'События NTE',ef:'События Endfield'},
-prefs=raw('ax-home'),cards={},games=['zzz','nte','ef'],titles=['ZZZ','NTE','Endfield'],paths=['zzz.html','nte/','ef/'];
+const labels={energy:'Батарея ZZZ',pulls:'Крутки ZZZ',deadlines:'Ближайшие сроки',codes:'Промокоды',banner:'Баннеры',events:'События ZZZ',nte:'События NTE',ef:'События Endfield',gen:'События Genshin'},
+prefs=raw('ax-home'),cards={},games=['zzz','nte','ef'],titles=['ZZZ','NTE','Endfield','Genshin'],paths=['zzz.html','nte/','ef/'];
 for(const k of ['events','nte','ef','banner'])prefs[k]??=true;
 prefs.art??=true;
 const order=[...new Set([...(prefs.order||[]),...Object.keys(labels)])].filter(k=>Object.hasOwn(labels,k));
@@ -362,7 +362,7 @@ for(const k of games)if(!/^(?:img\/zzz\/agents|nte\/img\/art|ef\/img\/art)\/[\w.
 bannersArt();
 function bannersArt(){
  save('ax-art-cache',covers);
- for(const game of games){
+ for(const game of [...games,'gen']){
  const img=document.querySelector('.gt-'+game+' .gt-art');if(!img)continue;
  img.dataset.default??=img.src;
  const to=prefs.art&&covers[game]?covers[game]:img.dataset.default;
@@ -380,8 +380,8 @@ by('axSetup').onchange=v=>{if(v.target.id==='axArt'){prefs.art=v.target.checked;
 by('axEdit').onclick=()=>{setup();by('axSetup').hidden=!by('axSetup').hidden};
 
 let today=new Date().toLocaleDateString('sv-SE');
-const agendas=[[],[],[]],links=['zzz.html#events','nte/#ban','ef/#cal'],popup=by('eventInfo'),content=popup.querySelector('div');
-const sources=["loading","loading","loading"];
+const agendas=[[],[],[],[]],links=['zzz.html#events','nte/#ban','ef/#cal','gen/#events'],popup=by('eventInfo'),content=popup.querySelector('div');
+const sources=["loading","loading","loading","loading"];
 let gameFilter=-1,expanded=raw("ax-agenda-expanded",false),agenda=[],groupHTML={};
 const shortDate=t=>new Date(t*1000).toLocaleDateString('ru',{day:'numeric',month:'short'});
 const until=x=>x.dayOnly?'До '+shortDate(x.end-1):left(x.end);
@@ -458,7 +458,8 @@ by('axGrid').onclick=v=>{
   const snapshot=agenda.slice();
   showInfo('Ближайшие сроки',rowsList(snapshot)||links.map((u,i)=>'<a href="'+u+'">'+titles[i]+'</a>').join(''));
   content.onclick=ev=>{const b=ev.target.closest('[data-detail]');if(b)details(snapshot[b.dataset.detail])}
- }else showInfo(labels[k],groupHTML[k]||'Данные загружаются…')
+ }else if(k==='banner'){genAgenda.then(d=>showInfo(labels[k],(groupHTML[k]||'')+'<a href="gen/#banner">Genshin · '+e(Date.parse(d.banner?.end)>Date.now()?d.banner.name:'Расписание')+'</a>'))}
+ else showInfo(labels[k],groupHTML[k]||'Данные загружаются…')
 };
 pullTile();window.addEventListener('focus',pullTile);window.addEventListener('storage',pullTile);
 async function energy(){
@@ -468,7 +469,20 @@ async function energy(){
  tile('energy','Батарея ZZZ',x?x.cur+' / '+x.max:uid?'К хронике':'Войти в ZZZ',x?x.cur>=x.max?'Полная':'До полной '+left((a.energy?now():cached.at/1000)+x.restore):'Энергия и ежедневки',x?x.cur/x.max:null,'zzz.html')
 }
 energy();setInterval(()=>{if(!document.hidden)energy()},600000);
-const jumps=[['Мои дела','index.html'],['Деньги','money.html'],['Новости','#news'],['ZZZ · события','zzz.html#events'],['ZZZ · прогноз круток','zzz.html#pull'],['NTE · карта','nte/#map'],['Endfield · фабрика','ef/#fac']];
+delete covers.gen;
+const genAgenda=get('gen/agenda.json');
+genAgenda.then(data=>{
+ if(/^[a-z0-9_]+$/.test(data.cover)&&Date.parse(data.banner.end)>Date.now())covers.gen='gen/img/'+data.cover+'.webp';else delete covers.gen;
+ bannersArt();
+ const completed=raw('ax-gen-marks',{});
+ agendas[3]=data.events.filter(x=>!completed['ev'+x.name+x.start]).map(x=>({g:3,n:x.name,start:Date.parse(x.start)/1000,end:Date.parse(x.end)/1000,rewards:x.gem?[{name:'камней Истока',amount:x.gem}]:[]}));
+ sources[3]='loaded';
+ const live=agendas[3].filter(x=>x.start<=now()&&x.end>now()).sort((a,b)=>a.end-b.end);
+ tile('gen','События Genshin',live.length+' сейчас',live.length?until(live[0]):'Календарь',null,links[3]);
+ if(Date.parse(data.banner.end)>Date.now())document.querySelector('.gt-gen div span').textContent='Баннер · '+data.banner.name;
+ drawAgenda()
+}).catch(()=>{sources[3]='missing';drawAgenda()});
+const jumps=[['Genshin Impact','gen/'],['Genshin · карта','gen/#map'],['Genshin · события','gen/#events'],['Мои дела','index.html'],['Деньги','money.html'],['Новости','#news'],['ZZZ · события','zzz.html#events'],['ZZZ · прогноз круток','zzz.html#pull'],['NTE · карта','nte/#map'],['Endfield · фабрика','ef/#fac']];
 games.forEach((g,i)=>{jumps.push([titles[i],paths[i]],[titles[i]+' · коды',paths[i]+'#codes'],[titles[i]+' · баннеры',paths[i]+'#'+['banner','ban','cal'][i]])});
 const palette=document.createElement('dialog');palette.className='ax';document.body.append(palette);
 palette.innerHTML='<div class="rowx"><input class="fillx" placeholder="Поиск раздела" aria-label="Поиск раздела"><button>Закрыть</button></div><div></div>';
@@ -485,7 +499,8 @@ function group(k,t,html){
  tile(k,t,'По играм','Открыть список',null)
 }
 for(const k of ['energy','codes','deadlines'])if(!cards[k])tile(k,labels[k],'Загрузка…','',null,k==='energy'?'zzz.html':null);
-Promise.all(games.map(async(g,i)=>{
+Promise.all([...games,'gen'].map(async(g,i)=>{
+ if(g==='gen'){const a=(await genAgenda).codes,marks=raw('ax-gen-marks'),n=a?.filter(k=>!marks[k]).length;return {total:a?.length,remaining:n,html:'<a href="gen/#codes">Genshin · '+(n??'нет связи')+'</a>'}}
  const d=await api(g+'/codes'),used=raw(i?g+'-codes-used':key+'_codes'),all=Array.isArray(d.list)?d.list:null,list=all?.filter(a=>!used[a.code]);
  return {total:all?.length,remaining:list?.length,html:'<a href="'+paths[i]+'#codes">'+titles[i]+' · '+(list?list.length+' '+e(list[0]?.code):'нет связи')+'</a>'}
 })).then(xs=>{

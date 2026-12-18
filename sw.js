@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v55';
+const CACHE = 'moi-dela-v56';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -48,7 +48,7 @@ const ASSETS = ['./', './index.html', './money.html', './zzz.html', './zzz-db.js
   './states.js',
                 './manifest-money.json', './offline-list.json',
                 // справочник NTE: страница и данные, без картинок
-                './nte/', './nte/index.html', './nte/app.js', './nte/manifest.json',
+                './gen/','./gen/index.html','./gen/app.js','./gen/style.css','./gen/db.json','./gen/agenda.json','./nte/', './nte/index.html', './nte/app.js', './nte/manifest.json',
                 './nte/nte-db.json', './nte/nte-guide.json', './nte/nte-gear.json',
                 './nte/nte-ru.json', './nte/nte-city.json', './nte/nte-map.json',
                 './nte/nte-awaken.json', './nte/nte-build.json', './nte/nte-skills.json',
@@ -170,7 +170,7 @@ self.addEventListener('fetch', e => {
 
   // Картинки ZZZ: кэш в приоритете (их много, они не меняются) и живут в своём
   // кэше, который не сбрасывается при обновлении сайта.
-  if (url.pathname.indexOf('/img/zzz/') !== -1 || url.pathname.indexOf('/nte/img/') !== -1 ||
+  if (url.pathname.indexOf('/img/zzz/') !== -1 || url.pathname.indexOf('/gen/img/') !== -1 || url.pathname.indexOf('/nte/img/') !== -1 ||
       url.pathname.indexOf('/ef/img/') === 0 || url.pathname.indexOf('/ef/map/') === 0) {
     e.respondWith(
       caches.open(IMG_CACHE).then(c => c.match(e.request,{ignoreSearch:url.pathname.startsWith('/nte/img/espers/')}).then(cached => cached ||
@@ -210,7 +210,7 @@ self.addEventListener('fetch', e => {
       // с запасным поиском без ?v= — и вечно отдавали design.css из предзагрузки,
       // новый облик в окне приложения не появлялся
       /\.(css|js)$/.test(url.pathname) ||
-      url.pathname.indexOf('/ef/data/') === 0 || /\/ef\/[a-z-]+\.js$/.test(url.pathname)) {
+      url.pathname === '/gen/db.json' || url.pathname.indexOf('/ef/data/') === 0 || /\/ef\/[a-z-]+\.js$/.test(url.pathname)) {
     e.respondWith(
       fetch(e.request,{signal:AbortSignal.timeout(10000)}).then(r => {
         if (r.ok) { const c2 = r.clone(); caches.open(CACHE).then(c => c.put(e.request, c2)); }
