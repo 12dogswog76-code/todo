@@ -51,31 +51,31 @@ html[data-weather=summer] #sun::before{content:"";position:absolute;left:68%;top
 #weather small{color:#aab7ca}
 #weatherBtn{display:inline-flex;align-items:center;justify-content:center}
 #weatherBtn:hover{border-color:#84f4cc}
-html[data-sec="zzz"][data-weather]{background:#0d1d30!important}
-html[data-sec="zzz"][data-weather] body::before{display:none!important;animation:none!important}
-html[data-sec="zzz"] #weather{--line:#c3e4ff26;font:14px/1.45 var(--dz-sys);box-sizing:border-box;zoom:1}
-html[data-sec="zzz"] #weatherBtn{--line:#c3e4ff35;margin-left:auto;flex:none;min-height:36px;color:#e5f2ff}
-html[data-sec="zzz"] #weatherBtn+#urgentZ:not(:empty){margin-left:0!important}
-html[data-sec="zzz"] #weatherBtn+#urgentZ+#toolsBox{margin-left:0!important}
-html[data-sec="zzz"] #weather :is(h2,h3,button){text-transform:none;letter-spacing:normal}
-html[data-sec="zzz"] #weather .control input{min-width:0}
-html[data-sec="zzz"] #weather #motionMode{max-width:60%;font-size:13px!important}
+html[data-sec]:not([data-sec="app"])[data-weather]{background:#0d1d30!important}
+html[data-sec][data-weather] body::before{display:none!important;animation:none!important}
+html[data-sec]:not([data-sec="app"]) #weather{--line:#c3e4ff26;font:14px/1.45 var(--dz-sys);box-sizing:border-box;zoom:1}
+html[data-sec]:not([data-sec="app"]) #weatherBtn{--line:#c3e4ff35;margin-left:auto;flex:none;min-height:36px;color:#e5f2ff}
+html[data-sec]:not([data-sec="app"]) #weatherBtn+#urgentZ:not(:empty){margin-left:0!important}
+html[data-sec]:not([data-sec="app"]) #weatherBtn+#urgentZ+#toolsBox{margin-left:0!important}
+html[data-sec]:not([data-sec="app"]) #weather :is(h2,h3,button){text-transform:none;letter-spacing:normal}
+html[data-sec]:not([data-sec="app"]) #weather .control input{min-width:0}
+html[data-sec]:not([data-sec="app"]) #weather #motionMode{max-width:60%;font-size:13px!important}
 html[data-sec="zzz"][data-weather=winter] .top :is(.logo,#menuBtn){position:relative}
 html[data-sec="zzz"][data-weather=winter] .top :is(.logo,#menuBtn)::after{
  content:"";position:absolute;inset:0 0 auto;height:9px;pointer-events:none;
  background:var(--snow,none) no-repeat center top;opacity:var(--cap);clip-path:inset(0 10px)
 }
 @media(max-width:1150px){
- html[data-sec="zzz"] #weatherBtn span{display:none}
- html[data-sec="zzz"] #weatherBtn{padding:8px}
+ html[data-sec]:not([data-sec="app"]) #weatherBtn span{display:none}
+ html[data-sec]:not([data-sec="app"]) #weatherBtn{padding:8px}
 }
 @media(max-width:450px){
- html[data-sec="zzz"] #weather .control{grid-template-columns:88px minmax(0,1fr) 40px}
- html[data-sec="zzz"] #weather input[type=color]{width:28px}
+ html[data-sec]:not([data-sec="app"]) #weather .control{grid-template-columns:88px minmax(0,1fr) 40px}
+ html[data-sec]:not([data-sec="app"]) #weather input[type=color]{width:28px}
 }
 /* Панель привязана к рабочей ширине ZZZ с учётом масштаба страницы. */
 @media(min-width:761px){
- html[data-sec="zzz"] #weather{right:max(16px,calc(50% - 580px));max-height:calc(100% - 94px)}
+ html[data-sec]:not([data-sec="app"]) #weather{right:max(16px,calc(50% - 580px));max-height:calc(100% - 94px)}
 }
 @media(max-width:760px){
  #weather{max-height:calc(100dvh - 30px)}
@@ -85,25 +85,73 @@ html[data-sec="zzz"][data-weather=winter] .top :is(.logo,#menuBtn)::after{
  html[data-sec="zzz"][data-weather] .top .logo #appVer{display:none}
 }
 
-/* Предпросмотр 14. Цвет стихии и выбранный фон только в колонке портрета. */
-html[data-portrait] #sheet .hart{
+/* Портреты. Цвет стихии и выбранный фон только в колонке портрета. */
+html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art){
   isolation:isolate;
   background:#0b1524!important;
 }
-html[data-portrait] #sheet .hart::before{
+html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art)::before{
   content:"";display:block!important;position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(ellipse at 38% 30%,color-mix(in srgb,var(--el) 38%,transparent),transparent 74%),var(--portrait-sky);
+  background:radial-gradient(ellipse at 38% 30%,color-mix(in srgb,var(--el,#9ed4bc) 38%,transparent),transparent 74%),var(--portrait-sky);
   opacity:var(--portrait-alpha);filter:brightness(var(--portrait-light));
 }
-html[data-portrait] #sheet .hart :is(#sun,#air){
+html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art) :is(#sun,#air){
   position:absolute;inset:0;z-index:0;pointer-events:none;
 }
-html[data-portrait] #sheet .hart #sun{
+html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art) #sun{
   background:radial-gradient(circle at 79% 11%,#fff7ca 0 11px,#ffda8880 13px,transparent 16%),radial-gradient(ellipse at 75% 0%,#ffd67755,transparent 54%);
 }
-html[data-portrait] #sheet .hart #sun::before{left:79%;top:11%;width:180%;height:auto;aspect-ratio:1}
-html[data-portrait] #sheet .hart .who{background:#0b172b99!important}
+html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art) #sun::before{left:79%;top:11%;width:180%;height:auto;aspect-ratio:1}
+html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art) .who{background:#0b172b99!important}
 html[data-portrait][data-weather=winter] #sheet .hart .who::before{
   content:"";position:absolute;inset:0 0 auto;height:9px;pointer-events:none;
   background:var(--snow,none) no-repeat center top;opacity:var(--cap);clip-path:inset(0 16px)
 }
+html[data-sec="ef"] #sheet #sheet-in .card-l .art,
+html[data-sec="nte"] #sheet #sheetIn .sh-art{
+ position:relative;isolation:isolate;background:#0b1524!important
+}
+html[data-sec="ef"] #sheet #sheet-in .card-l .art::before{display:block!important}
+html[data-portrait] #sheet :is(.sh-art,.card-l .art)>:is(#sun,#air){z-index:-1}
+html[data-portrait] #sheet :is(.sh-art,.card-l .art)::before{z-index:-2}
+html:is([data-sec="nte"],[data-sec="ef"]) .top-in #weatherBtn~.tools{margin-left:0!important}
+html[data-sec="money"] h1 #weatherBtn~#editModeBtn{margin-left:0}
+html[data-sec="todo"] .wrap>h1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+html:is([data-sec="todo"],[data-sec="money"]) #air{opacity:.55}
+html[data-sec] body.light #weatherBtn{background:#f5fbff!important;color:#163852!important}
+html[data-sec] body.light #weatherBtn svg{color:#163852}
+html[data-sec] body.light #sky{background-color:white;opacity:.1!important}
+html[data-sec][data-weather]:has(body.light){background:#f3f6fa!important}
+html[data-sec] body.light #weather{color-scheme:dark}
+html[data-sec] body.light #weather :is(select,button){color:#e6f4ff;background:#15273d}
+html[data-sec] body.light #weather button[aria-pressed=true]{background:#24404c;color:#b8ffe6}
+html:is([data-sec="nte"],[data-sec="ef"])[data-weather=winter] .top-in :is(.logo,#toolsBtn),
+html[data-sec="todo"][data-weather=winter] .addbox,html[data-sec="money"][data-weather=winter] .tabs{position:relative}
+html:is([data-sec="nte"],[data-sec="ef"])[data-weather=winter] .top-in :is(.logo,#toolsBtn)::after,
+html[data-sec="todo"][data-weather=winter] .addbox::after,html[data-sec="money"][data-weather=winter] .tabs::after{
+ content:"";position:absolute;inset:0 12px auto;height:8px;pointer-events:none;
+ background:var(--snow,none) no-repeat center top;opacity:var(--cap)
+}
+/* Сохраняем место для кнопок возврата внутри приложения. */
+@media(max-width:480px){
+ html[data-sec] :is(.top-in,.top,h1)>.dz-back{
+  font-size:0!important;gap:0;padding:0!important;width:34px;height:34px;justify-content:center;margin:0!important
+ }
+ html[data-sec] :is(.top-in,.top,h1)>.dz-back::before{content:"←";font:18px/1 var(--dz-sys)}
+ html[data-sec] .top-in #toolsBtn,html[data-sec] .top #menuBtn{
+  min-width:0!important;white-space:nowrap;font-size:12px!important;padding-inline:9px!important
+ }
+ html[data-sec] .top-in{gap:5px!important}
+ html[data-sec="money"] h1{gap:6px}
+ html[data-sec="money"] h1 #weatherBtn{order:0}
+ html[data-sec="money"] h1 #editModeBtn{order:1}
+ html[data-sec="money"] h1 .backlink{order:2}
+ html[data-sec="ef"] #opsBack:not([hidden])~#toolsBox #toolsBtn,
+ html[data-sec="nte"]:is(.dz-side,:has(body.ntepage)) .top-in #toolsBtn{
+  font-size:0!important;width:36px;padding:0!important;justify-content:center
+ }
+ html[data-sec="ef"] #opsBack:not([hidden])~#toolsBox #toolsBtn::before,
+ html[data-sec="nte"]:is(.dz-side,:has(body.ntepage)) .top-in #toolsBtn::before{content:"☰";font:18px/1 var(--dz-sys)}
+}
+html[data-sec="todo"] body.light .topbar{background:#e5edf5}
+html[data-sec="todo"] body.light .topbar button{color:#193549!important}

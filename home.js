@@ -1,8 +1,12 @@
 (()=>{
  const $=s=>document.querySelector(s);
  const doc=document.documentElement,storeKey='ax-weather';
- const home=!!$('#root');
- const portrait=!home && new URLSearchParams(location.search).get('design')==='14';
+ const section=doc.dataset.sec,home=section==='app';
+ const portrait={
+  zzz:['#modal','#sheet','open','.hart'],
+  nte:['#sheet','#sheetIn','on','.sh-head .sh-art'],
+  ef:['#sheet','#sheet-in','on','.card-l .art']
+ }[section];
  if(!$('#sky'))document.body.insertAdjacentHTML('afterbegin',`<div id="sky"></div><div id="sun"></div><canvas id="air" aria-hidden="true"></canvas>
 <div id="weather" popover="auto" role="dialog" aria-labelledby="wxTitle">
 <div class="between"><h2 id="wxTitle">Погода и фон</h2><button popovertarget="weather" popovertargetaction="hide" aria-label="Закрыть">✕</button></div>
@@ -16,7 +20,8 @@
 <div class="between end"><button id="weatherReset" class="quiet">Сбросить</button><button class="done" popovertarget="weather" popovertargetaction="hide">Готово</button></div>
 </div>`);
  if(!home){
-  $('#urgentZ').insertAdjacentHTML('beforebegin','<button id="weatherBtn" aria-label="Погода и фон" title="Погода и фон" popovertarget="weather"></button>');
+  const anchor=$({zzz:'#urgentZ',nte:'#tools',ef:'#opsBack',todo:'.wrap > h1',money:'#editModeBtn'}[section]);
+  anchor.insertAdjacentHTML(section==='todo'?'beforeend':'beforebegin','<button type="button" id="weatherBtn" aria-label="Погода и фон" title="Погода и фон" popovertarget="weather"></button>');
   $('#weather .motionRow').firstChild.textContent='Анимации';
  }
  const defaults={season:'auto',palette:'season',density:60,angle:155,light:85,topColor:'#14423e',endColor:'#142441'};
@@ -35,12 +40,24 @@
  const palettes={season:['По сезону'],sea:['Лагуна','#16534f','#16274e'],ice:['Полярный','#234563','#111832'],berry:['Сумерки','#662f46','#29204b'],amber:['Янтарь','#74482c','#3d232c'],custom:['Свой']};
  const month=()=>new Date().getMonth()===3?'rain':['winter','spring','summer','autumn'][Math.floor(((new Date().getMonth()+1)%12)/3)];
  const current=()=>w.season==='auto'?month():w.season;
- const colors=k=>k==='season'?seasonal[current()]:k==='custom'?[w.topColor,w.endColor]:palettes[k].slice(1);
+ // В сезонном режиме сохраняем оттенок раздела. Явно выбранные палитры общие.
+ const tones={nte:['#501430','#271332'],ef:['#353e0d','#0d2021'],todo:['#0b342a','#0d2032'],money:['#472310','#2b1224']};
+ function colors(k){
+  if(k!=='season')return k==='custom'?[w.topColor,w.endColor]:palettes[k].slice(1);
+  const base=seasonal[current()],tone=tones[section];
+  if(!tone)return base;
+  return base.map((c,j)=>'#'+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*.35+
+   parseInt(tone[j].slice(i,i+2),16)*.65).toString(16).padStart(2,'0')).join(''));
+ }
  const gradient=k=>'linear-gradient('+w.angle+'deg,'+colors(k).join(',')+')';
  $('#seasons').innerHTML=Object.keys(seasons).map(k=>'<button data-season="'+k+'">'+icon(k)+seasons[k]+'</button>').join('');
  $('#presets').innerHTML=Object.keys(palettes).map(k=>'<button data-palette="'+k+'"><i></i>'+palettes[k][0]+'</button>').join('');
  // Формируем снежную кромку в пикселях по ширине каждой карточки.
- const selector=home?'.game,.tilex,.event,.nc':'.top > .logo,#menuBtn'+(portrait?',#modal.open .hart .who':'');
+ const selector=home?'.game,.tilex,.event,.nc':{
+  zzz:'.top > .logo,#menuBtn,#modal.open .hart .who',
+  nte:'.top-in .logo,#toolsBtn',ef:'.top-in .logo,#toolsBox > button',
+  todo:'.addbox',money:'.tabs'
+ }[section];
  const observed=new Set();
  const sizes=new WeakMap();
  function drift(el){
@@ -89,31 +106,36 @@
  if(portrait){
   doc.dataset.portrait='weather';
   // Переносим один слой, включая при перерисовке вкладок. Второй цикл отрисовки не нужен.
-  const modal=$('#modal'),sheet=$('#sheet');
+  const modal=$(portrait[0]),sheet=$(portrait[1]);
   const observer=new ResizeObserver(()=>size());
   function attach(){
-   const next=modal.classList.contains('open')?sheet.querySelector('.hart'):null;
-   if(next===art)return;
-   if(art)observer.unobserve(art);
+   const next=modal.classList.contains(portrait[2])?sheet.querySelector(portrait[3]):null;
+   if(next===art&&canvas.isConnected)return;
+   if(art){observer.unobserve(art);swaps.disconnect()}
    art=next;
-   if(art){art.append(sun,canvas);observer.observe(art)}
+   if(art){art.prepend(sun,canvas);observer.observe(art)}
    else sky.after(sun,canvas);
+   watch();
    updateDrifts();
    size();
   }
   const swaps=new MutationObserver(attach);
-  swaps.observe(modal,{attributes:true,attributeFilter:['class']});
-  swaps.observe(sheet,{childList:true});
+  function watch(){
+   swaps.observe(modal,{attributes:true,attributeFilter:['class']});
+   swaps.observe(sheet,{childList:true});
+   if(art&&section==='nte')swaps.observe(art,{childList:true});
+  }
+  watch();
   queueMicrotask(attach);
  }
- const rnd=Math.random,flakes=Array.from({length:1280},()=>({x:rnd(),y:rnd(),z:rnd(),a:rnd()*6.28}));
+ const rnd=Math.random,flakes=Array.from({length:home?1920:1280},()=>({x:rnd(),y:rnd(),z:rnd(),a:rnd()*6.28}));
  let winterBase=0;
  let width,height,frame=0,last=0,time=0;
  function size(){
   const box=canvas.getBoundingClientRect();
   const ratio=Math.min(1.5,devicePixelRatio*box.width/Math.max(1,canvas.clientWidth));width=canvas.clientWidth; height=canvas.clientHeight;
   // Масштаб интерфейса ZZZ на широких экранах не должен уменьшать плотность снегопада.
-  winterBase=Math.min(440,box.width*box.height/9500+(art?10:30))*1.6;
+  winterBase=Math.min(440,box.width*box.height/9500+(art?10:30))*(home?2.4:1.6);
   canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);restart()
  }
  function paint(){
