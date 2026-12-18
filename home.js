@@ -13,6 +13,8 @@
 <h3>Сезон</h3><div id="seasons"></div><small id="weatherInfo"></small>
 <label class="motionRow">Анимации и 3D<select id="motionMode"><option value="on">Вкл.</option><option value="system">Как в системе</option><option value="off">Выкл.</option></select></label>
 <div class="control"><label for="density">Эффекты</label><input id="density" type="range" min="0" max="100" step="5"><output for="density"></output></div>
+<div class="motionRow"><span>Звуки погоды<br><small id="wxHint"></small></span><button type="button" id="wxAudio" aria-label="Звуки погоды" aria-pressed="false"></button></div>
+<div class="control"><label for="wxVolume">Громкость</label><input id="wxVolume" type="range" min="0" max="100" step="1"><output for="wxVolume"></output></div>
 <h3>Градиент</h3><div id="presets"></div>
 <div id="mix"><label>Верх<input type="color" id="topColor"><small></small></label><label>Низ<input type="color" id="endColor"><small></small></label></div>
 <div class="control"><label for="light">Яркость</label><input id="light" type="range" min="30" max="130" step="5"><output for="light"></output></div>
@@ -24,7 +26,7 @@
   anchor.insertAdjacentHTML(section==='todo'?'beforeend':'beforebegin','<button type="button" id="weatherBtn" aria-label="Погода и фон" title="Погода и фон" popovertarget="weather"></button>');
   $('#weather .motionRow').firstChild.textContent='Анимации';
  }
- const defaults={season:'auto',palette:'season',density:60,angle:155,light:85,topColor:'#14423e',endColor:'#142441'};
+ const defaults={sound:false,wxVolume:25,season:'auto',palette:'season',density:60,angle:155,light:85,topColor:'#14423e',endColor:'#142441'};
  let w={...defaults};try{Object.assign(w,JSON.parse(localStorage.getItem(storeKey)))}catch{}
  const seasons={auto:'Авто',winter:'Зима',spring:'Весна',summer:'Лето',autumn:'Осень',rain:'Дождь',off:'Без погоды'};
  const paths={
@@ -182,7 +184,100 @@
   cancelAnimationFrame(frame);last=performance.now();paint();
   if(!document.hidden&&animated()&&w.density&&current()!=='off')frame=requestAnimationFrame(tick)
  }
+ // Стереофон создаётся локально один раз при смене погоды.
+ function ambience(ac,k){
+  const hz=24000,n=hz*20,tau=2*Math.PI,b=ac.createBuffer(2,n,hz);
+  const rain=k==='rain',fall=k==='autumn',winter=k==='winter',spring=k==='spring';
+  const rand=(a,b)=>a+Math.random()*(b-a);
+  for(let ch=0;ch<2;ch++){
+   const out=b.getChannelData(ch);
+   let low=0,mid=0,slow=0;
+   for(let i=0;i<n;i++){
+    const x=Math.random()*2-1;
+    low+=.055*(x-low);slow+=.008*(low-slow);mid+=.37*(x-mid);
+    const t=tau*i/n,wind=.64+.2*Math.sin(3*t+.4*ch)+.13*Math.sin(7*t+1);
+    out[i]=rain?(.24*low+.13*mid+.048*x)*(.91+.08*Math.sin(t)):
+     ((low-slow)*(winter ? 0.57:.29)+(mid-low)*(fall ? 0.066:.018))*wind;
+   }
+   // Плавный стык петли.
+   for(let i=0;i<2400;i++)out[i]=out[i]*(i/2400)+out[n-2400+i]*(1-i/2400);
+  }
+  const scatter=(start,duration,pan,level,sample)=>{
+   const l=b.getChannelData(0),r=b.getChannelData(1),len=Math.floor(duration*hz);
+   const left=level*Math.sqrt(1-pan),right=level*Math.sqrt(pan);
+   for(let i=0;i<len;i++){
+    const u=i/len,v=sample(i/hz,u)*Math.sin(Math.PI*u),j=(Math.floor(start*hz)+i)%n;
+    l[j]+=left*v;r[j]+=right*v;
+   }
+  };
+  if(rain||fall||winter){
+   for(let i=0;i<(rain?640:fall?90:35);i++){
+    let f=0;const tone=rand(.16,.68);
+    scatter(rand(0,20),rain?rand(.015,.09):fall?rand(.09,.55):rand(.03,.13),Math.random(),
+     rain?rand(.04,.18):fall?rand(.04,.14):.034,(t,u)=>{
+      const x=Math.random()*2-1;f+=tone*(x-f);
+      return (rain?f:x-f)*(fall ? 0.6+.4*Math.sin(130*t):1-u);
+     });
+   }
+  }else if(spring){
+   for(const at of [1,8,15]){
+    const pitch=rand(1850,2600),pan=rand(.15,.85);
+    for(let i=0;i<3;i++)scatter(at+i*.24,rand(.1,.2),pan,.041,
+      (t,u)=>Math.sin(tau*t*(pitch+i*165+400*(1-u))));
+   }
+  }else{
+   for(let i=0;i<22;i++)scatter(i*.9,rand(.28,.65),Math.random(),.016,
+    (t,u)=>Math.sin(tau*t*(3650+90*u))*Math.pow(.5+.5*Math.sin(tau*22*t),3));
+  }
+  return b
+ }
+ const audioBtn=$('#wxAudio'),volume=$('#wxVolume'),hint=$('#wxHint');
+ let ac,master,playing,fadeTimer;
+ function sound(){
+  const k=current(),enabled=w.sound===true,level=Math.max(0,Math.min(100,+w.wxVolume||0));
+  audioBtn.disabled=volume.disabled=k==='off';
+  audioBtn.textContent=enabled?'Вкл.':'Выкл.';
+  audioBtn.setAttribute('aria-pressed',String(enabled));
+  volume.value=level;volume.nextElementSibling.textContent=level+'%';
+  hint.textContent=({winter:'Ветер и снежная крупа',spring:'Пение птиц и ветер',summer:'Трава и сверчки',autumn:'Шорох листвы',rain:'Дождь и капли'})[k]||'Выбери погоду для звука';
+  clearTimeout(fadeTimer);
+  if(!enabled||!level||k==='off'||document.hidden){
+   if(ac&&ac.state==='running'){
+    master.gain.setTargetAtTime(0,ac.currentTime,.025);
+    fadeTimer=setTimeout(()=>ac.suspend().catch(()=>{}),180);
+   }
+   return
+  }
+  try{
+   if(!ac){
+    const Context=window.AudioContext||window.webkitAudioContext;
+    ac=new Context();master=ac.createGain();master.gain.value=0;master.connect(ac.destination);
+   }
+   if(ac.state!=='running'){
+    if(!navigator.userActivation?.hasBeenActive){hint.textContent='Для звука нажми на страницу';return}
+    ac.resume().catch(()=>{hint.textContent='Браузер заблокировал звук'});
+   }
+   if(playing?.k!==k){
+    const source=ac.createBufferSource(),gain=ac.createGain();
+    source.buffer=ambience(ac,k);source.loop=true;source.loopStart=.1;
+    source.connect(gain);gain.connect(master);
+    const t=ac.currentTime;
+    if(playing){playing.gain.gain.setTargetAtTime(0,t,.09);playing.source.stop(t+.6)}
+    gain.gain.value=0;gain.gain.setTargetAtTime(1,t,.12);source.start(t,.1);
+    playing={source,gain,k}
+   }
+   master.gain.setTargetAtTime(level/100,ac.currentTime,.055);
+  }catch{hint.textContent='Звук недоступен в этом браузере'}
+ }
+ for(const evt of ['click','keydown'])addEventListener(evt,()=>{
+  if(w.sound&&(!ac||ac.state!=='running'))sound()
+ });
+ document.addEventListener('visibilitychange',sound);
+ addEventListener('pageshow',sound);
+ addEventListener('pagehide',()=>{if(ac)ac.suspend().catch(()=>{})});
+
  function apply(persist=true){
+  sound();
   const k=current();doc.dataset.weather=k;$('#sky').style.background=gradient(w.palette);$('#sky').style.filter='brightness('+w.light+'%)';
   const rgb=colors(w.palette).map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)*w.light/100));
   const brightest=Math.max(...rgb.map(([r,g,b])=>.213*r+.715*g+.072*b));
@@ -215,7 +310,8 @@
  }
  $('#weather').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.id==='weatherReset')w={...defaults};
+  if(b===audioBtn)w.sound=!w.sound;
+  else if(b.id==='weatherReset')w={...defaults};
   else if(b.dataset.season)w.season=b.dataset.season;
   else if(b.dataset.palette)w.palette=b.dataset.palette;
   else return;
@@ -223,6 +319,11 @@
  };
  $('#weather').oninput=e=>{
   const input=e.target;
+  if(input===volume){
+   w.wxVolume=+volume.value;sound();
+   try{localStorage.setItem(storeKey,JSON.stringify(w))}catch{}
+   return
+  }
   if(input.id==='motionMode')w.motion=input.value;
   else if(input.type==='color'){const pair=colors(w.palette);w.topColor=pair[0];w.endColor=pair[1];w.palette='custom';w[input.id]=input.value}
   else w[input.id]=+input.value;
