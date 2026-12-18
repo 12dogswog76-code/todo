@@ -84,3 +84,26 @@ html[data-sec="zzz"][data-weather=winter] .top :is(.logo,#menuBtn)::after{
 @media(max-width:380px){
  html[data-sec="zzz"][data-weather] .top .logo #appVer{display:none}
 }
+
+/* Предпросмотр 14. Цвет стихии и выбранный фон только в колонке портрета. */
+html[data-portrait] #sheet .hart{
+  isolation:isolate;
+  background:#0b1524!important;
+}
+html[data-portrait] #sheet .hart::before{
+  content:"";display:block!important;position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 38% 30%,color-mix(in srgb,var(--el) 38%,transparent),transparent 74%),var(--portrait-sky);
+  opacity:var(--portrait-alpha);filter:brightness(var(--portrait-light));
+}
+html[data-portrait] #sheet .hart :is(#sun,#air){
+  position:absolute;inset:0;z-index:0;pointer-events:none;
+}
+html[data-portrait] #sheet .hart #sun{
+  background:radial-gradient(circle at 79% 11%,#fff7ca 0 11px,#ffda8880 13px,transparent 16%),radial-gradient(ellipse at 75% 0%,#ffd67755,transparent 54%);
+}
+html[data-portrait] #sheet .hart #sun::before{left:79%;top:11%;width:180%;height:auto;aspect-ratio:1}
+html[data-portrait] #sheet .hart .who{background:#0b172b99!important}
+html[data-portrait][data-weather=winter] #sheet .hart .who::before{
+  content:"";position:absolute;inset:0 0 auto;height:9px;pointer-events:none;
+  background:var(--snow,none) no-repeat center top;opacity:var(--cap);clip-path:inset(0 16px)
+}

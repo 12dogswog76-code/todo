@@ -2,6 +2,7 @@
  const $=s=>document.querySelector(s);
  const doc=document.documentElement,storeKey='ax-weather';
  const home=!!$('#root');
+ const portrait=!home && new URLSearchParams(location.search).get('design')==='14';
  if(!$('#sky'))document.body.insertAdjacentHTML('afterbegin',`<div id="sky"></div><div id="sun"></div><canvas id="air" aria-hidden="true"></canvas>
 <div id="weather" popover="auto" role="dialog" aria-labelledby="wxTitle">
 <div class="between"><h2 id="wxTitle">Погода и фон</h2><button popovertarget="weather" popovertargetaction="hide" aria-label="Закрыть">✕</button></div>
@@ -39,7 +40,7 @@
  $('#seasons').innerHTML=Object.keys(seasons).map(k=>'<button data-season="'+k+'">'+icon(k)+seasons[k]+'</button>').join('');
  $('#presets').innerHTML=Object.keys(palettes).map(k=>'<button data-palette="'+k+'"><i></i>'+palettes[k][0]+'</button>').join('');
  // Формируем снежную кромку в пикселях по ширине каждой карточки.
- const selector=home?'.game,.tilex,.event,.nc':'.top > .logo,#menuBtn';
+ const selector=home?'.game,.tilex,.event,.nc':'.top > .logo,#menuBtn'+(portrait?',#modal.open .hart .who':'');
  const observed=new Set();
  const sizes=new WeakMap();
  function drift(el){
@@ -83,13 +84,36 @@
  const motion=()=>w.motion||(inApp?'on':'system');
  const animated=()=>motion()==='on'||(motion()==='system'&&!reduce.matches);
  const canvas=$('#air'),ctx=canvas.getContext('2d'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
+ const sun=$('#sun'), sky=$('#sky');
+ let art=null;
+ if(portrait){
+  doc.dataset.portrait='weather';
+  // Переносим один слой, включая при перерисовке вкладок. Второй цикл отрисовки не нужен.
+  const modal=$('#modal'),sheet=$('#sheet');
+  const observer=new ResizeObserver(()=>size());
+  function attach(){
+   const next=modal.classList.contains('open')?sheet.querySelector('.hart'):null;
+   if(next===art)return;
+   if(art)observer.unobserve(art);
+   art=next;
+   if(art){art.append(sun,canvas);observer.observe(art)}
+   else sky.after(sun,canvas);
+   updateDrifts();
+   size();
+  }
+  const swaps=new MutationObserver(attach);
+  swaps.observe(modal,{attributes:true,attributeFilter:['class']});
+  swaps.observe(sheet,{childList:true});
+  queueMicrotask(attach);
+ }
  const rnd=Math.random,flakes=Array.from({length:1280},()=>({x:rnd(),y:rnd(),z:rnd(),a:rnd()*6.28}));
  let winterBase=0;
  let width,height,frame=0,last=0,time=0;
  function size(){
-  const ratio=Math.min(1.5,devicePixelRatio*innerWidth/Math.max(1,canvas.clientWidth));width=canvas.clientWidth; height=canvas.clientHeight;
+  const box=canvas.getBoundingClientRect();
+  const ratio=Math.min(1.5,devicePixelRatio*box.width/Math.max(1,canvas.clientWidth));width=canvas.clientWidth; height=canvas.clientHeight;
   // Масштаб интерфейса ZZZ на широких экранах не должен уменьшать плотность снегопада.
-  winterBase=Math.min(440,innerWidth*innerHeight/9500+30)*1.6;
+  winterBase=Math.min(440,box.width*box.height/9500+(art?10:30))*1.6;
   canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);restart()
  }
  function paint(){
@@ -141,13 +165,18 @@
   const rgb=colors(w.palette).map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)*w.light/100));
   const brightest=Math.max(...rgb.map(([r,g,b])=>.213*r+.715*g+.072*b));
   $('#sky').style.opacity=Math.min(1,100/Math.max(1,brightest));
+  if(portrait){
+   doc.style.setProperty('--portrait-sky',gradient(w.palette));
+   doc.style.setProperty('--portrait-light',w.light+'%');
+   doc.style.setProperty('--portrait-alpha',sky.style.opacity);
+  }
   doc.dataset.motion=animated()?'on':'off';
   if(!animated())resetTilt();
   $('#motionMode').value=motion();
   updateDrifts();
   doc.style.setProperty('--cap',w.density?Math.min(.95,w.density/85):0);
   doc.toggleAttribute('data-lit',w.density>0);
-  $('#sun').style.opacity=k==='summer'?w.density/100:0;
+  sun.style.opacity=k==='summer'?w.density/100:0;
   $('#weatherBtn').innerHTML=icon(k)+'<span>'+seasons[k]+'</span>';
   $('#weatherInfo').textContent=(w.season==='auto'?'По календарю · ':'Вручную · ')+seasons[k]+(animated()?'':' · Без движения');
   $('#density').disabled=k==='off';
