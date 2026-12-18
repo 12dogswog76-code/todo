@@ -83,17 +83,21 @@
  const motion=()=>w.motion||(inApp?'on':'system');
  const animated=()=>motion()==='on'||(motion()==='system'&&!reduce.matches);
  const canvas=$('#air'),ctx=canvas.getContext('2d'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
- const rnd=Math.random,flakes=Array.from({length:360},()=>({x:rnd(),y:rnd(),z:rnd(),a:rnd()*6.28}));
+ const rnd=Math.random,flakes=Array.from({length:1280},()=>({x:rnd(),y:rnd(),z:rnd(),a:rnd()*6.28}));
+ let winterBase=0;
  let width,height,frame=0,last=0,time=0;
  function size(){
   const ratio=Math.min(1.5,devicePixelRatio*innerWidth/Math.max(1,canvas.clientWidth));width=canvas.clientWidth; height=canvas.clientHeight;
+  // Масштаб интерфейса ZZZ на широких экранах не должен уменьшать плотность снегопада.
+  winterBase=Math.min(440,innerWidth*innerHeight/9500+30)*1.6;
   canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);restart()
  }
  function paint(){
   ctx.clearRect(0,0,width,height);
   const k=current(),winter=k==='winter',leaf=k==='autumn',summer=k==='summer',rain=k==='rain';
   if(k==='off'||!w.density)return;
-  const count=Math.min(flakes.length,Math.round((width*height/9500+30)*w.density/55*(rain?1.55:winter?1:.32)));
+  const count=winter ? Math.round(winterBase*w.density/55)
+    : Math.min(360,Math.round((width*height/9500+30)*w.density/55*(rain?1.55:.32)));
   for(let i=0;i<count;i++){
    const {x,y,z,a}=flakes[i],t=time*(.55+z*.75);
    if(rain){
