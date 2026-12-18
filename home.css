@@ -47,7 +47,7 @@ button,input,select{font-family:inherit}
 @media(max-width:1100px){#gameGrid{grid-template-columns:1fr 1fr}}
 @media(max-width:620px){#gameGrid{grid-template-columns:1fr}}
 .g3{--accent:#ffdf9e;--tone:#245974}.game.gt-gen{--tone:#245974;--accent:#ffdf9e}
-.game.gt-gen .gt-art{position:absolute;height:106%;width:100%;object-fit:contain;right:0;top:-7%;mask-image:linear-gradient(black 68%,transparent 96%)}
+.game.gt-gen img.gt-art{object-fit:cover;object-position:center 20%;width:100%;height:100%;top:0;right:0;max-height:none;mask-image:linear-gradient(black 54%,transparent 90%)}
 .g0{--tone:#216559;--accent:#85f3cb}.g1{--tone:#75405d;--accent:#f7aedd}.g2{--tone:#566144;--accent:#e5ef93}
 .game{--c:var(--accent)}
 .game .gt-new{position:absolute;right:16px;top:17px}
