@@ -472,7 +472,7 @@ energy();setInterval(()=>{if(!document.hidden)energy()},600000);
 delete covers.gen;
 const genAgenda=get('gen/agenda.json');
 genAgenda.then(data=>{
- if(/^[a-z0-9_]+$/.test(data.cover)&&Date.parse(data.banner.end)>Date.now())covers.gen='gen/img/'+data.cover+'.webp';else delete covers.gen;
+ if(/^[a-z0-9_]+$/.test(data.cover)&&Date.parse(data.banner.end)>Date.now())covers.gen='gen/img/'+(data.art?'art_':'')+data.cover+'.webp';else delete covers.gen;
  bannersArt();
  const completed=raw('ax-gen-marks',{});
  agendas[3]=data.events.filter(x=>!completed['ev'+x.name+x.start]).map(x=>({g:3,n:x.name,start:Date.parse(x.start)/1000,end:Date.parse(x.end)/1000,rewards:x.gem?[{name:'камней Истока',amount:x.gem}]:[]}));
@@ -572,3 +572,4 @@ function checkCalendars(){
 document.addEventListener('visibilitychange',checkCalendars);
 setInterval(checkCalendars,60000);
 })();
+
