@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v4';
+const APP_VER='v5';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -26,11 +26,25 @@ function grid(){
 function ru(s){return String(s).replaceAll('&gt;','›').replaceAll('Anything','Любой').replaceAll('Level','Уровень').replaceAll(' or ',' или ').replaceAll('CRIT Rate','Шанс крита').replaceAll('CRIT DMG','Крит. урон').replaceAll('ATK','Сила атаки').replaceAll('DEF','Защита').replaceAll(' DMG Bonus',' урон').replaceAll(' DMG',' урон').replaceAll('Healing Bonus','Бонус лечения').replace(/\bEM\b/g,'Мастерство стихий').replaceAll('ER%','Восст. энергии %').replace(/Pyro|Hydro|Geo|Electro|Dendro|Anemo|Cryo/g,k=>({Pyro:'Пиро',Hydro:'Гидро',Geo:'Гео',Electro:'Электро',Dendro:'Дендро',Anemo:'Анемо',Cryo:'Крио'})[k]).replaceAll('Crit DMG','Крит. урон').replaceAll('Crit Rate','Шанс крита').replaceAll('Normal Attack','Обычная атака').replaceAll('Burst','Взрыв стихии').replaceAll('Skill','Элементальный навык').replaceAll('Elemental Mastery','Мастерство стихий').replaceAll('Energy Recharge','Восст. энергии')}
 function guide(x){
  const b=x.builds[build];if(!b)return empty;
- return '<div class="row">'+(x.builds.length>1?x.builds.map((v,i)=>button('build',i,v.pryd?'Prydwen':'Genshin Builds · '+(i+1-Number(!!x.builds[0].pryd)),i===build)).join(''):'')+'</div>'+
- (Object.keys(b.stats).length?'<section class="panel"><h2>Характеристики</h2>'+Object.entries({sands:'Часы',goblet:'Кубок',circlet:'Корона'}).map(([k,n])=>row(n,ru((b.stats[k]||[]).join(' / ')))).join('')+row('Доп. статы',ru(b.priority.join(' › ')))+row('Таланты',ru(b.talents.join(' › ')))+'</section>':'<small>Приоритеты характеристик пока не опубликованы.</small>')+
- '<section class="panel"><h2>Оружие · по приоритету</h2>'+b.weapons.map((n,i)=>weaponInfo(n,null,(i+1)+'. ')).join('')+'</section><section class="panel"><h2>Артефакты</h2>'+b.sets.map(a=>'<div class="combo">'+(a.length>2?'<small>Выбери два бонуса</small>':'')+a.map(n=>setInfo(n,a.length===1&&!n.endsWith(' set')?'4 предмета':'2 предмета')).join('')+'</div>').join('')+'</section>'+
- '<div>'+(b.pryd?link('https://www.prydwen.gg/genshin-impact/characters/'+x.slug.replaceAll('_','-'),'Сборка Prydwen'):link('https://genshin-builds.com/ru/character/'+x.slug,'Гайд Genshin Builds'))+'</div>'
+ const alt=b.pryd?x.builds.find(v=>!v.pryd):null;
+ const pryd=link('https://www.prydwen.gg/genshin-impact/characters/'+x.slug.replaceAll('_','-'),'Prydwen');
+ const gb=link('https://genshin-builds.com/ru/character/'+x.slug,'Genshin Builds');
+ const use=x.usage;
+ const section=(name,body,backup=false)=>body?'<section class="panel"><h2>'+name+(backup?' · Genshin Builds':'')+'</h2>'+body+'</section>':'';
+ const list=(name,v)=>v?.length?row(name,ru(v.join(' › '))):'';
+ const attrs=v=>Object.entries({sands:'Часы',goblet:'Кубок',circlet:'Корона'}).map(([k,n])=>v.stats?.[k]?.length?row(n,ru(v.stats[k].join(' / '))):'').join('')+list('Доп. статы',v.priority)+list('Таланты',v.talents);
+ const ws=b.weapons.length?b.weapons:alt?.weapons||[],sets=b.sets.length?b.sets:alt?.sets||[];
+ const supplement=alt?{stats:Object.fromEntries(Object.entries(alt.stats).filter(([k])=>!b.stats?.[k]?.length)),priority:b.priority.length?[]:alt.priority,talents:b.talents.length?[]:alt.talents}:null;
+ const buttons=x.builds.map((v,i)=>button('build',i,v.pryd?'Prydwen'+(v.verified&&v.verified!==db.prydDate?' · '+v.verified:''):'Genshin Builds'+(x.builds.filter(t=>!t.pryd).length>1?' · '+(i+1-Number(!!x.builds[0].pryd)):''),i===build)).join('');
+ return '<div class="row">'+(x.builds.length>1?buttons:'<b>Сборка · Genshin Builds</b>')+'</div>'+
+ section('Характеристики',attrs(b))+
+ (supplement?section('Дополнительные ориентиры',attrs(supplement),true):'')+
+ section('Оружие · по приоритету',ws.map((n,i)=>weaponInfo(n,null,(i+1)+'. ')).join(''),!b.weapons.length)+
+ section('Артефакты',sets.map(a=>'<div class="combo">'+(a.length>2?'<small>Выбери два бонуса</small>':'')+a.map(n=>setInfo(n,a.length===1&&!n.endsWith(' set')?'4 предмета':'2 предмета')).join('')+'</div>').join(''),!b.sets.length)+
+ (use?fold('Что экипируют игроки · Prydwen','<small>Доля открытых профилей Enka · '+esc(use.date)+'</small>'+use.weapons.map(([n,v])=>weaponInfo(n,null,v+'% · ')).join('')+use.sets.map(([n,v])=>setInfo(n,v+'%')).join('')):'')+
+ '<div class="row">'+(b.pryd?pryd+gb:gb+(x.pryd?pryd:''))+'</div>'
 }
+
 function roster(){return db.agents.filter(x=>marks['plan'+x.slug])}
 function render(){
  document.body.dataset.page=page;
@@ -70,9 +84,9 @@ function calc(){
 }
 function account(){
  const p=profile;
- let s='<section class="panel"><h2>Открытый профиль по UID</h2><p>Разреши показ персонажей в боевой хронике HoYoLAB. Если список закрыт, доступна только витрина из профиля игры. Смола и личные бои требуют входа.</p><div class="row"><input id="uid" aria-label="UID" inputmode="numeric" placeholder="UID" maxlength="10" value="'+esc(p?.uid)+'"><button id="byUid">Загрузить по UID</button></div></section><section class="panel"><div class="line"><h2>Боевая хроника</h2>'+link(hoyo,'Открыть HoYoLAB')+'</div>';
+ let s='<section class="panel"><h2>Загрузка по UID</h2><p>Открытый профиль берётся из HoYoLAB или витрины Enka. Для витрины добавь героев в профиль игры и включи показ характеристик. Личный профиль загружается только на этом устройстве.</p><div class="row"><input id="uid" aria-label="UID" inputmode="numeric" placeholder="UID" maxlength="10" value="'+esc(p?.uid)+'"><button id="byUid">Открытый профиль</button><button id="personalUid">Мой UID</button></div><small>«Мой UID» проверяет выбранный аккаунт в HoYoLAB через расширение 2.7.5 или читает локальный снимок в приложении.</small></section><section class="panel"><div class="line"><h2>Боевая хроника</h2>'+link(hoyo,'Открыть HoYoLAB')+'</div>';
  if(p)s+=row('Последний снимок',fmt(p.at))+row('Персонажи',p.list.length)+row('Смола на момент снимка',p.resin??'—')+row('Ранг приключений',p.level??'—')+row('Достижения',p.achievements??'—')+row('Витая Бездна',p.abyss||'—')+row('Источник',p.partial?'Только витрина':p.source?'Публичная хроника':'Личный профиль');
- else s+='<p>Войди в HoYoLAB в Chrome. На странице AlexTask /gen нажми «Синхронизировать» с расширением 2.7.4.</p>';
+ else s+='<p>Войди в HoYoLAB в Chrome. На странице AlexTask /gen нажми «Синхронизировать» с расширением 2.7.5.</p>';
  return s+'<div class="row"><button id="sync">Синхронизировать</button><button id="import">Импорт JSON</button><input id="file" type="file" accept=".json" hidden>'+(p?'<button id="forget">Отвязать</button>':'')+'</div>'+(window.chrome?.webview?'':'<p><label><input id="genAuto" type="checkbox" '+(read('auto',false)?'checked':'')+'> Повторять каждые 6 часов, пока работает Chrome</label><br><small>Изменения применятся при синхронизации. По умолчанию выбран активный профиль HoYoLAB, затем Европа.</small></p>')+'<p id="syncStatus"  role="status" class="dim"></p><small>Профиль хранится локально. Для переноса на другое устройство выбери файл Загрузки / alextask-collect / genshin.json.</small></section>'
 }
 function go(k){if(!Object.hasOwn(pages,k))return;dlg.close();menu(false);page=k;teamHero='';q='';filter='Все';history.replaceState(null,'','#'+k);render();scrollTo(0,0)}
@@ -100,10 +114,11 @@ document.addEventListener('click',e=>{
  else if(b.id==='import')return $('#file').click();
  else if(b.id==='forget'){
   if(!confirm('Удалить локальный профиль и историю снимков?'))return;
+  if(personalRequest){clearTimeout(personalRequest.timer);personalRequest=null;busy=false}
   profile=null;save('auto',false);save('account',null);save('history',[]);save('ignore',Date.now())
  }else if(b.id==='sync'){
   if(window.chrome?.webview){window.chrome.webview.postMessage('ax-gen?');return statusText('Читаю последний файл расширения. Для свежего снимка запусти синхронизацию в Chrome.')}
-  return statusText(document.documentElement.dataset.genExtension?'Запрос в HoYoLAB…':'Нужно расширение AlexTask 2.7.4 в Chrome. После его перезагрузки обнови страницу.')
+  return statusText(document.documentElement.dataset.genExtension?'Запрос в HoYoLAB…':'Нужно расширение AlexTask 2.7.5 в Chrome. После его перезагрузки обнови страницу.')
  }else return;
  render()
 });
@@ -134,7 +149,7 @@ function receive(p,manual=false){
 }
 addEventListener('ax-gen-result',e=>{try{receive(JSON.parse(e.detail))}catch{statusText('Ошибка импорта')}});
 if(window.chrome?.webview){
- chrome.webview.addEventListener('message',e=>{if(typeof e.data==='string'&&e.data.startsWith('ax-gen:'))try{receive(JSON.parse(e.data.slice(7)))}catch{statusText('Не удалось прочитать снимок')}});
+ chrome.webview.addEventListener('message',e=>{if(typeof e.data==='string'&&e.data.startsWith('ax-gen:'))try{const data=JSON.parse(e.data.slice(7));if(personalRequest)finishPersonal(personalRequest.uid,data);else receive(data)}catch{statusText('Не удалось прочитать снимок')}});
  chrome.webview.postMessage('ax-gen?')
 }
 let worker='…',busy=false,teamHero='',tierEl='',clock;
@@ -313,14 +328,41 @@ function statusText(t){
  busy=false;updateBar()
 }
 const apiRoot='https://api.alextask.ru/api/';
+let personalRequest=null;
+function personalUID(){
+ const uid=$('#uid').value.trim();
+ if(!/^[1-9]\d{8,9}$/.test(uid))return statusText('UID должен содержать 9 или 10 цифр');
+ if(busy)return;
+ if(!window.chrome?.webview&&document.documentElement.dataset.genPersonal!=='1'){
+  return localUID(uid,'Для обновления войди в HoYoLAB с расширением 2.7.5 или импортируй JSON.')
+ }
+ busy=true;updateBar();$('#syncStatus').textContent='Проверяю личный профиль…';
+ personalRequest={uid,timer:setTimeout(()=>finishPersonal(uid,{error:'Хроника не ответила.'}),window.chrome?.webview?8000:115000)};
+ if(window.chrome?.webview)window.chrome.webview.postMessage('ax-gen?')
+}
+function localUID(uid,message){
+ if(profile?.uid===uid&&!profile.source){
+  statusText('Сохранён личный снимок от '+fmt(profile.at)+' · '+profile.list.length+' персонажей. '+message)
+ }else statusText(message)
+}
+function finishPersonal(uid,data){
+ if(!personalRequest||personalRequest.uid!==uid)return;
+ clearTimeout(personalRequest.timer);personalRequest=null;
+ if(data?.error||data?.uid!==uid)return localUID(uid,data?.error||'UID локального снимка не совпадает. Обнови его через расширение.');
+ if(profile?.uid===uid&&!profile.source&&profile.at>=data.at)return localUID(uid,'Более свежего снимка нет.');
+ receive(data,true)
+}
+addEventListener('ax-gen-personal',e=>{
+ try{const {uid,data}=JSON.parse(e.detail);finishPersonal(uid,data)}catch{}
+});
 async function loadUID(){
  const uid=$('#uid').value.trim();if(!/^[1-9]\d{8,9}$/.test(uid))return statusText('UID должен содержать 9 или 10 цифр');
  if(busy)return;busy=true;updateBar();$('#syncStatus').textContent='Запрашиваю открытую хронику…';
  try{
  const p=await (await fetch(apiRoot+'gen/uid/'+uid,{signal:AbortSignal.timeout(32000)})).json();
- if(p.error)return statusText(p.error);
+ if(p.error)return localUID(uid,p.error+' Для своего аккаунта нажми «Мой UID».');
  if(p.uid!==uid)return statusText('Ответ не соответствует UID');
- if(profile?.uid===uid&&!profile.source)return statusText('Уже есть личная хроника. Обнови её через расширение.');
+ if(profile?.uid===uid&&!profile.source)return statusText('Доступна личная хроника. Для обновления нажми «Мой UID».');
  if(profile?.uid===uid&&!profile.partial&&p.partial)return statusText('Получена только витрина. Полный профиль сохранён.');
  for(const h of p.list)if(!h.name)h.name=db.heroIds[h.id]||'Герой '+h.id;
  receive(p,true)
@@ -344,6 +386,7 @@ function interact(b,d){
   box.querySelectorAll('.effect').forEach((t,i)=>t.hidden=i!==Number(d.refine));
   return true
  }
+ if(b.id==='personalUid'){personalUID();return true}
  if(b.id==='byUid'){loadUID();return true}
  if('fav'in d){const k='fav'+d.fav;marks[k]=!marks[k];save('marks',marks);b.setAttribute('aria-pressed',String(marks[k]));b.textContent=marks[k]?'★':'☆';return true}
  if(d.te){tierEl=d.te==='all'?'':d.te;render();return true}
