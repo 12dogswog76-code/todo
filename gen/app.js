@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v7';
+const APP_VER='v8';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -24,21 +24,113 @@ function grid(){
  $('#grid').innerHTML=arr.map(x=>'<button class="char '+(profile&&!profile.partial&&!mine(x)?'absent':'')+'" data-hero="'+x.slug+'" style="--tone:'+tones[x.element]+'"><img class="tileArt" alt="" loading="lazy" decoding="async" src="img/'+esc(x.art||x.slug+'.webp')+'"><span class="star">'+elementIcon(x.element)+x.rare+' ★</span>'+(marks['fav'+x.slug]?'<span class="favMark">★</span>':'')+'<span class="nameplate"><b>'+esc(x.name.replace(/ \(.*\)$/,''))+'</b><small>'+esc(x.element)+' · '+esc(x.weapon)+'</small>'+(mine(x)?'<span class="lv">Ур. '+esc(mine(x).level)+' · C'+esc(mine(x).rank??'—')+'</span>':'')+'</span></button>').join('')||(filter==='Мои'&&!profile?pageBtn('profile'):empty)
 }
 function ru(s){return String(s).replaceAll('&gt;','›').replaceAll('Anything','Любой').replaceAll('Level','Уровень').replaceAll(' or ',' или ').replaceAll('CRIT Rate','Шанс крита').replaceAll('CRIT DMG','Крит. урон').replaceAll('ATK','Сила атаки').replaceAll('DEF','Защита').replaceAll(' DMG Bonus',' урон').replaceAll(' DMG',' урон').replaceAll('Healing Bonus','Бонус лечения').replace(/\bEM\b/g,'Мастерство стихий').replaceAll('ER%','Восст. энергии %').replace(/Pyro|Hydro|Geo|Electro|Dendro|Anemo|Cryo/g,k=>({Pyro:'Пиро',Hydro:'Гидро',Geo:'Гео',Electro:'Электро',Dendro:'Дендро',Anemo:'Анемо',Cryo:'Крио'})[k]).replaceAll('Crit DMG','Крит. урон').replaceAll('Crit Rate','Шанс крита').replaceAll('Normal Attack','Обычная атака').replaceAll('Burst','Взрыв стихии').replaceAll('Skill','Элементальный навык').replaceAll('Elemental Mastery','Мастерство стихий').replaceAll('Energy Recharge','Восст. энергии')}
+// Справочник 5★ +20. https://genshin-impact.pro/artefakty/
+function mainValue(v){
+ return ru(v).replaceAll('Healing%','Бонус лечения').replaceAll('DMG%','Бонус урона').replace(/Шанс крит\. попадания|Шанс крита|Крит\. урон|Бонус лечения|Восст\. энергии|Мастерство стихий|Бонус физ\. урона|Бонус \S+ урона|(?:Анемо|Гео|Гидро|Пиро|Крио|Электро|Дендро) урон%?|Бонус урона|Сила атаки%?|Защита%?|HP%?/g,k=>{
+  const label=k.replace(/%$/,'');
+  const value=({'Шанс крита':'31,1%','Шанс крит. попадания':'31,1%','Крит. урон':'62,2%','Бонус лечения':'35,9%','Восст. энергии':'51,8%','Мастерство стихий':'187','Бонус физ. урона':'58,3%','Защита':'58,3%'})[label]||'46,6%';
+  return label+' '+value
+ })
+}
+function goals(x,b){
+ const a=mine(x),rows=[],notes=[],refs=[];
+ function goal(key,title,min,max=min,unit='%'){
+  const current=a?.stats?.find(([n])=>n===key)?.[1];
+  const val=parseFloat(String(current).replace(/\s/g,'').replace(',','.'));
+  const num=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});
+  const gap=Number.isFinite(val)?Math.max(0,min-val):null;
+  rows.push('<div class="goal"><span>'+title+'</span><b>'+num(min)+(max>min?'–'+num(max):'')+unit+'</b>'+(gap==null?'':'<small>'+'Сейчас '+num(val)+unit+'<br>'+(gap>.04?'Нужно ещё '+num(gap)+(unit?' п. п.':''):'Достигнуто')+'</small>')+'</div>')
+ }
+ const sets=new Map();
+ for(const g of a?.gear||[]){const n=relicSet(g)?.name;if(n)sets.set(n,(sets.get(n)||0)+1)}
+ const crit=/CRIT DMG|Крит\. урон/i.test((b.stats.circlet||[]).join(' '))||(!b.stats.circlet&&b.priority.some(v=>/крит|crit/i.test(v)));
+ const support=['chevreuse','baizhu','dahlia','nilou'].includes(x.slug)&&b.stats.circlet?.[0]?.startsWith('HP');
+ if(crit&&!support){
+  const buffs={'Охотник Сумеречного двора':[36,'при трёх изменениях HP за 5 с'],'Обсидиановый фолиант':[40,'после расхода очков Ночного духа'],'Заблудший в метели':[40,'по замороженной цели'],'Эпохальное пришествие':[20,'для Крио урона со Звёздной искрой']};
+  const active=Object.keys(buffs).find(k=>sets.get(k)>=4);
+  const proposed=b.sets[0]?.length===1&&buffs[b.sets[0][0]]?b.sets[0][0]:null;
+  const bonus=active?buffs[active][0]:0;
+  goal('Шанс крит. попадания','Шанс крита',Math.min(70,100-bonus));
+  goal('Крит. урон','Крит. урон',140);
+  notes.push('Стартовый ориентир для крит-сборки · 70% / 140%. Бонусы оружия и команды в бою не учтены.');
+  if(active||proposed){
+   const set=active||proposed,[extra,when]=buffs[set];
+   notes.push(set+' · '+(sets.get(set)||0)+'/4. '+(active?'Прибавка ':'При четырёх предметах прибавка ')+extra+'% к шансу крита '+when+'. Для 100% в бою хватит '+(100-extra)+'% вне боя.')
+  }
+  refs.push(link('https://www.hoyolab.com/article/3387747','Ориентир по критам'))
+ }
+ if(x.slug==='neuvillette'){
+  goal('Макс. HP','HP',30000,35000,'');
+  const amber=a?.weapon==='Прототип: Янтарь'&&Number(a.refine)===5;
+  const tome=a?.weapon==='Обряд вечного течения'&&Number(a.refine)===1;
+  if(amber||tome){
+   goal('Восстановление энергии','Восст. энергии',100,amber?125:130);
+   notes.push('Восстановление с '+(amber?'«Янтарём» R5':'«Обрядом» R1')+' · два навыка за ротацию, без Фишль и Фурины.');
+   refs.push(link('https://keqingmains.com/ru/q/neuvillette/','KQM'))
+  }else{
+   goal('Восстановление энергии','Восст. энергии',130,145);
+   notes.push('Со вторым Гидро ориентир по восстановлению снижается до 120–130%.')
+  }
+  refs.push(link('https://wotpack.ru/nevillet-v-genshin-impact-luchshij-bild/','Wotpack'))
+ }
+ if(x.slug==='chevreuse'||x.slug==='furina'){
+  goal('Макс. HP','HP для пассивного навыка',40000,40000,'');
+  refs.push(link(x.slug==='chevreuse'?'https://keqingmains.com/ru/q/chevreuse/':'https://keqingmains.com/q/furina-quickguide/','KQM'))
+ }
+ if(x.slug==='nahida'){
+  goal('Мастерство стихий','Мастерство стихий',900,1000,'');
+  notes.push('Для Нахиды вне поля, если у неё самое высокое мастерство в отряде.');
+  refs.push(link('https://keqingmains.com/q/nahida-quickguide/','KQM'))
+ }
+ if(x.slug==='baizhu'||x.slug==='dahlia'||x.slug==='nilou'){
+  const threshold={baizhu:50000,dahlia:40000,nilou:74445}[x.slug];
+  goal('Макс. HP','HP · предел бонуса',threshold,threshold,'');
+  notes.push('Верхний предел пассивного навыка. Прибавки команды могут закрыть часть цели.');
+  refs.push(button('sub','Таланты и созвездия','Таланты'))
+ }
+ if(!rows.length&&x.base90){
+  const base=x.base90;
+  const w=db.weapons.find(t=>t.name===b.weapons[0]);
+  const top=w?.levels?.at(-1);
+  const bonus=k=>base.bonus==='FIGHT_PROP_'+k?base.value:0;
+  const extra=k=>w?.stat?.replace(/%$/,'')===k?parseFloat(String(top?.[2]).replace(',','.'))||0:0;
+  const mains=['sands','goblet','circlet'].map(k=>ru(b.stats[k]?.[0]||'').split(/ \/ | › | или | = /)[0]);
+  const n=k=>mains.filter(t=>t.replace(' (Любой)','')===k).length;
+  const target=(key,label,value,unit='')=>{value=Math.round(value);goal(key,label,value,value,unit)};
+  if(n('Защита%'))target('Защита','Защита',base.defense*(1+bonus('DEFENSE_PERCENT')+.583*n('Защита%')+extra('Защита')/100));
+  if(n('HP%'))target('Макс. HP','HP',base.hp*(1+bonus('HP_PERCENT')+(.466*n('HP%'))+extra('HP')/100)+4780);
+  if(n('Сила атаки%')&&top)target('Сила атаки','Сила атаки',(base.attack+top[1])*(1+bonus('ATTACK_PERCENT')+.466*n('Сила атаки%')+extra('Сила атаки')/100)+311);
+  if(n('Мастерство стихий'))target('Мастерство стихий','Мастерство стихий',bonus('ELEMENT_MASTERY')+187*n('Мастерство стихий')+extra('Мастерство стихий'));
+  if(n('Восст. энергии'))target('Восстановление энергии','Восст. энергии',100+bonus('CHARGE_EFFICIENCY')*100+51.8+extra('Восст. энергии'),'%');
+  if(n('Шанс крита')||n('Шанс крит. попадания'))goal('Шанс крит. попадания','Шанс крита',Math.round((5+bonus('CRITICAL')*100+31.1+extra('Шанс крит. попадания'))*10)/10);
+  if(n('Бонус лечения'))goal('Бонус лечения','Бонус лечения',35.9,35.9);
+  notes.push('Расчёт AlexTask · '+(w?w.name+' ур. 90, ':'')+'первый вариант каждого основного стата 5★ +20. Без доп. статов, эффектов оружия и наборов.');
+  refs.push(link('https://genshin-impact.pro/artefakty/','Статы артефактов'))
+ }
+
+ return rows.length?'<section class="panel goals"><h2>Ориентиры вне боя · ур. 90</h2><div class="goalGrid">'+rows.join('')+'</div>'+notes.map(t=>'<small>'+esc(t)+'</small>').join('')+fold('Источники',refs.join(' '))+'</section>':''
+}
+
 function guide(x){
- const b=x.builds[build];if(!b)return empty;
+ const selected=x.builds[build];if(!selected)return empty;
+ const b=Object.keys(selected.stats).length?selected:{...selected,stats:x.builds.find(t=>Object.keys(t.stats).length)?.stats||{}};
  const alt=b.pryd?x.builds.find(v=>!v.pryd):null;
  const pryd=link('https://www.prydwen.gg/genshin-impact/characters/'+x.slug.replaceAll('_','-'),'Prydwen');
  const gb=link('https://genshin-builds.com/ru/character/'+x.slug,'Genshin Builds');
  const use=x.usage;
  const section=(name,body,backup=false)=>body?'<section class="panel"><h2>'+name+(backup?' · Genshin Builds':'')+'</h2>'+body+'</section>':'';
- const list=(name,v)=>v?.length?row(name,ru(v.join(' › '))):'';
- const attrs=v=>Object.entries({sands:'Часы',goblet:'Кубок',circlet:'Корона'}).map(([k,n])=>v.stats?.[k]?.length?row(n,ru(v.stats[k].join(' / '))):'').join('')+list('Доп. статы',v.priority)+list('Таланты',v.talents);
+ const list=(name,v)=>v?.length?row(name,ru(v.join(' › ')).replaceAll('››','›')):'';
+ const secondary=v=>v.map(t=>{
+  const label=ru(t),value={'Крит. урон':'7,8%','Шанс крит. попадания':'3,9%','Мастерство стихий':'23','Восст. энергии':'6,5%','Сила атаки%':'5,8%','Сила атаки':'19','HP%':'5,8%','HP':'299','Защита%':'7,3%','Защита':'23'}[label];
+  return value?label+' +'+value:label
+ }).join(' › ');
+ const attrs=v=>Object.entries({sands:'Часы',goblet:'Кубок',circlet:'Корона'}).map(([k,n])=>v.stats?.[k]?.length?row(n,mainValue(v.stats[k].join(' / '))):'').join('')+(v.priority?.length?row('Доп. статы · максимум за одно усиление',secondary(v.priority)):'')+list('Таланты',v.talents);
  const ws=b.weapons.length?b.weapons:alt?.weapons||[],sets=b.sets.length?b.sets:alt?.sets||[];
  const supplement=alt?{stats:Object.fromEntries(Object.entries(alt.stats).filter(([k])=>!b.stats?.[k]?.length)),priority:b.priority.length?[]:alt.priority,talents:b.talents.length?[]:alt.talents}:null;
  const buttons=x.builds.map((v,i)=>button('build',i,v.pryd?'Prydwen'+(v.verified&&v.verified!==db.prydDate?' · '+v.verified:''):'Genshin Builds'+(x.builds.filter(t=>!t.pryd).length>1?' · '+(i+1-Number(!!x.builds[0].pryd)):''),i===build)).join('');
  return '<div class="row">'+(x.builds.length>1?buttons:'<b>Сборка · Genshin Builds</b>')+'</div>'+
  (use?fold('Что экипируют игроки · Prydwen','<small>Доля открытых профилей Enka · '+esc(use.date)+'</small>'+use.weapons.map(([n,v])=>weaponInfo(n,null,v+'% · ')).join('')+use.sets.map(([n,v])=>setInfo(n,v+'%')).join('')):'')+
- section('Характеристики',attrs(b))+
+ goals(x,b)+section('Основные статы · артефакты 5★ +20'+(b!==selected?' · Prydwen':''),'<div class="guideSlots">'+attrs(b)+'</div>')+
  (supplement?section('Дополнительные ориентиры',attrs(supplement),true):'')+
  section('Оружие · по приоритету',ws.map((n,i)=>weaponInfo(n,null,(i+1)+'. ')).join(''),!b.weapons.length)+
  section('Артефакты',sets.map(a=>'<div class="combo">'+(a.length>2?'<small>Выбери два бонуса</small>':'')+a.map(n=>setInfo(n,a.length===1&&!n.endsWith(' set')?'4 предмета':'2 предмета')).join('')+'</div>').join(''),!b.sets.length)+
@@ -248,7 +340,7 @@ function regions(){
 }
 function feature(x){
  const a=mine(x);
- return '<div class="feature" style="--tone:'+tones[x.element]+'">'+(x.art?'<img class="splash" src="img/'+esc(x.art)+'" alt="">':img(x))+'<div>'+tag(x.rare+' ★ · '+x.element)+'<h2>'+esc(x.name)+'</h2><p>'+esc([x.weapon,x.region,a?'Ур. '+a.level+' · C'+(a.rank??'—'):''].filter(Boolean).join(' · '))+'</p></div></div>'
+ return '<div class="feature" style="--tone:'+tones[x.element]+'">'+(x.art?'<img class="splash" src="img/'+esc(x.fullArt||x.art)+'" alt="">':img(x))+'<div>'+tag(x.rare+' ★ · '+x.element)+'<h2>'+esc(x.name)+'</h2><p>'+esc([x.weapon,x.region,a?'Ур. '+a.level+' · C'+(a.rank??'—'):''].filter(Boolean).join(' · '))+'</p></div></div>'
 }
 function fold(label,body,cls=''){
  return '<details class="fold '+cls+'"><summary>'+label+'</summary><div class="info">'+body+'</div></details>'
@@ -298,19 +390,55 @@ function setInfo(n,hint=''){
  const matches=group?db.sets.filter(s=>group[1].test(s.effect2Pc)):[];
  return fold(titleItem(group?.[0]||ru(n),hint,icon(matches[0]?.name)),matches.map(s=>setInfo(s.name)).join('')||'Подходящие комплекты пока не найдены')
 }
-function artifacts(gear){
- const stat=s=>typeof s==='string'?s:ru(statNames[s?.appendPropId||s?.mainPropId]||'Параметр')+' '+(s?.statValue??'');
- const lookup=g=>db.sets.find(s=>s.name===db.setIds?.[g.icon?.match?.(/UI_RelicIcon_(\d+)_/)?.[1]]||s.name===g.set||s.name===g.name||s.parts?.some(p=>p[0]===g.name));
- const sets=gear.map(lookup);
- return gear.map((g,i)=>{
-  const s=sets[i],part=s?.parts?.find(p=>p[0]===g.name)||s?.parts?.[({4:0,2:1,5:2,1:3,3:4})[g.icon?.match?.(/_(\d)$/)?.[1]]];
-  const count=sets.filter(v=>v===s).length;
-  return fold(titleItem(part?.[0]||g.name||g.set||s?.name||'Артефакт',[part?.[1],g.level!=null?'+'+Number(g.level):'',g.main?stat(g.main):''].filter(Boolean).join(' · '),icon(g.name,44)||icon(g.icon,44)||external(g.icon)||icon(g.set,44)),
-  (g.main?row('Основная характеристика',stat(g.main)):'')+
-  (g.subs||[]).map(sub=>{const t=stat(sub),k=t.lastIndexOf(' ');return k<0?'<p>'+esc(t)+'</p>':row(t.slice(0,k),t.slice(k+1))}).join('')+
-  (s?'<h3>'+esc(s.name)+' · '+count+' шт.</h3>':esc(g.set))+bonuses(s,count)+(part?.[2]?'<p class="dim">'+esc(part[2])+'</p>':''))
- }).join('')||'<small>В снимке нет артефактов</small>'
+function relicSet(g){
+ const id=g.icon?.match?.(/UI_RelicIcon_(\d+)_/)?.[1];
+ return db.sets.find(s=>s.name===db.setIds?.[id]||s.name===g.set||s.name===g.name||s.parts?.some(p=>p[0]===g.name))
 }
+function relicStat(s){
+ if(typeof s==='string')return s;
+ const key=s?.appendPropId||s?.mainPropId;
+ const label=statNames[key]||'Параметр';
+ return label.replace(/ %$/,'')+' '+(s?.statValue??'')+(label.endsWith('%')?'%':'')
+}
+function compactStat(s){
+ const t=relicStat(s),m=t.match(/^(.*?)\s+([+\d.,%]+)$/);
+ const name=m?.[1]||t;
+ const short={'Шанс крит. попадания':'КШ','Крит. урон':'КУ','Мастерство стихий':'МС','Восстановление энергии':'ВЭ','Восст. энергии':'ВЭ','Сила атаки':'АТК','Процент от силы атаки':'АТК','Процент от HP':'HP','Защита':'ЗАЩ','Процент от защиты':'ЗАЩ','Бонус лечения':'Лечение'}[name]||name.replace(/^Бонус (.+) урона$/,'$1');
+ return '<span class="relicStat" title="'+esc(t)+'"><span>'+esc(short)+'</span><b>'+esc(m?.[2]?.replace('.',',')||'')+'</b></span>'
+}
+function artifacts(gear){
+ const slots=['Цветок','Перо','Часы','Кубок','Корона'],items=Array(5).fill(null),unsorted=[],counts=new Map();
+ for(const g of gear){
+  const set=relicSet(g);
+  if(set)counts.set(set,(counts.get(set)||0)+1);
+  const part=set?.parts?.find(p=>p[0]===g.name);
+  const fromIcon=({4:0,2:1,5:2,1:3,3:4})[g.icon?.match?.(/_(\d)$/)?.[1]];
+  const i=fromIcon??(part?['Цветок','Перо','Пески','Кубок','Корона'].findIndex(v=>part[1]?.startsWith(v)):-1);
+  const item={g,set,part:part||set?.parts?.[i]};
+  if(i>=0&&!items[i])items[i]=item;else unsorted.push(item)
+ }
+ const blocks=[];
+ const tile=(index,body,detail,label)=>{
+  blocks.push('<div class="relicDetail" hidden id="piece'+index+'">'+detail+'</div>');
+  return '<button class="piece" data-piece="'+index+'" aria-expanded="false" aria-controls="piece'+index+'" title="'+esc(label)+'">'+body+'</button>'
+ };
+ const tiles=items.map((entry,i)=>{
+  const item=entry||unsorted.shift();
+  if(!item)return '<div class="piece emptySlot">'+slots[i]+'<small>Нет данных</small></div>';
+  const {g,set,part}=item;
+  const name=part?.[0]||g.name||g.set||set?.name||'Артефакт';
+  const picture=icon(g.name,58)||icon(g.icon,58)||icon(name,58)||external(g.icon)||icon(g.set,58);
+  const head='<span class="slot">'+(entry?slots[i]:'Предмет')+' <b>'+(g.level!=null?'+'+Number(g.level):'')+'</b></span>';
+  const detail='<h3>'+esc(name)+'</h3>'+(g.main?row('Основная характеристика',relicStat(g.main)):'')+(g.subs||[]).map(sub=>{const t=relicStat(sub),k=t.lastIndexOf(' ');return k<0?'<p>'+esc(t)+'</p>':row(t.slice(0,k),t.slice(k+1))}).join('')+
+   (set?'<h3>'+esc(set.name)+' · '+counts.get(set)+' шт.</h3>':esc(g.set))+bonuses(set,counts.get(set))+(part?.[2]?'<p class="dim">'+esc(part[2])+'</p>':'');
+  return tile(i,head+picture+'<span class="mainStat">'+(g.main?compactStat(g.main):'—')+'</span>'+(g.subs||[]).map(compactStat).join(''),detail,name)
+ }).join('');
+ const sets=[...counts].sort((a,b)=>b[1]-a[1]);
+ const active=sets.filter(([s,n])=>[1,2,4].some(k=>n>=k&&s['effect'+k+'Pc']));
+ const sixth=sets.length?tile(5,'<span class="slot">Комплекты</span>'+sets.map(([s,n])=>'<span class="setCount" title="'+esc(s.name)+'">'+icon(s.name,32)+'×'+n+'</span>').join('')+'<small>Активно · '+active.length+'</small>',sets.map(([s,n])=>'<h3>'+esc(s.name)+' · '+n+' шт.</h3>'+bonuses(s,n)).join(''),'Бонусы комплектов'):'<div class="piece emptySlot">Комплекты<small>Нет данных</small></div>';
+ return '<div class="artifactRow">'+tiles+sixth+'</div>'+blocks.join('')
+}
+
 function current(x,a){
  if(!a)return '<section class="panel"><p>'+(profile&&!profile.partial?'Персонажа нет на аккаунте.':profile?'Героя нет в открытой витрине.':'Подключи профиль для просмотра сборки.')+'</p><div class="row">'+pageBtn('profile')+button('sub','Гайд','Открыть гайд')+'</div></section>'+guide(x);
  const w=a.weapon||db.weaponIds?.[a.weaponId],gear=a.gear?.length?a.gear:(a.relics||[]).map(name=>({name}));
@@ -455,6 +583,15 @@ function pullsFile(f){
  }).catch(()=>statusText('Проверь формат UIGF и UID профиля'))
 }
 function interact(b,d){
+ if(d.piece!=null){
+  const area=b.closest('.relics'),open=b.getAttribute('aria-expanded')!=='true';
+  for(const entry of area.querySelectorAll('button[data-piece]')){
+   const active=open&&entry===b;
+   entry.setAttribute('aria-expanded',String(active));
+   area.querySelector('#'+entry.getAttribute('aria-controls')).hidden=!active
+  }
+  return true
+ }
  if(d.refine!=null){
   const box=b.closest('.info');
   box.querySelectorAll('[data-refine]').forEach(t=>t.setAttribute('aria-pressed',String(t===b)));
