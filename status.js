@@ -82,29 +82,31 @@
     return fetch(база + '/api/agent/status', { cache: 'no-store', signal: ac.signal })
       .then(r => r.json()).then(д => { if (!д || !д.ok) throw new Error(д && д.error || 'нет'); return д; });
   }
-  Promise.any(ВОРКЕРЫ.map(запрос)).then(д => {
+  function refresh(){return Promise.any(ВОРКЕРЫ.map(запрос)).then(д => {
     const с = д.status, теперь = Date.now();
     const ош = (с && с.ошибки || []), уст = (с && с.устарело || []), кр = д.cron || [];
     const возраст = с ? теперь - с.t : Infinity;
     let вид = 'ok', текст;
     if (!с) { вид = 'warn'; текст = 'агент: ещё не проверял'; }
     else if (ош.length || кр.length) { вид = 'bad'; текст = 'агент: ' + (ош.length + кр.length) + ' ' + ((ош.length + кр.length) === 1 ? 'ошибка' : 'ошибки'); }
-    else if (возраст > 36 * ЧАС) { вид = 'warn'; текст = 'агент: проверки не было ' + давно(возраст); }
-    else if (уст.length) { вид = 'ok'; текст = 'агент: всё работает · обновит ' + уст.length; }
+    else if (!Number.isFinite(возраст) || возраст > 25 * ЧАС) { вид = 'warn'; текст = 'агент: проверки не было ' + давно(возраст); }
+    else if (!д.seen || теперь - д.seen > 1.25 * ЧАС) { вид = 'warn'; текст = 'агент: ПК давно не отвечал'; }
+    else if (уст.length) { вид = 'warn'; текст = 'агент: устарело ' + уст.length; }
     else текст = 'агент: всё в порядке';
-    пл.classList.add(вид);
+    пл.classList.remove('ok','warn','bad'); пл.classList.add(вид);
     пл.querySelector('span').textContent = текст;
     let h = '';
     if (с) h += '<div>Проверка: <b>' + давно(возраст) + ' назад</b>, проверок ' + эк(с.проверок) + '</div>';
     ош.forEach(п => { h += '<div class="e">• ' + эк(п.текст) + (п.нужно ? '<div class="m">→ ' + эк(п.нужно) + '</div>' : '') + '</div>'; });
     кр.forEach(п => { h += '<div class="e">• воркер видит: ' + эк(п.текст) + '</div>'; });
-    if (уст.length) h += '<div class="w">Устарело — агент обновит сам:</div>' + уст.map(п => '<div class="m">• ' + эк(п.текст) + '</div>').join('');
-    if (д.seen) h += '<div class="m">ПК на связи: ' + давно(теперь - д.seen) + ' назад</div>';
+    if (уст.length) h += '<div class="w">Устарело:</div>' + уст.map(п => '<div class="m">• ' + эк(п.текст) + '</div>').join('');
+    if (д.seen) h += '<div class="m">Последняя связь с ПК: ' + давно(теперь - д.seen) + ' назад</div>';
     h += '<div class="m">Telegram-бот: ' + (д.bot ? 'подключён' : 'не подключён (агент.ps1 -Бот)') + ' · воркер ' + эк(д.v) + '</div>';
     подробно = h;
   }).catch(() => {
-    пл.classList.add('warn');
+    пл.classList.remove('ok','warn','bad'); пл.classList.add('warn');
     пл.querySelector('span').textContent = 'агент: воркер не ответил';
     подробно = 'Воркер не отдал статус. Если он ещё версии 45 — его нужно выложить (cloudflare\\alextask-worker.js, версия 46).';
-  });
+  });}
+  refresh(); setInterval(refresh,300000);
 })();
