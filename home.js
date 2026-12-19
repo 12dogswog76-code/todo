@@ -3,6 +3,7 @@
  const doc=document.documentElement,storeKey='ax-weather';
  const section=doc.dataset.sec,home=section==='app';
  const portrait={
+  gen:['#hero','#hero','open','.hart'],
   zzz:['#modal','#sheet','open','.hart'],
   nte:['#sheet','#sheetIn','on','.sh-head .sh-art'],
   ef:['#sheet','#sheet-in','on','.card-l .art']
