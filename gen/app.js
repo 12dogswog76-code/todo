@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v6';
+const APP_VER='v7';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -82,14 +82,70 @@ function calc(){
  const total=Math.floor(read(wishKey('gems'),0)/160)+read(wishKey('fates'),0),n=90-read(wishKey('pity'),0);
  $('#calc').innerHTML=row('В наличии',total)+row('До следующего 5 ★ максимум',n)+row('До гарантии выбранного героя максимум',n+(marks[wishKey('guarantee')]?0:90))+row('Не хватает до гарантии',Math.max(0,n+(marks.guarantee?0:90)-total))
 }
-function account(){
- const p=profile;
- let s='<section class="panel"><h2>Загрузка по UID</h2><p>Открытый профиль берётся из HoYoLAB или витрины Enka. Для витрины добавь героев в профиль игры и включи показ характеристик. Личный профиль загружается только на этом устройстве.</p><div class="row"><input id="uid" aria-label="UID" inputmode="numeric" placeholder="UID" maxlength="10" value="'+esc(p?.uid)+'"><button id="byUid">Открытый профиль</button><button id="personalUid">Мой UID</button></div><small>«Мой UID» проверяет выбранный аккаунт в HoYoLAB через расширение 2.7.5 или читает локальный снимок в приложении.</small></section><section class="panel"><div class="line"><h2>Боевая хроника</h2>'+link(hoyo,'Открыть HoYoLAB')+'</div>';
- if(p)s+=row('Последний снимок',fmt(p.at))+row('Персонажи',p.list.length)+row('Смола на момент снимка',p.resin??'—')+row('Ранг приключений',p.level??'—')+row('Достижения',p.achievements??'—')+row('Витая Бездна',p.abyss||'—')+row('Источник',p.partial?'Только витрина':p.source?'Публичная хроника':'Личный профиль');
- else s+='<p>Войди в HoYoLAB в Chrome. На странице AlexTask /gen нажми «Синхронизировать» с расширением 2.7.5.</p>';
- return s+'<div class="row"><button id="sync">Синхронизировать</button><button id="import">Импорт JSON</button><input id="file" type="file" accept=".json" hidden>'+(p?'<button id="forget">Отвязать</button>':'')+'</div>'+(window.chrome?.webview?'':'<p><label><input id="genAuto" type="checkbox" '+(read('auto',false)?'checked':'')+'> Повторять каждые 6 часов, пока работает Chrome</label><br><small>Изменения применятся при синхронизации. По умолчанию выбран активный профиль HoYoLAB, затем Европа.</small></p>')+'<p id="syncStatus"  role="status" class="dim"></p><small>Профиль хранится локально. Для переноса на другое устройство выбери файл Загрузки / alextask-collect / genshin.json.</small></section>'
+let pendingFile=null,fileRequest=0;
+function coverage(p){
+ const missing={details:'экипировка и таланты',world:'регионы',resin:'смола',abyss:'Витая Бездна'};
+ const gaps=(p.missing||[]).map(k=>missing[k]).filter(Boolean);
+ return '<div class="coverage">'+GenSnapshot.summary(p).map(([k,v])=>row(k,v)).join('')+'</div>'+
+ (gaps.length?'<p class="gold">HoYoLAB вернул неполные данные · '+esc(gaps.join(', '))+'</p>':'')
 }
-function go(k){if(!Object.hasOwn(pages,k))return;dlg.close();menu(false);page=k;teamHero='';q='';filter='Все';history.replaceState(null,'','#'+k);render();scrollTo(0,0)}
+function filePanel(){
+ return '<section class="panel transfer"><div class="line"><h2>Снимок аккаунта</h2>'+(profile?'<button id="exportFile">Сохранить JSON</button>':'')+'</div>'+
+ '<div id="dropArea"><b>Перетащи genshin.json сюда</b><small>Файл с устройства · до 2 МБ</small><button id="import">Выбрать файл</button><input id="file" type="file" accept=".json,application/json" hidden></div>'+
+ '<div id="preview"></div><small>Файл обрабатывается на устройстве. Снимок содержит UID и игровой прогресс. Для обновления нужен новый экспорт. Молитвы импортируются отдельно.</small></section>'
+}
+function fileInstructions(){
+ return '<section class="panel instructions"><h2>Как получить genshin.json</h2>'+
+ '<p>Для первого экспорта нужен Chrome или Edge на компьютере. Готовый JSON можно открыть на другом устройстве без расширения.</p>'+
+ '<div class="row"><a class="btn" href="genshin-export.zip" download>Скачать экспортёр · ZIP</a>'+link(hoyo,'Открыть HoYoLAB')+'</div>'+
+ '<ol><li>Распакуй ZIP. В Chrome открой <code>chrome://extensions</code>, в Edge — <code>edge://extensions</code>.</li>'+
+ '<li>Включи режим разработчика, нажми «Загрузить распакованное расширение» и выбери папку с manifest.json.</li>'+
+ '<li>Войди в боевую хронику Genshin в HoYoLAB. На этой вкладке открой «AlexTask · Экспорт Genshin» в меню расширений.</li>'+
+ '<li>Если играешь на нескольких серверах, укажи UID. Нажми «Получить данные», проверь профиль и скачай genshin.json.</li>'+
+ '<li>Выбери файл здесь, проверь сводку и нажми «Импортировать».</li></ol>'+
+ '<small>Экспортёр работает по клику на вкладке хроники. Для импорта не нужны cookies, пароль или токен.</small></section>'
+}
+function discardFile(){
+ pendingFile=null;fileRequest++;
+ if($('#preview'))$('#preview').replaceChildren()
+}
+async function previewFile(file){
+ discardFile();
+ const request=fileRequest;
+ try{
+  if(!file||!file.name.toLowerCase().endsWith('.json'))throw Error('Выбери файл genshin.json. Архив ZIP содержит экспортёр.');
+  if(!file.size||file.size>2000000)throw Error('Файл пуст или больше 2 МБ.');
+  const p=GenSnapshot.clean(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
+  if(request!==fileRequest||!$('#preview'))return;
+  const same=profile?.uid===p.uid;
+  const warning=!profile?'':!same?'Будет заменён текущий профиль и сброшена история его снимков.':p.at<profile.at?'Этот файл старше текущего снимка.':p.partial&&!profile.partial?'В файле только публичная витрина.':'';
+  pendingFile=p;
+  $('#preview').innerHTML='<div class="line"><h3>UID '+esc(p.uid)+'</h3><small>'+esc(new Date(p.at).toLocaleString('ru-RU'))+'</small></div>'+coverage(p)+
+  (warning?'<p class="gold">'+warning+'</p>':'')+'<div class="row"><button id="applyFile">Импортировать</button><button id="cancelFile">Отмена</button></div>';
+  $('#preview').scrollIntoView({block:'nearest'})
+ }catch(e){if(request===fileRequest)statusText(e instanceof SyntaxError?'В файле некорректный JSON.':e.message)}
+}
+function applyFile(){
+ const p=pendingFile;if(!p)return;
+ if(profile?.uid===p.uid&&(p.at<profile.at||(!profile.partial&&p.partial))&&!confirm('Заменить текущий снимок более старым или неполным?'))return;
+ receive(p,true)
+}
+for(const type of ['dragenter','dragover','dragleave','drop'])document.addEventListener(type,e=>{
+ const area=e.target.closest?.('#dropArea');if(!area)return;
+ e.preventDefault();area.classList.toggle('drag',type==='dragenter'||type==='dragover');
+ if(type==='drop')previewFile(e.dataTransfer.files[0])
+});
+function account(){
+ const p=profile,local=!!window.chrome?.webview,ext=!!document.documentElement.dataset.genExtension;
+ const connected=local||ext;
+ const snapshot=p?'<section class="panel"><div class="line"><h2>UID '+esc(p.uid)+'</h2>'+pageBtn('chars')+'</div><p class="dim">'+(p.partial?'Витрина':p.source?'Открытый профиль':'Личный снимок')+' · '+esc(new Date(p.at).toLocaleString('ru-RU'))+'</p>'+coverage(p)+
+ row('Ранг приключений',p.level??'—')+row('Достижения',p.achievements??'—')+row('Витая Бездна',p.abyss||'—')+'<button id="forget">Отвязать</button></section>':'';
+ const uid='<section class="panel"><h2>Загрузка по UID</h2><p>Открытый профиль доступен через HoYoLAB или витрину Enka. Для витрины добавь героев в профиль игры и включи показ характеристик.</p><div class="row"><input id="uid" aria-label="UID" inputmode="numeric" placeholder="UID" maxlength="10" value="'+esc(p?.uid)+'"><button id="byUid">Открытый профиль</button>'+(connected?'<button id="personalUid">Мой UID</button>':'')+'</div>'+
+ (connected?'<p><small>'+(local?'«Мой UID» проверяет локальный файл Загрузки / alextask-collect / genshin.json.':'«Мой UID» запрашивает личный профиль через расширение синхронизации.')+'</small></p><button id="sync">Синхронизировать</button>'+(local?'':'<p><label><input id="genAuto" type="checkbox" '+(read('auto',false)?'checked':'')+'> Повторять каждые 6 часов в Chrome</label></p>'):'<small>Закрытые данные доступны через импорт личного файла.</small>')+'</section>';
+ return '<p id="syncStatus" role="status"></p><div class="transferGrid"><div class="stack">'+filePanel()+snapshot+'</div><div class="stack">'+uid+fileInstructions()+'</div></div>'
+}
+
+function go(k){if(!Object.hasOwn(pages,k))return;discardFile();dlg.close();menu(false);page=k;teamHero='';q='';filter='Все';history.replaceState(null,'','#'+k);render();scrollTo(0,0)}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!db||b.closest('#weather'))return;
  const d=b.dataset;
@@ -112,6 +168,12 @@ document.addEventListener('click',e=>{
  else if('reset'in d){q=el=weapon='';rare=0;filter='Все'}
  else if(d.mode)mode=d.mode;
  else if(b.id==='import')return $('#file').click();
+ else if(b.id==='cancelFile')return discardFile();
+ else if(b.id==='applyFile')return applyFile();
+ else if(b.id==='exportFile'){
+  try{GenSnapshot.download(profile)}catch(e){statusText(e.message)}
+  return
+ }
  else if(b.id==='forget'){
   if(!confirm('Удалить локальный профиль и историю снимков?'))return;
   if(personalRequest){clearTimeout(personalRequest.timer);personalRequest=null;busy=false}
@@ -133,7 +195,7 @@ document.addEventListener('change',async e=>{
  if(b.id==='genAuto')save('auto',b.checked);
  if(b.id==='weapon'){weapon=b.selectedIndex?b.value:'';grid()}
  if(d.mark){marks[d.mark]=b.checked;save('marks',marks);if(d.mark.startsWith('ev')&&page==='events')b.closest('article').classList.toggle('done',b.checked);if(page==='pulls')calc()}
- if(b.id==='file'&&b.files[0]){try{if(b.files[0].size>2000000)throw Error();receive(JSON.parse(await b.files[0].text()),true)}catch{statusText('Не удалось прочитать файл Genshin')}}
+ if(b.id==='file'&&b.files[0]){const f=b.files[0];b.value='';await previewFile(f)}
 });
 dlg.onclose=()=>{dlg.classList.remove('open');if(page==='farm')render();if(page==='chars')grid()};
 function receive(p,manual=false){
@@ -144,8 +206,14 @@ function receive(p,manual=false){
  if(!Array.isArray(p.fights??[])||!(p.fights||[]).every(f=>Array.isArray(f?.ids))||!Array.isArray(p.world??[])||!(p.world||[]).every(r=>typeof r?.name==='string')||!p.list.every(a=>Array.isArray(a.gear??[])&&(a.gear||[]).every(g=>g&&Array.isArray(g.subs??[]))&&Array.isArray(a.skills??[])&&(a.skills||[]).every(Boolean)&&Array.isArray(a.stats??[])&&(a.stats||[]).every(Array.isArray)))return statusText('Повреждённый файл хроники');
  if(profile?.uid&&p.uid!==profile.uid&&!confirm('Заменить профиль другим UID и сбросить историю снимков?'))return statusText('Профиль сохранён');
  const hist=profile?.uid===p.uid?read('history',[]):[];
- save('history',[{at:p.at,count:p.list.length,resin:p.resin},...hist.filter(x=>x.at!==p.at)].slice(0,60));
- profile=p;save('account',p);if(db){render();statusText('Снимок обновлён · Персонажей '+p.list.length)}
+ try{save('account',p)}catch{return statusText('Недостаточно места в браузере. Текущий профиль сохранён.')}
+ profile=p;
+ discardFile();
+ let message='Снимок обновлён · Персонажей '+p.list.length;
+ try{save('history',[{at:p.at,count:p.list.length,resin:p.resin},...hist.filter(x=>x.at!==p.at)].slice(0,60))}
+ catch{localStorage.removeItem('ax-gen-history');message+=' · История не сохранилась'}
+ if(db){render();statusText(message)}
+ return true
 }
 addEventListener('ax-gen-result',e=>{try{receive(JSON.parse(e.detail))}catch{statusText('Ошибка импорта')}});
 if(window.chrome?.webview){
@@ -255,16 +323,23 @@ const statNames=Object.fromEntries(Object.entries({ATTACK:'Сила атаки',
 function skills(x){
  return ['Таланты','Созвездия'].map((h,j)=>'<section class="panel"><h2>'+h+'</h2>'+(j?x.cons:x.skills).map(([n,s],i)=>'<details><summary>'+icon(n,32)+(j?'C'+(i+1)+(mine(x)?.rank>i?' ✓':'')+' · ':'')+esc(n)+'</summary><p>'+esc(s)+'</p></details>').join('')+'</section>').join('')
 }
+// У старых офлайн-копий есть только превью.
+dlg.addEventListener('error',e=>{
+ const pic=e.target;
+ if(pic instanceof HTMLImageElement && pic.closest('.hart') && pic.getAttribute('src')?.startsWith('img/full_')){
+  pic.src=pic.getAttribute('src').replace('img/full_','img/art_')
+ }
+},true);
 function show(x){
  if(!x)return;
  hero=x;const own=mine(x);
  const tabs=['Сейчас','План','Гайд','Команды','Таланты и созвездия','Фарм'];
  const content=[()=>current(x,own),()=>plan(x),()=>guide(x),()=>'<div class="items">'+(x.teams.map(team).join('')||empty)+'</div>',()=>skills(x),()=>farm([x])][tabs.indexOf(sub)]();
  const color={Пиро:'#ff9176',Гидро:'#65baff',Электро:'#cd90ff',Крио:'#87e0f6',Дендро:'#b4e970',Гео:'#f7c468',Анемо:'#63e8be'}[x.element]||'#ffdfa1';
- const art='img/'+esc(x.art||x.slug+'.webp');
+ const art='img/'+esc(x.fullArt||x.art||x.slug+'.webp');
  const star=!!marks['fav'+x.slug];
  const level=Number(own?.level);
- const portrait='<div class="hart"><img class="hbg" alt="" src="'+art+'"><div class="hfig '+(!x.art?'headOnly':'')+'"><img alt="" src="'+art+'"></div>'+
+ const portrait='<div class="hart"><img class="hbg" alt="" src="'+art+'"><div class="hfig '+(!x.art?'headOnly':'')+'"><img alt="" fetchpriority="high" src="'+art+'"></div>'+
  (level?'<div class="ring" style="--pct:'+Math.min(100,level/90*100)+'%"><b>'+level+'</b><small>уровень</small></div>':'')+
  '<div class="who">'+elementIcon(x.element)+'<b class="gold">'+x.rare+' ★</b> · '+esc(x.weapon)+(own?.rank!=null?' · C'+Number(own.rank):'')+'<h1>'+esc(x.name)+'</h1>'+esc([x.element,x.region,own?'Ур. '+own.level:''].filter(Boolean).join(' · '))+'</div></div>';
  dlg.innerHTML='<div id="sheet" style="--el:'+color+'"><div class="hero">'+portrait+'<div class="hbody"><div class="hhead"><div class="tabs">'+tabs.map(t=>button('sub',t,t.startsWith('Таланты')?'Таланты':t,t===sub)).join('')+'</div><button class="favorite" aria-label="В избранное" title="В избранное" aria-pressed="'+star+'" data-fav="'+x.slug+'">'+(star?'★':'☆')+'</button></div><div class="stack">'+content+'</div></div></div><div class="foot2">'+(x.builds.some(b=>b.pryd)?link('https://www.prydwen.gg/genshin-impact/characters/'+x.slug.replaceAll('_','-'),'Prydwen'):link('https://genshin-builds.com/ru/character/'+x.slug,'Гайд'))+link(hoyo,'HoYoLAB')+check('plan'+x.slug,'В план')+'<button data-close>Закрыть</button></div></div>';

@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v61';
+const CACHE = 'moi-dela-v62';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -48,7 +48,7 @@ const ASSETS = ['./', './index.html', './money.html', './zzz.html', './zzz-db.js
   './states.js',
                 './manifest-money.json', './offline-list.json',
                 // справочник NTE: страница и данные, без картинок
-                './gen/','./gen/index.html','./gen/app.js','./gen/style.css','./gen/db.json','./gen/agenda.json','./nte/', './nte/index.html', './nte/app.js', './nte/manifest.json',
+                './gen/','./gen/index.html','./gen/app.js','./gen/snapshot.js','./gen/style.css','./gen/db.json','./gen/agenda.json','./nte/', './nte/index.html', './nte/app.js', './nte/manifest.json',
                 './nte/nte-db.json', './nte/nte-guide.json', './nte/nte-gear.json',
                 './nte/nte-ru.json', './nte/nte-city.json', './nte/nte-map.json',
                 './nte/nte-awaken.json', './nte/nte-build.json', './nte/nte-skills.json',

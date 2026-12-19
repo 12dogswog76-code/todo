@@ -148,3 +148,27 @@ body[data-page=events] .item .fold{width:100%}
  #sheet .tabs button{padding:8px 2px}
  .char .nameplate b{font-size:13px}
 }
+
+.transferGrid{display:grid;grid-template-columns:1.13fr 1fr;gap:14px;align-items:start}
+.transferGrid .panel{min-width:0}
+.transferGrid .panel>.line:first-child{padding-top:0}
+.transferGrid .row{margin:12px 0}
+.transferGrid p,.instructions li{font-size:14px;line-height:1.5}
+.instructions ol{padding-left:22px}
+.instructions li{margin:9px 0}
+.instructions li::marker{font-weight:700;color:#91efcb}
+.instructions code{color:#f5dc9a;user-select:all}
+.transferGrid .coverage{margin:10px 0}
+.coverage .line{padding:7px 0;gap:6px}
+.coverage b{font:600 14px var(--mono);color:#e8f4ff}
+#dropArea{display:grid;justify-items:center;gap:9px;border:1px dashed #7ee9cc82;border-radius:20px;padding:24px 12px;margin:12px 0;text-align:center;background:#36e1ad08}
+#dropArea.drag{background:#36e1ad25;border-color:#94f3d9}
+#import,#applyFile{background:#96efd2;color:#0c2930;font-weight:650}
+#syncStatus:empty{display:none}
+#syncStatus{color:#b4f8e0;background:#0d2634b8;border-radius:14px;padding:10px 14px}
+#preview:not(:empty){border-radius:16px;background:#ffffff0b;padding:12px;margin:10px 0}
+@media(max-width:970px){.transferGrid{grid-template-columns:1fr}}
+@media(max-width:570px){#dropArea>b{display:none}.transferGrid .panel{padding:14px}}
+@media(min-width:861px) and (min-height:1208px){
+ .hfig{height:min(1024px,100% - 94px);margin-block:auto;mask-image:linear-gradient(transparent,#000 3%,#000 97%,transparent)}
+}
