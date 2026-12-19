@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v5';
+const APP_VER='v6';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -37,11 +37,11 @@ function guide(x){
  const supplement=alt?{stats:Object.fromEntries(Object.entries(alt.stats).filter(([k])=>!b.stats?.[k]?.length)),priority:b.priority.length?[]:alt.priority,talents:b.talents.length?[]:alt.talents}:null;
  const buttons=x.builds.map((v,i)=>button('build',i,v.pryd?'Prydwen'+(v.verified&&v.verified!==db.prydDate?' · '+v.verified:''):'Genshin Builds'+(x.builds.filter(t=>!t.pryd).length>1?' · '+(i+1-Number(!!x.builds[0].pryd)):''),i===build)).join('');
  return '<div class="row">'+(x.builds.length>1?buttons:'<b>Сборка · Genshin Builds</b>')+'</div>'+
+ (use?fold('Что экипируют игроки · Prydwen','<small>Доля открытых профилей Enka · '+esc(use.date)+'</small>'+use.weapons.map(([n,v])=>weaponInfo(n,null,v+'% · ')).join('')+use.sets.map(([n,v])=>setInfo(n,v+'%')).join('')):'')+
  section('Характеристики',attrs(b))+
  (supplement?section('Дополнительные ориентиры',attrs(supplement),true):'')+
  section('Оружие · по приоритету',ws.map((n,i)=>weaponInfo(n,null,(i+1)+'. ')).join(''),!b.weapons.length)+
  section('Артефакты',sets.map(a=>'<div class="combo">'+(a.length>2?'<small>Выбери два бонуса</small>':'')+a.map(n=>setInfo(n,a.length===1&&!n.endsWith(' set')?'4 предмета':'2 предмета')).join('')+'</div>').join(''),!b.sets.length)+
- (use?fold('Что экипируют игроки · Prydwen','<small>Доля открытых профилей Enka · '+esc(use.date)+'</small>'+use.weapons.map(([n,v])=>weaponInfo(n,null,v+'% · ')).join('')+use.sets.map(([n,v])=>setInfo(n,v+'%')).join('')):'')+
  '<div class="row">'+(b.pryd?pryd+gb:gb+(x.pryd?pryd:''))+'</div>'
 }
 
