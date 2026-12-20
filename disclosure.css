@@ -1,0 +1,39 @@
+/* AlexTask · единый заголовок информационной панели. Списки выбора и счётчик +N остаются компактными. */
+:root body details:not(.pick,.faces details) {
+ --ax-arrow:32px;
+ --ax-pad:16px;
+}
+:root body details:is(.fold,.dd,.mgrp,.suit,.node,.edt,.d5fight,details details) {
+ --ax-arrow:24px;
+ --ax-pad:9px;
+}
+:root body details:not(.pick,.faces details) > summary {
+ cursor:pointer;position:relative;list-style:none;
+ padding-inline:var(--ax-pad) calc(var(--ax-pad) * 2 + var(--ax-arrow)) !important;
+ min-height:calc(var(--ax-arrow) + 12px) !important;
+ align-content:center;box-sizing:border-box;overflow-wrap:anywhere;
+ border-radius:inherit;color:#eff7ff;
+}
+:root body details:not(.pick,.faces details) > summary::-webkit-details-marker {display:none}
+:root body details:not(.pick,.faces details) > summary::before {content:none!important}
+:root body details:not(.pick,.faces details) > summary::after {
+ content:""!important;display:block!important;box-sizing:border-box;
+ position:absolute!important;inset:50% var(--ax-pad) auto auto!important;
+ width:var(--ax-arrow)!important;height:var(--ax-arrow)!important;
+ margin:0!important;padding:0!important;border-radius:50%!important;
+ background:#48dfb51a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 9L12 16L19 9' fill='none' stroke='%23a6f4de' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/64% no-repeat!important;
+ border:1px solid #78f3cd36!important;pointer-events:none;
+ transform:translateY(-50%)!important;transition:transform .2s ease;
+}
+:root body details[open]:not(.pick,.faces details)>summary::after{transform:translateY(-50%) rotate(180deg)!important}
+:root body details:not(.pick,.faces details)>summary:focus-visible{outline:2px solid #87f4d0;outline-offset:-2px}
+:root body details:not(.pick,.faces details)>summary:hover{background:transparent}
+:root body details:is(:not([class]),.regions,.off,.mfold,.howto,.more,.ax,.iss,.upg,.adv-settings,.gset):not(.faces details){
+ background:#0b152186;border-radius:22px;box-shadow:inset 0 1px #ffffff21,inset 0 0 0 1px #ffffff10;
+}
+:root body details.regions{padding:0}
+:root body details.regions>summary{display:flex;align-items:center;gap:8px;min-height:62px!important;font-weight:650;font-size:15px}
+.regions>summary small{margin-left:auto;font-weight:400}
+.regions>div{padding:0 16px 16px}
+@media(max-width:600px){:root body details:not(.pick,.faces details){--ax-arrow:26px;--ax-pad:9px}}
+@media(prefers-reduced-motion:reduce){:root body details>summary::after{transition:none!important}}
