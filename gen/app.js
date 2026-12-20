@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v10';
+const APP_VER='v11';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -61,7 +61,7 @@ function goals(x,b,review=null){
   const val=parseFloat(String(current).replace(/\s/g,'').replace(',','.'));
   const num=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});
   const gap=Number.isFinite(val)?Math.max(0,min-val):null;
-  if(review)review.push({title,min,val,gap,unit});
+  if(review)review.push({key,title,min,val,gap,unit});
   rows.push('<div class="goal"><span>'+title+'</span><b>'+num(min)+(max>min?'–'+num(max):'')+unit+'</b>'+(gap==null?'':'<small>'+'Сейчас '+num(val)+unit+'<br>'+(gap>.04?'Нужно ещё '+num(gap)+(unit?' п. п.':''):'Достигнуто')+'</small>')+'</div>')
  }
  const sets=new Map();
@@ -163,12 +163,12 @@ function guide(x){
  return '<div class="row">'+buttons+'</div>'+
  goals(x,combined)+section('Основные статы · артефакты 5★ +20','<div class="guideSlots">'+attrs(b)+'</div>')+
  section('Дополнительные ориентиры',additional,true)+
- section('Оружие · по приоритету',ws.map((n,i)=>weaponInfo(n,null,(i+1)+'. ')).join(''),!b.weapons.length)+
+ weaponDps(x,pryd)+section('Оружие · по приоритету',ws.map((n,i)=>weaponInfo(n,null,(i+1)+'. ')).join(''),!b.weapons.length)+
  section('Артефакты',sets.map(a=>'<div class="combo">'+(a.length>2?'<small>Выбери два бонуса</small>':'')+a.map(n=>setInfo(n,a.length===1&&!n.endsWith(' set')?'4 предмета':'2 предмета')).join('')+'</div>').join(''),!b.sets.length)+
  '<div class="row">'+(b.pryd?pryd+(additional||!b.weapons.length||!b.sets.length?gb:''):gb)+'</div>'
 }
 
-function roster(){return db.agents.filter(x=>marks['plan'+x.slug])}
+
 function render(){
  document.body.dataset.page=page;
  document.body.classList.remove('hideNav');
@@ -176,15 +176,21 @@ function render(){
  $('nav').innerHTML=Object.keys(pages).map(pageBtn).join('');
  updateBar();
  let h='<div class="line"><h1>'+pages[page]+'</h1><small id="num"></small></div>';
- if(page==='chars')h+='<div class="filters">'+search()+['Все','Мои','Избранное','В плане'].map(k=>button('filter',k,k,filter===k)).join('')+'<select id="weapon" aria-label="Оружие">'+options(['Оружие',...new Set(db.agents.map(x=>x.weapon))],weapon)+'</select></div><div class="filters">'+Object.keys(tones).map(elementFilter).join('')+[5,4].map(n=>button('rare',n,n+' ★',rare===n)).join('')+'<button data-reset>Сбросить</button></div>'+regions()+'<div class="grid" id="grid"></div>';
+ if(page==='chars')h+='<div class="filters">'+search()+['Все','Мои','Избранное'].map(k=>button('filter',k,k,filter===k)).join('')+'<select id="weapon" aria-label="Оружие">'+options(['Оружие',...new Set(db.agents.map(x=>x.weapon))],weapon)+'</select></div><div class="filters">'+Object.keys(tones).map(elementFilter).join('')+[5,4].map(n=>button('rare',n,n+' ★',rare===n)).join('')+'<button data-reset>Сбросить</button></div>'+regions()+'<div class="grid" id="grid"></div>';
  if(page==='tiers'){
   const roles={maindps:'Основной урон',subdps:rank==='Общий'?'Поддержка уроном':'Вторичный урон',support:rank==='Общий'?'Поддержка и выживание':'Поддержка'};
-  h+='<div class="row">'+Object.entries(roles).map(([k,v])=>button('role',k,v,k===role)).join('')+Object.keys(db.tiers).reverse().map(k=>button('rank',k,k,k===rank)).join('')+(rank==='Общий'?link('https://www.prydwen.gg/genshin-impact/tier-list','Prydwen · '+db.prydDate):link('https://genshin-builds.com/ru/tier-list','Genshin Builds'))+'</div><div class="filters">'+button('te','all','Все',!tierEl)+Object.keys(tones).map(k=>button('te',k,k,k===tierEl)).join('')+'</div>';
-  for(const [i,ids] of Object.entries(db.tiers[rank][role]))h+='<div class="panel"><h2 class="gold">'+(rank==='Общий'?esc(i):['SS','S','A','B','C','D'][i])+'</h2><div class="tiers">'+ids.map(by).filter(x=>x&&(!tierEl||x.element===tierEl)).map(x=>'<button data-hero="'+x.slug+'">'+img(x)+esc(x.name)+'</button>').join('')+'</div></div>'
+  h+='<div class="row">'+Object.entries(roles).map(([k,v])=>button('role',k,v,k===role)).join('')+Object.keys(db.tiers).reverse().map(k=>button('rank',k,k,k===rank)).join('')+(rank==='Общий'?link('https://www.prydwen.gg/genshin-impact/tier-list','Prydwen · '+db.prydDate):link('https://genshin-builds.com/ru/tier-list','Genshin Builds'))+'</div><div class="filters">'+button('te','all','Все',!tierEl)+Object.keys(tones).map(k=>'<button data-te="'+k+'" title="'+k+'" aria-label="'+k+'" aria-pressed="'+(k===tierEl)+'">'+elementIcon(k)+'</button>').join('')+'</div>';
+  for(const [i,ids] of Object.entries(db.tiers[rank][role])){
+   const groups=Object.keys(tones).filter(k=>!tierEl||k===tierEl).map(k=>{
+    const people=ids.map(by).filter(x=>x?.element===k);
+    return people.length?'<div class="tierGroup"><span title="'+k+'">'+elementIcon(k)+'</span><div class="tiers">'+people.map(x=>'<button data-hero="'+x.slug+'">'+img(x)+esc(x.name)+'</button>').join('')+'</div></div>':''
+   }).join('');
+   if(groups)h+='<div class="panel"><h2 class="gold">'+(rank==='Общий'?esc(i):['SS','S','A','B','C','D'][i])+'</h2>'+groups+'</div>'
+  }
  }
- if(page==='teams')h+='<div class="filters">'+search()+'<select id="teamHero" aria-label="Персонаж"><option value="">Все персонажи</option>'+[...db.agents].sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(x=>'<option value="'+x.slug+'" '+(x.slug===teamHero?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select>'+button('own',1,'Только мои',filter==='Мои')+'</div><div class="items" id="teams"></div>';
- if(['weapons','sets'].includes(page))h+='<div class="filters">'+search()+'</div><div class="items" id="catalog"></div>';
- if(page==='farm')h+=roster().length?'<div class="row">'+roster().map(x=>button('hero',x.slug,x.name)).join('')+'</div>'+farm(roster()):'<p>Открой карточку персонажа и отметь «В план прокачки».</p><div>'+pageBtn('chars')+'</div>';
+ if(page==='teams')h+=picker()+'<div class="filters">'+search()+button('own',1,'Только мои',filter==='Мои')+'</div><div class="items" id="teams"></div>';
+ if(['weapons','sets'].includes(page))h+=picker()+'<div class="filters">'+search()+'</div><div class="items" id="catalog"></div>';
+ if(page==='farm')h+=picker()+'<div id="farmResult">'+farmPage()+'</div>';
  if(page==='map')h='<iframe title="Тейват" src="'+regionUrl(mapRegion)+'" allowfullscreen></iframe>';
  if(page==='events')h+=events();
  if(page==='banner')h+=(Date.parse(db.banner.end)>Date.now()?'<div class="items">'+db.banner.name.split(' и ').map(n=>{const x=db.agents.find(x=>x.name===n);return x?'<button class="banner" data-hero="'+x.slug+'">'+feature(x)+'<small>До '+fmt(db.banner.end)+'</small></button>':esc(n)}).join('')+'</div>':'<p>Ожидаем новый состав.</p>')+(Date.parse(db.banner.end)>Date.now()?'<h2>Воплощение божества</h2><div class="items">'+(db.banner.weapons||[]).map(n=>'<article class="item">'+weaponInfo(n)+'<small>До '+fmt(db.banner.end)+'</small></article>').join('')+'</div>':'')+'<div class="row">'+pageBtn('pulls')+link('https://gachafans.com/ru/genshin/banners','Все баннеры')+'</div>';
@@ -197,7 +203,7 @@ function render(){
 function teams(){
  const used=new Set(),a=db.agents.flatMap(x=>x.teams).filter(t=>{
  const k=t.slice().sort().join();if(used.has(k))return false;used.add(k);
- return (!teamHero||t.includes(teamHero))&&t.every(s=>by(s))&&matches(t.map(s=>by(s).name+' '+s).join(' '))&&(filter!=='Мои'||t.every(s=>mine(by(s))))
+ return (!selection.size||t.some(s=>selection.has(s)))&&t.every(s=>by(s))&&matches(t.map(s=>by(s).name+' '+s).join(' '))&&(filter!=='Мои'||t.every(s=>mine(by(s))))
  });$('#num').textContent=a.length;$('#teams').innerHTML=a.map(team).join('')||empty
 }
 function wishKey(k){return (profile?.uid?profile.uid+'-':'')+k}
@@ -269,7 +275,7 @@ function account(){
 }
 
 let mapRegion='';
-function go(k,region=''){if(!Object.hasOwn(pages,k))return;mapRegion=region;discardFile();dlg.close();menu(false);page=k;teamHero='';q='';filter='Все';history.replaceState(null,'','#'+k);render();scrollTo(0,0)}
+function go(k,region=''){if(!Object.hasOwn(pages,k))return;mapRegion=region;discardFile();dlg.close();menu(false);page=k;selection.clear();q='';filter='Все';history.replaceState(null,'','#'+k);render();scrollTo(0,0)}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!db||b.closest('#weather'))return;
  const d=b.dataset;
@@ -312,7 +318,14 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
  const b=e.target,d=b.dataset;
  if(b.id==='query'){q=b.value;if($('#grid'))grid();else if($('#teams'))teams();else catalog()}
- if(d.stock){stock[d.stock]=Math.max(0,Math.floor(+b.value));save('stock',stock);b.nextElementSibling.textContent='Нужно '+Math.max(0,d.total-stock[d.stock])}
+ if('findhero'in d)for(const el of b.closest('.picker').querySelectorAll('[data-choose]'))el.hidden=!el.textContent.toLowerCase().includes(b.value.toLowerCase().trim());
+ if(d.model){if(+b.value<0)b.value=0;const key=modelKey(hero);save(key,{...read(key,{}),[d.model]:b.value===''?'':Math.max(0,+b.value)});updateSimulation()}
+ if(d.stock){
+  const have=supplyStock(),box=b.closest('.farmBox');if(+b.value<0)b.value=0;
+  have[d.stock]=Math.max(0,Math.floor(+b.value));save(wishKey('supplies'),have);
+  b.nextElementSibling.textContent='Нужно '+fmtGen(Math.max(0,d.total-have[d.stock]));
+  box.querySelector('.resin').innerHTML=resin(Object.fromEntries([...box.querySelectorAll('[data-stock]')].map(e=>[e.dataset.stock,+e.dataset.total])),have)
+ }
  if(d.pull){const v=Math.max(0,Math.min(d.pull==='pity'?89:99999999,Math.floor(+b.value)));if(b.value&&+b.value!==v)b.value=v;save(wishKey(d.pull),v);calc()}
 });
 document.addEventListener('change',async e=>{
@@ -329,7 +342,7 @@ function onBackdrop(e){
 }
 dlg.addEventListener('pointerdown',e=>{backdropStart=onBackdrop(e)});
 dlg.addEventListener('click',e=>{if(backdropStart&&onBackdrop(e))dlg.close();backdropStart=false});
-dlg.onclose=()=>{dlg.classList.remove('open');if(page==='farm')render();if(page==='chars')grid()};
+dlg.onclose=()=>{dlg.classList.remove('open');if(page==='farm'&&$('#farmResult'))updatePool();if(page==='chars')grid()};
 function receive(p,manual=false){
  if(p?.error)return statusText(p.error);
  if(!p||p.game!=='genshin'||!/^\d{8,10}$/.test(p.uid)||!Number.isFinite(p.at)||!Array.isArray(p.list)||!p.list.length||!p.list.every(a=>a&&typeof a.name==='string'&&Array.isArray(a.relics)))return statusText('Неполный снимок. Прежние данные сохранены.');
@@ -352,7 +365,7 @@ if(window.chrome?.webview){
  chrome.webview.addEventListener('message',e=>{if(typeof e.data==='string'&&e.data.startsWith('ax-gen:'))try{const data=JSON.parse(e.data.slice(7));if(personalRequest)finishPersonal(personalRequest.uid,data);else receive(data)}catch{statusText('Не удалось прочитать снимок')}});
  chrome.webview.postMessage('ax-gen?')
 }
-let worker='…',busy=false,teamHero='',tierEl='',clock;
+let worker='…',busy=false,tierEl='',clock;
 const icon=(n,size=36)=>{const i=db.icons?.[n];return i==null?'':'<i aria-hidden="true" class="pic" style="width:'+size+'px;height:'+size+'px;background-image:url(img/atlas'+(i>>8)+'.webp?v='+APP_VER+');background-position:'+((i%16)*100/15)+'% '+((i>>4)%16*100/15)+'%"></i>'};
 const external=u=>{try{let a=new URL(u);return a.protocol==='https:'&&/\.(hoyolab|hoyoverse|mihoyo)\.com$/.test(a.hostname)?'<img alt="" loading="lazy" src="'+esc(a.href)+'">':''}catch{return ''}};
 const countdown=t=>{let m=Math.max(0,Math.ceil(t/60000)),h=Math.floor(m/60);return h>=24?Math.floor(h/24)+' д. '+h%24+' ч.':h+' ч. '+m%60+' мин.'};
@@ -585,17 +598,78 @@ function show(x){
  const portrait='<div class="hart"><img class="hbg" alt="" src="'+art+'"><div class="hfig '+(!x.art?'headOnly':'')+'"><img alt="" fetchpriority="high" src="'+art+'"></div>'+
  (level?'<div class="ring" style="--pct:'+Math.min(100,level/90*100)+'%"><b>'+level+'</b><small>уровень</small></div>':'')+
  '<div class="who">'+elementIcon(x.element)+'<b class="gold">'+x.rare+' ★</b> · '+esc(x.weapon)+(own?.rank!=null?' · C'+Number(own.rank):'')+'<h1>'+esc(x.name)+'</h1>'+esc([x.element,x.region,own?'Ур. '+own.level:''].filter(Boolean).join(' · '))+'</div></div>';
- dlg.innerHTML='<div id="sheet" style="--el:'+color+'"><div class="hero">'+portrait+'<div class="hbody"><div class="hhead"><div class="tabs">'+tabs.map(t=>button('sub',t,t.startsWith('Таланты')?'Таланты':t,t===sub)).join('')+'</div><button class="favorite" aria-label="В избранное" title="В избранное" aria-pressed="'+star+'" data-fav="'+x.slug+'">'+(star?'★':'☆')+'</button></div><div class="stack">'+content+'</div></div></div><div class="foot2">'+(x.builds.some(b=>b.pryd)?link('https://www.prydwen.gg/genshin-impact/characters/'+x.slug.replaceAll('_','-'),'Prydwen'):link('https://genshin-builds.com/ru/character/'+x.slug,'Гайд'))+link(hoyo,'HoYoLAB')+check('plan'+x.slug,'В план')+'<button data-close>Закрыть</button></div></div>';
+ dlg.innerHTML='<div id="sheet" style="--el:'+color+'"><div class="hero">'+portrait+'<div class="hbody"><div class="hhead"><div class="tabs">'+tabs.map(t=>button('sub',t,t.startsWith('Таланты')?'Таланты':t,t===sub)).join('')+'</div><button class="favorite" aria-label="В избранное" title="В избранное" aria-pressed="'+star+'" data-fav="'+x.slug+'">'+(star?'★':'☆')+'</button></div><div class="stack">'+content+'</div></div></div><div class="foot2">'+(x.builds.some(b=>b.pryd)?link('https://www.prydwen.gg/genshin-impact/characters/'+x.slug.replaceAll('_','-'),'Prydwen'):link('https://genshin-builds.com/ru/character/'+x.slug,'Гайд'))+link(hoyo,'HoYoLAB')+'<button data-close>Закрыть</button></div></div>';
  if(!dlg.open)dlg.showModal();
- dlg.classList.add('open')
+ updateSimulation();dlg.classList.add('open')
 }
 function elementIcon(k){
  return db.elements?.[k]?'<img class="elementIcon" alt="" src="'+db.elements[k]+'">':''
 }
 
+function planRows(x){
+ const list=[],b=effectiveBuild(x,x.builds.find(t=>t.pryd)||x.builds[0]);
+ if(b)goals(x,b,list);
+ const stats=mine(x)?.stats||[];
+ for(const key of new Set(['Макс. HP','Сила атаки','Защита','Мастерство стихий','Шанс крит. попадания','Крит. урон','Восстановление энергии',...stats.map(t=>t[0])])){
+  if(list.some(t=>t.key===key))continue;
+  const raw=String(stats.find(t=>t[0]===key)?.[1]??'');
+  list.push({key,title:key,val:parseFloat(raw.replace(/\s/g,'').replace(',','.')),unit:/%/.test(raw)||/Шанс|Крит|энергии|Бонус/.test(key)?'%':''})
+ }
+ return list
+}
+function modelKey(x){return wishKey('model-'+x.slug)}
+function weaponChange(x,choice){
+ const a=mine(x),before=a?.weapon||db.weaponIds?.[a?.weaponId];
+ const old=db.weapons.find(t=>t.name===before),next=db.weapons.find(t=>t.name===choice);
+ if(!old||!next||before===choice||old.weapon!==next.weapon)return null;
+ const src=old.levels?.find(t=>t[0]===Number(a.weaponLevel)),dest=next.levels?.at(-1);
+ if(!src||!dest)return null;
+ const delta={};
+ for(const [w,r,sign] of [[old,src,-1],[next,dest,1]]){
+  const key=({'Восст. энергии':'Восстановление энергии','Сила атаки%':'Сила атаки'})[w.stat]||w.stat;
+  if(!key)continue;
+  const n=parseFloat(String(r[2]).replace(',','.'));
+  if(!Number.isFinite(n))continue;
+  const label=key+(/%/.test(r[2])?' %':'');
+  delta[label]=(delta[label]||0)+sign*n
+ }
+ return {src,dest,delta}
+}
+function weaponModel(x,choice){
+ const c=weaponChange(x,choice);
+ if(!c)return '';
+ const {src,dest,delta}=c;
+ return '<h3>Замена оружия · ур. '+src[0]+' → '+dest[0]+'</h3>'+row('Базовая атака оружия',src[1]+' → '+dest[1])+Object.entries(delta).map(([k,v])=>row(k,(v>0?'+':'')+fmtGen(v))).join('')+'<p>Только базовые характеристики. Перенос в план пересчитает криты, восстановление энергии и мастерство от снимка. Изменения HP, силы атаки, защиты и пассивные эффекты внеси вручную.</p>'+button('modelapply',1,'Пересчитать от снимка')
+}
 function plan(x){
- const a=mine(x),target=Math.max(read('goal'+x.slug,90),Number(a?.level)||1);
- return '<section class="panel"><h2>Цель прокачки</h2><label class="line">Уровень · '+(Number(a?.level)||1)+' → <select id="target">'+options([20,40,50,60,70,80,90].filter(v=>v>=(a?.level||1)),target)+'</select></label>'+check('plan'+x.slug,'Включить в общий расчёт')+'<p>На границе уровней считаем, что возвышение ещё не выполнено.</p></section>'+farm([x],true)
+ const m=read(modelKey(x),{}),a=mine(x);
+ const fields=planRows(x).map(({key,title,min,val,unit},i)=>{
+  const input=(k,v)=>'<input type="number" step="any" min="0" data-model="'+k+esc(key)+'" aria-label="'+esc(title+' · '+(k==='t'?'Цель':'После замены'))+'" value="'+esc(m[k+key]??v??'')+'">';
+  return '<div class="simRow" data-before="'+val+'"><span>'+esc(title+unit.replace('%',' %'))+'</span><b>'+(Number.isFinite(val)?fmtGen(val):'—')+'</b>'+input('t',min)+input('v',Number.isFinite(val)?val:null)+'<output></output></div>'
+ }).join('');
+ const alternatives=db.weapons.filter(w=>w.weapon===x.weapon).map(w=>w.name);
+ const choice=m.weapon||a?.weapon||db.weaponIds?.[a?.weaponId];
+ return '<section class="panel"><div class="line"><h2>План сборки</h2>'+button('modelreset',1,'Сбросить')+'</div><p>Цели из гайда можно менять. Введи итоговые значения после замены снаряжения. Зелёным отмечены достигнутые цели.</p><div class="simRow"><small>Стат</small><small>Сейчас</small><small>Цель</small><small>План</small><small>Итог</small></div>'+fields+'</section>'+
+ '<section class="panel"><h2>Снаряжение для сравнения</h2><p>Выбор сохраняется в плане. Бонусы оружия и наборов учти в значениях выше вручную.</p>'+
+ [['weapon','Оружие',alternatives],['set','Артефакты',db.sets.map(s=>s.name)]].map(([k,title,arr])=>'<label class="line">'+title+'<select data-fit="'+k+'">'+options(['—',...arr],k==='weapon'?choice:m.set)+'</select></label>').join('')+
+ weaponModel(x,choice)+(alternatives.includes(choice)?weaponInfo(choice):'')+(db.sets.some(s=>s.name===m.set)?setInfo(m.set):'')+'</section>'
+}
+function updateSimulation(){
+ for(const r of dlg.querySelectorAll('.simRow[data-before]')){
+  const [t,v]=r.querySelectorAll('input'),o=r.querySelector('output');
+  const diff=v.valueAsNumber-Number(r.dataset.before),gap=t.valueAsNumber-v.valueAsNumber;
+  o.classList.toggle('met',gap<=.001);
+  o.textContent=(Number.isFinite(diff)?(diff>0?'+':'')+fmtGen(diff):'—')+(Number.isFinite(gap)?gap>.001?' · ещё '+fmtGen(gap):' · цель ✓':'')
+ }
+}
+const checkedDps={
+ flins:[[13516,1,111,125],[13511,1,106,114],[13515,1,106,113],[13505,1,105,111],[13405,5,104,110],[13501,1,104,109],[13424,5,102,104],[13405,1,102,104],[13433,5,100,100],[13424,1,100,100]],
+ neuvillette:[[14514,1,114,136],[14424,5,114,136],[14424,1,109,121],[14516,1,108,120],[14521,1,106,116],[14502,1,103,108],[14427,5,102,105],[14406,5,101,101],[14408,5,100,100]]
+};
+function weaponDps(x,source){
+ const rows=x.dps||checkedDps[x.slug],base=rows?.find(([id,r,t,s])=>db.weaponIds[id]&&t===100&&s===100);
+ if(!base)return '';
+ return fold('Урон оружия · Prydwen','<p>100% — '+esc(db.weaponIds[base[0]])+' R'+base[1]+'. R — пробуждение. Расчёт для отряда и ротации из гайда. '+source+'</p><div class="dpsRow"><b>Оружие</b><b>Отряд</b><b>Личный</b></div>'+rows.map(([id,r,t,s])=>db.weaponIds[id]?'<div class="dpsRow"><span>'+esc(db.weaponIds[id])+' R'+Number(r)+'</span><b>'+Number(t)+'%</b><b>'+Number(s)+'%</b></div>':'').join(''))
 }
 function team(t){
  const a=t.map(by).filter(Boolean);if(a.length!==4)return '';
@@ -603,27 +677,85 @@ function team(t){
  const kind=[['Гидро','Дендро','Электро','Вегетация'],['Гидро','Дендро','Пиро','Цветение'],['Гидро','Крио','Заморозка'],['Крио','Пиро','Таяние'],['Гидро','Пиро','Пар'],['Электро','Дендро','Стимуляция'],['Электро','Пиро','Перегрузка'],['Электро','Гидро','Заряжен'],['Гидро','Дендро','Бутонизация']].find(arr=>arr.slice(0,-1).every(v=>els.includes(v)))?.at(-1)||a[0].element+' · '+a[0].name;
  return '<article class="item"><div class="line"><b>'+esc(kind)+'</b><small>'+(profile?a.filter(mine).length+' / 4 в профиле':'')+'</small></div><div class="team">'+a.map(x=>'<button data-hero="'+x.slug+'" style="background:linear-gradient('+tones[x.element]+',#101d30)">'+img(x)+esc(x.name)+'</button>').join('')+'</div></article>'
 }
-function farm(chars,goal=false){
- const sum={};let full=false;
+const levelXp=[0,1000,2325,4025,6175,8800,11950,15675,20025,25025,30725,37175,44400,52450,61375,71200,81950,93675,106400,120175,135050,151850,169850,189100,209650,231525,254775,279425,305525,333100,362200,392850,425100,458975,494525,531775,570750,611500,654075,698500,744800,795425,848125,902900,959800,1018875,1080150,1143675,1209475,1277600,1348075,1424575,1503625,1585275,1669550,1756500,1846150,1938550,2033725,2131725,2232600,2341550,2453600,2568775,2687100,2808625,2933400,3061475,3192875,3327650,3465825,3614525,3766900,3922975,4082800,4246400,4413825,4585125,4760350,4939525,5122700,5338925,5581950,5855050,6161850,6506450,6893400,7327825,7815450,8362650];
+const fmtGen=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});
+const travel=x=>x.slug.startsWith('traveler_');
+const farmId=x=>travel(x)?'traveler':x.slug;
+const breaks=[20,40,50,60,70,80,90];
+const startLevel=x=>Math.min(90,Math.max(1,Math.trunc(+mine(x)?.level)||1));
+function farmSpec(x){
+ const a=mine(x),id=farmId(x);
+ const from=travel(x)?Math.max(...db.agents.filter(travel).map(startLevel)):startLevel(x);
+ const w=db.weapons.find(t=>t.name===(a?.weapon||db.weaponIds?.[a?.weaponId]));
+ const wf=Math.max(1,Number(a?.weaponLevel)||1);
+ const skill=x.skills.slice(0,3).map(([name],i)=>Math.min(10,Math.max(1,Math.trunc(a?.skills?.find(t=>t.name===name)?.level??a?.skills?.[i]?.level??a?.talentMap?.[x.skillIds?.[i]])||1)));
+ const get=(k,base,limit)=>Math.min(limit,Math.max(base,+read(wishKey('farm-'+k),base)||base));
+ return {from,to:Math.max(from,Math.min(90,+read(wishKey('farm-'+id),90)||90)),raised:read(wishKey('farm-up-'+id),0)===from,w,wf,wt:get('w-'+x.slug+w?.name,wf,w?.levels?.at(-1)?.[0]||90),skill,ts:skill.map((v,i)=>get(x.slug+i,v,10))}
+}
+function farmControls(x){
+ const {from,to,raised,w,wf,wt,skill,ts}=farmSpec(x),id=farmId(x);
+ const select=(k,label,start,end,levels)=>'<label class="line"><span>'+esc(label)+' · '+start+' →</span><select data-cost="'+esc(k)+'">'+options([...new Set([start,...levels.filter(n=>n>start)])],end)+'</select></label>';
+ return '<section class="panel"><h2>Цели фарма</h2>'+select(id,'Персонаж',from,to,breaks)+
+ (breaks.includes(from)&&from<to?'<label><input type="checkbox" data-cost="up-'+id+'" value="'+from+'" '+(raised?'checked':'')+'> Возвышение на ур. '+from+' уже пройдено</label>':'')+
+ (w?.stages?.length&&w.levels?.length&&mine(x)?.weaponLevel?select('w-'+x.slug+w.name,w.name,wf,wt,breaks.filter(n=>n<=w.levels?.at(-1)?.[0])):'')+
+ (x.books?.length===9?skill.map((v,i)=>select(x.slug+i,x.skills[i][0],v,ts[i],[2,3,4,5,6,7,8,9,10])).join(''):'<p>Для талантов нет разбивки по уровням.</p>')+
+ '<small>Считаем от начала уровня. Для оружия учитываем только возвышения, на границе уровня — до возвышения. Таланты указывай без бонусов созвездий.</small></section>'
+}
+function totals(chars){
+ const sum={'Мора':0,'Опыт персонажа':0},seen=new Set();
+ const add=s=>{for(const [n,c] of Object.entries(s))sum[n]=(sum[n]||0)+c};
  for(const x of chars){
- const from=Number(mine(x)?.level)||1,to=goal||page==='farm'?Math.max(from,read('goal'+x.slug,90)):90;
- const stages=(goal||page==='farm')&&x.stages?.length===6?x.stages.filter((s,i)=>[20,40,50,60,70,80][i]>=from&&[20,40,50,60,70,80][i]<to):[x.farm];
- if(stages[0]===x.farm)full=true;
- for(const group of stages)for(const [n,c] of Object.entries(group))sum[n]=(sum[n]||0)+c
+  const {from,to,raised,w,wf,wt,skill,ts}=farmSpec(x);
+  if(!seen.has(farmId(x))){
+   seen.add(farmId(x));
+   let prev=from;
+   for(const cap of breaks){
+    if(prev>=to)break;
+    if(cap<=prev)continue;
+    const end=Math.min(to,cap),xp=Math.ceil((levelXp[end-1]-levelXp[prev-1])/1000)*1000;
+    add({'Опыт персонажа':xp,'Мора':xp/5});prev=end
+   }
+   x.stages?.forEach((s,i)=>{if(breaks[i]>=from+Number(raised)&&breaks[i]<to)add(s)})
+  }
+  if(mine(x)?.weaponLevel)w?.stages?.forEach((s,i)=>{if(breaks[i]>=wf&&breaks[i]<wt)add(s)});
+  if(x.books?.length===9)skill.forEach((v,i)=>x.books.slice(v-1,ts[i]-1).forEach(add))
  }
- const list=obj=>Object.entries(obj).map(([k,v])=>'<div class="supply">'+material(k,v)+'<span><input type="number" min="0" aria-label="В наличии" placeholder="Есть" data-stock="'+esc(k)+'" data-total="'+v+'" value="'+esc(stock[k])+'"> <output>Нужно '+Math.max(0,v-(stock[k]||0))+'</output></span></div>').join('');
- let html='<section class="panel"><h2>Возвышение · '+(full?'все этапы':'до цели')+'</h2><p class="dim">Укажи запасы материалов. Опыт и таланты считаются отдельно.</p>'+(list(sum)||'Больше возвышений не требуется')+'</section>';
- if(!goal&&chars.length===1&&chars[0].books?.length){
- const books={};for(const o of chars[0].books)for(const [k,v] of Object.entries(o))books[k]=(books[k]||0)+v;
- html+='<details class="panel"><summary>Один талант · с 1 до 10</summary>'+Object.entries(books).map(([n,v])=>material(n,v)).join('')+'</details>'
- }return html
+ return sum
+}
+const supplyStock=()=>read(wishKey('supplies'),profile?.uid?{}:stock);
+function resin(sum,have){
+ const need=k=>Math.max(0,sum[k]-(have[k]||0));
+ const xp=need('Опыт персонажа'),m=need('Мора');
+ const cost=n=>20*(Math.ceil(m/60000)+Math.ceil(xp/n));
+ return [['Мора',fmtGen(m)],['Опыт',fmtGen(xp)],['Смола на артерии',cost(135000)===cost(110000)?fmtGen(cost(110000)):fmtGen(cost(135000))+'–'+fmtGen(cost(110000))]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')
+}
+function farm(chars,personal=true){
+ if(!chars.length)return empty;
+ const sum=totals(chars),have=supplyStock();
+ return (personal?farmControls(chars[0]):'')+'<section class="panel farmBox"><h2>Осталось собрать</h2><div class="resin">'+resin(sum,have)+'</div><p>За 20 смолы при высоком уровне мира — 60 000 моры или 110–135 тыс. опыта. Боссы и подземелья в оценку смолы не входят.</p>'+
+ fold('Как учесть запасы','Введи опыт в единицах. Книги дают 20 000, 5 000 и 1 000 опыта. Расход округляется до 1 000 на каждом этапе. Запасы общие для профиля и вычитаются один раз. Для героев без данных расчёт с уровня 1. У Путешественника уровень общий для всех стихий.')+
+ Object.entries(sum).map(([k,v])=>'<div class="supply">'+(k==='Опыт персонажа'?'<b>'+k+' × '+fmtGen(v)+'</b>':material(k,v))+'<span><input type="number" min="0" aria-label="Есть · '+esc(k)+'" placeholder="Есть" data-stock="'+esc(k)+'" data-total="'+v+'" value="'+esc(have[k]??'')+'"> <output>Нужно '+fmtGen(Math.max(0,v-(have[k]||0)))+'</output></span></div>').join('')+'</section>'
+}
+let selection=new Set();
+function picker(){
+ return fold('Персонажи · <span class="pickCount">'+(selection.size||'Все')+'</span>','<div class="filters"><input type="search" data-findhero placeholder="Имя персонажа" aria-label="Имя персонажа">'+button('pool','all','Все')+(page==='farm'&&profile?.list?.length?button('pool','mine','Мои'):'')+'</div><div class="pickGrid">'+db.agents.map(x=>'<button data-choose="'+x.slug+'" aria-pressed="'+selection.has(x.slug)+'">'+img(x)+esc(x.name)+'</button>').join('')+'</div>','picker')
+}
+function farmPage(){
+ const chars=db.agents.filter(c=>!selection.size||selection.has(c.slug));
+ return '<p>По умолчанию все до 90. Выбери героев для отдельного расчёта. Цели меняются в карточке → Фарм.</p>'+farm(chars,false)
+}
+function updatePool(){
+ for(const el of document.querySelectorAll('[data-choose]'))el.setAttribute('aria-pressed',String(selection.has(el.dataset.choose)));
+ $('.pickCount').textContent=selection.size||'Все';
+ if(page==='farm')$('#farmResult').innerHTML=farmPage();else if(page==='teams')teams();else catalog()
 }
 function catalog(){
  const a=db[page].filter(x=>matches([x.name,x.weapon,x.stat,x.effect2Pc,x.effect4Pc].join(' ')));
  $('#catalog').innerHTML=a.map(x=>{
  const users=db.agents.filter(c=>c.builds.some(b=>x.weapon?b.weapons.includes(x.name):b.sets.some(g=>g.includes(x.name))));
  const sig=db.agents.find(c=>c.signature===x.name);
- const faces=(sig?[sig,...users.filter(u=>u!==sig)]:users).map(c=>'<button data-hero="'+c.slug+'" title="'+esc(c.name)+'" aria-label="'+esc(c.name)+'">'+img(c)+'</button>');
+ if(selection.size&&!selection.has(sig?.slug)&&!users.some(u=>selection.has(u.slug)))return '';
+ const faces=(sig?[sig,...users.filter(u=>u!==sig)]:users).sort((a,b)=>Number(selection.has(b.slug))-Number(selection.has(a.slug))).map(c=>'<button data-hero="'+c.slug+'" title="'+esc(c.name)+'" aria-label="'+esc(c.name)+'">'+img(c)+'</button>');
  return '<article class="item equipment">'+(page==='weapons'?weaponInfo(x.name):setInfo(x.name))+(sig?'<b class="gold">Сигнатурное · '+esc(sig.name)+'</b>':'')+(faces.length?'<div class="faces"><small>В сборках</small>'+faces.slice(0,6).join('')+(faces.length>6?'<details><summary>+'+(faces.length-6)+'</summary>'+faces.slice(6).join('')+'</details>':'')+'</div>':'')+'</article>'
  }).join('')||empty
 }
@@ -698,6 +830,20 @@ function pullsFile(f){
  }).catch(()=>statusText('Проверь формат UIGF и UID профиля'))
 }
 function interact(b,d){
+ if(d.choose||d.pool){
+  if(d.pool)selection=new Set(d.pool==='mine'?db.agents.filter(mine).map(x=>x.slug):[]);
+  else if(!selection.delete(d.choose))selection.add(d.choose);
+  updatePool();return true
+ }
+ if(d.modelapply){
+  const k=modelKey(hero),m=read(k,{}),delta=weaponChange(hero,m.weapon)?.delta||{};
+  for(const t of planRows(hero)){
+   if(!['Шанс крит. попадания','Крит. урон','Восстановление энергии','Мастерство стихий'].includes(t.key)||!Number.isFinite(t.val))continue;
+   m['v'+t.key]=Math.max(0,Number((t.val+(delta[t.key+(t.unit?' %':'')]||0)).toFixed(1)))
+  }
+  save(k,m);show(hero);return true
+ }
+ if(d.modelreset){save(modelKey(hero),{});show(hero);return true}
  if(d.piece!=null){
   const area=b.closest('.relics'),open=b.getAttribute('aria-expanded')!=='true';
   for(const entry of area.querySelectorAll('button[data-piece]')){
@@ -727,8 +873,9 @@ function interact(b,d){
 }
 document.addEventListener('change',e=>{
  const b=e.target;
- if(b.id==='teamHero'){teamHero=b.value;teams()}
- if(b.id==='target'){save('goal'+hero.slug,+b.value);show(hero)}
+ if(b.dataset.cost){save(wishKey('farm-'+b.dataset.cost),b.type==='checkbox'&&!b.checked?0:+b.value);show(hero)}
+ if(b.dataset.fit){const key=modelKey(hero);save(key,{...read(key,{}),[b.dataset.fit]:b.value});show(hero)}
+
  if(b.id==='uigf')pullsFile(b.files[0]);
  if(b.dataset.mark&&page==='events'&&!dlg.open){
  const count=main.querySelectorAll('article input:checked').length;$('#completed').textContent=count+' / '+main.querySelectorAll('article').length;$('#done').value=count;

@@ -236,3 +236,36 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 #sheet .props .important b{color:#ffe28c}
 #sheet .info .line{flex-wrap:wrap}
 #sheet .info .line b{overflow-wrap:anywhere;max-width:100%}
+
+/* Модель сборки и общие ресурсы */
+.simRow,.dpsRow,.tierGroup{display:grid;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff13;grid-template-columns:minmax(0,1.6fr) .8fr 1fr 1fr 1.1fr;font-size:14px;font-variant-numeric:tabular-nums}
+.simRow input,.panel label select{width:100%;min-width:0;padding:8px}
+.panel label select{max-width:60%;width:auto}
+.simRow output{font-size:13px;color:#ffda92}
+.simRow .met{color:#8ce5b5}
+.dpsRow{grid-template-columns:2fr 1fr 1fr}
+.tierGroup{grid-template-columns:34px minmax(0,1fr)}
+.pickGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:7px;max-height:42vh;overflow:auto;overscroll-behavior:contain}
+.pickGrid button{border-radius:13px;position:relative;font-size:13px;padding:6px;overflow-wrap:anywhere}
+.pickGrid button[hidden]{display:none}
+.pickGrid img{display:block;width:70px;margin:auto;aspect-ratio:1;object-fit:contain}
+.pickGrid [aria-pressed=false] img{filter:grayscale(1);opacity:.68}
+.pickGrid [aria-pressed=true]:after{content:'✓';position:absolute;top:3px;right:5px;color:#14302c;background:#acf0da;border-radius:50%;width:21px;font-weight:bold}
+.picker{margin:12px 0}
+#teams.items{grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr))}
+#sheet .items:has(.team){grid-template-columns:1fr}
+.team img{max-width:98px;margin:auto;object-fit:contain}
+.resin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.resin>div{background:#ffffff09;padding:12px;border-radius:12px}
+.resin strong{display:block;color:#ffdf9a;font-size:clamp(16px,1.3vw,22px);margin-top:5px}
+.farmBox .supply input{width:120px}
+@media(max-width:650px){
+ .simRow{grid-template-columns:1.25fr .85fr 1fr 1fr;gap:4px;font-size:12px;overflow-wrap:anywhere}
+ .simRow>:last-child{grid-column:1/-1;text-align:right}
+ .simRow small:last-child{display:none}
+ .simRow input{padding:7px 3px;font-size:13px}
+ .resin{grid-template-columns:1fr 1fr}
+ .resin>div:last-child{grid-column:1/-1}
+ .panel label select{max-width:52%}
+ .team{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
