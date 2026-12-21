@@ -297,3 +297,10 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 }
 
 .char .tileArt[data-framed],.hfig img[data-framed]{position:absolute;inset:0 auto auto 50%;width:auto;max-width:none;height:100%;transform:translateX(var(--face-offset))}
+
+.forms{display:flex;flex-wrap:wrap;gap:5px}
+.forms button{display:inline-flex;align-items:center;gap:4px;padding:6px 9px;border-radius:20px}
+#sheet .forms button[aria-pressed=true]{background:var(--el);color:#101d30}
+.forms img{width:21px;height:21px}
+.formNote{margin:0;color:#ccdae6;font-size:13px}
+@media(max-width:760px){.forms{justify-content:space-between;gap:2px}#sheet .forms{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}#sheet .forms button{min-width:0;justify-content:center;padding:5px 0}.forms span{display:none}}
