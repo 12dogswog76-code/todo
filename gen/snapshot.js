@@ -34,11 +34,15 @@ const GenSnapshot=(()=>{
  }
  function clean(p){
   if(p?.game!=='genshin')throw Error('Нужен снимок Genshin в формате AlexTask. Историю молитв загружай в разделе «Молитвы».');
-  if(p.format!=null&&p.format!==1)throw Error('Версия файла не поддерживается. Обнови AlexTask.');
+  if(Object.hasOwn(p,'format')&&p.format!==1)throw Error('Неподдерживаемая версия снимка. Нужен формат AlexTask v1. Обнови приложение или создай новый экспорт.');
+  if(!Array.isArray(p.list)||!p.list.length||p.list.length>500)throw Error('В файле нет корректного списка персонажей. Проверь сервер и повтори экспорт.');
+  if(p.list.some(h=>!h||typeof h.name!=='string'||!h.name.trim()||!Array.isArray(h.relics)))throw Error('У персонажа отсутствует имя или список артефактов. Повтори экспорт из хроники.');
+  if(p.partial!=null&&typeof p.partial!=='boolean')bad();
   const out=fields(p,'game at level region resin recovery achievements abyss stars source');
   out.format=1;
   out.uid=String(scalar(p.uid));
-  if(!/^[1-9]\d{8,9}$/.test(out.uid)||number(p.at)<1500000000000||p.at>Date.now()+600000)bad();
+  if(!/^[1-9]\d{8,9}$/.test(out.uid))throw Error('В снимке неверный UID. Ожидается 9 или 10 цифр.');
+  if(!Number.isSafeInteger(p.at)||p.at<1500000000000||p.at>Date.now()+600000)throw Error('Некорректная дата снимка. Проверь время на устройстве и повтори экспорт.');
   if(out.resin!=null){out.resin=number(+out.resin);if(out.resin<0||out.resin>200)bad()}
   if(out.recovery!=null)out.recovery=number(+out.recovery);
   if(p.partial)out.partial=true;
@@ -46,8 +50,23 @@ const GenSnapshot=(()=>{
   if(p.world!=null)out.world=list(p.world,r=>({name:text(r.name),percent:number(+r.percent),icon:image(r.icon)}));
   if(p.fights!=null)out.fights=list(p.fights,b=>({...fields(b,'floor chamber side stars'),ids:list(b.ids,number)}));
   out.list=list(p.list,character);
-  if(!out.list.length||out.list.length>500)bad();
+  const ids=out.list.filter(h=>h.id>0).map(h=>h.id);
+  if(new Set(ids).size!==ids.length)throw Error('В снимке повторяются ID персонажей. Повтори экспорт из хроники.');
   if(p.missing!=null)out.missing=list(p.missing,text).filter(k=>['details','world','resin','abyss'].includes(k));
+  return out
+ }
+ const hasTalents=a=>a.skills?.some(t=>Number(t.level)>0)||Object.values(a.talentMap||{}).some(v=>v>0);
+ function issues(p){
+  const missing=new Set(p.missing||[]),out=[];
+  if(p.partial)out.push('Только открытая витрина');
+  if(missing.has('details'))out.push('Хроника вернула часть данных персонажей');
+  for(const [name,test] of [['оружие',a=>a.weapon||a.weaponId],['таланты',hasTalents],['характеристики',a=>a.stats?.length],['созвездия',a=>a.rank!=null]]){
+   const n=p.list.filter(a=>!test(a)).length;
+   if(n)out.push('Не указаны '+name+' · '+n+' из '+p.list.length)
+  }
+  if(missing.has('world')||!p.world?.length)out.push('Нет исследования регионов');
+  if(missing.has('resin')||p.resin==null)out.push('Нет данных о смоле');
+  if(missing.has('abyss')||p.fights==null)out.push('Нет данных Витой Бездны');
   return out
  }
  function summary(p){
@@ -56,7 +75,8 @@ const GenSnapshot=(()=>{
    ['Персонажи',p.list.length+(p.partial?' · витрина':'')],
    ['С оружием',count(a=>a.weapon||a.weaponId)],
    ['Артефакты',p.list.reduce((s,a)=>s+(a.gear?.length||a.relics?.length||0),0)],
-   ['С талантами',count(a=>a.skills?.length||Object.keys(a.talentMap||{}).length)],
+   ['С талантами',count(hasTalents)],
+   ['С характеристиками',count(a=>a.stats?.length)],
    ['С данными о созвездиях',count(a=>a.rank!=null)],
    ['Регионы',p.world?.length||'Нет данных'],
    ['Смола на момент снимка',p.resin==null?'Нет данных':p.resin+' / 200'],
@@ -68,6 +88,6 @@ const GenSnapshot=(()=>{
   const el=document.createElement('a');el.href=URL.createObjectURL(blob);el.download='genshin.json';
   document.body.append(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(el.href),30000)
  }
- return {clean,summary,download}
+ return {clean,summary,issues,download}
 })();
 

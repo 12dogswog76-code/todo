@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v21';
+const APP_VER='v22';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -258,10 +258,24 @@ function calc(){
 }
 let pendingFile=null,fileRequest=0;
 function coverage(p){
- const missing={details:'экипировка и таланты',world:'регионы',resin:'смола',abyss:'Витая Бездна'};
- const gaps=(p.missing||[]).map(k=>missing[k]).filter(Boolean);
+ const gaps=GenSnapshot.issues(p);
  return '<div class="coverage">'+GenSnapshot.summary(p).map(([k,v])=>row(k,v)).join('')+'</div>'+
- (gaps.length?'<p class="gold">HoYoLAB вернул неполные данные · '+esc(gaps.join(', '))+'</p>':'')
+ (gaps.length?fold('Пробелы в данных · '+gaps.length,'<ul>'+gaps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>','importGaps'):'')
+}
+function fileWarnings(p){
+ if(!profile)return [];
+ if(String(profile.uid)!==p.uid)return ['Будет заменён текущий профиль и сброшена история изменений.'];
+ const warnings=[];
+ if(p.at<profile.at)warnings.push('Файл старше текущего снимка.');
+ if(p.partial&&!profile.partial)warnings.push('В файле только публичная витрина.');
+ const incoming=new Set(p.list.map(a=>String(a.id||a.name)));
+ const lost=profile.list.filter(a=>!incoming.has(String(a.id||a.name))).length;
+ if(lost)warnings.push('В новом снимке нет '+lost+' персонажей из текущего профиля.');
+ const before=GenSnapshot.summary(profile);
+ const fewer=GenSnapshot.summary(p).filter(([k,v],i)=>typeof before[i][1]==='number'&&before[i][1]>(typeof v==='number'?v:0)).map(([k])=>k.toLowerCase());
+ if(profile.resin!=null&&p.resin==null)fewer.push('смола');
+ if(fewer.length)warnings.push('Меньше данных · '+fewer.join(', ')+'.');
+ return warnings
 }
 function filePanel(){
  return '<section class="panel transfer"><div class="line"><h2>Снимок аккаунта</h2>'+(profile?'<button id="exportFile">Сохранить JSON</button>':'')+'</div>'+
@@ -270,14 +284,13 @@ function filePanel(){
 }
 function fileInstructions(){
  return '<section class="panel instructions"><h2>Как получить genshin.json</h2>'+
- '<p>Для первого экспорта нужен Chrome или Edge на компьютере. Готовый JSON можно открыть на другом устройстве без расширения.</p>'+
- '<div class="row"><a class="btn" href="genshin-export.zip" download>Скачать экспортёр · ZIP</a>'+link(hoyo,'Открыть HoYoLAB')+'</div>'+
- '<ol><li>Распакуй ZIP. В Chrome открой <code>chrome://extensions</code>, в Edge — <code>edge://extensions</code>.</li>'+
- '<li>Включи режим разработчика, нажми «Загрузить распакованное расширение» и выбери папку с manifest.json.</li>'+
- '<li>Войди в боевую хронику Genshin в HoYoLAB. На этой вкладке открой «AlexTask · Экспорт Genshin» в меню расширений.</li>'+
- '<li>Если играешь на нескольких серверах, укажи UID. Нажми «Получить данные», проверь профиль и скачай genshin.json.</li>'+
- '<li>Выбери файл здесь, проверь сводку и нажми «Импортировать».</li></ol>'+
- '<small>Экспортёр работает по клику на вкладке хроники. Для импорта не нужны cookies, пароль или токен.</small></section>'
+ '<p>Если файл уже есть, сразу выбери его на этом устройстве. Для нового экспорта нужен Chrome или Edge на ПК.</p>'+
+ '<div class="row"><a class="btn" href="genshin-export.zip?v=1.1.0" download>Скачать ZIP · 1.1.0</a>'+link(hoyo,'Открыть HoYoLAB')+'</div>'+
+ fold('Установка · один раз','<ol><li>Распакуй ZIP. В адресной строке Chrome открой <code>chrome://extensions</code>, в Edge — <code>edge://extensions</code>.</li><li>Включи режим разработчика → «Загрузить распакованное расширение». Выбери папку с manifest.json.</li></ol>')+
+ '<ol><li>Войди в хронику Genshin в HoYoLAB. На этой вкладке открой расширение «AlexTask · Экспорт Genshin».</li>'+
+ '<li>Нажми «Получить данные». При нескольких профилях выбери сервер и проверь UID.</li>'+
+ '<li>Скачай genshin.json. Открой импорт в AlexTask, выбери JSON и подтверди сводку.</li></ol>'+
+ '<small>Пароль, cookies и токены для импорта не нужны. Не отправляй файл другим людям.</small></section>'
 }
 function discardFile(){
  pendingFile=null;fileRequest++;
@@ -289,19 +302,23 @@ async function previewFile(file){
  try{
   if(!file||!file.name.toLowerCase().endsWith('.json'))throw Error('Выбери файл genshin.json. Архив ZIP содержит экспортёр.');
   if(!file.size||file.size>2000000)throw Error('Файл пуст или больше 2 МБ.');
-  const p=GenSnapshot.clean(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
+  const raw=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+  const p=GenSnapshot.clean(raw);
   if(request!==fileRequest||!$('#preview'))return;
-  const same=profile?.uid===p.uid;
-  const warning=!profile?'':!same?'Будет заменён текущий профиль и сброшена история изменений.':p.at<profile.at?'Этот файл старше текущего снимка.':p.partial&&!profile.partial?'В файле только публичная витрина.':'';
+  const warnings=fileWarnings(p);
   pendingFile=p;
-  $('#preview').innerHTML='<div class="line"><h3>UID '+esc(p.uid)+'</h3><small>'+esc(new Date(p.at).toLocaleString('ru-RU'))+'</small></div>'+coverage(p)+
-  (warning?'<p class="gold">'+warning+'</p>':'')+'<div class="row"><button id="applyFile">Импортировать</button><button id="cancelFile">Отмена</button></div>';
+  $('#syncStatus').textContent='';
+  $('#preview').innerHTML='<div class="line"><h3>UID '+esc(p.uid)+'</h3><small>'+esc(new Date(p.at).toLocaleString('ru-RU'))+'</small></div>'+
+  '<small>'+esc([p.region,p.level?'Ур. '+p.level:'',raw.format==null?'Старый формат без версии':'JSON v'+p.format].filter(Boolean).join(' · '))+'</small>'+coverage(p)+
+  warnings.map(w=>'<p class="gold">'+esc(w)+'</p>').join('')+'<div class="row"><button id="applyFile">Импортировать</button><button id="cancelFile">Отмена</button></div>';
+  const gaps=$('#preview .importGaps');if(gaps)gaps.open=true;
   $('#preview').scrollIntoView({block:'nearest'})
  }catch(e){if(request===fileRequest)statusText(e instanceof SyntaxError?'В файле некорректный JSON.':e.message)}
 }
 function applyFile(){
  const p=pendingFile;if(!p)return;
- if(profile?.uid===p.uid&&(p.at<profile.at||(!profile.partial&&p.partial))&&!confirm('Заменить текущий снимок более старым или неполным?'))return;
+ const warnings=fileWarnings(p);
+ if(profile&&String(profile.uid)===p.uid&&warnings.length&&!confirm(warnings.join('\n')+'\nЗаменить текущий снимок?'))return;
  receive(p,true)
 }
 for(const type of ['dragenter','dragover','dragleave','drop'])document.addEventListener(type,e=>{
