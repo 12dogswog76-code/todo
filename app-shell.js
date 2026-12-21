@@ -5,11 +5,7 @@
 // открывается всё. Эта страница и есть такая иконка: её scope — весь сайт,
 // поэтому переходы в разделы остаются в том же окне, без адресной строки.
 //
-// Что до офлайна: service worker сам кладёт в кэш страницы, данные и те
-// картинки, которые открывались. Картинок на сайте почти три сотни мегабайт,
-// и тянуть их все при первом заходе неправильно. Поэтому здесь список групп с
-// объёмами — что нужно, то и докачиваешь.
-
+// В клиенте Windows загрузка автоматическая, в браузере остаётся выбор групп.
 const $ = id => document.getElementById(id);
 const IMG_CACHE = 'moi-dela-img';      // тот же кэш, что у service worker
 const LS_OFF = 'alextask-offline';     // что уже скачано
@@ -154,7 +150,7 @@ async function поехали() {
     $('say').textContent = 'скачано ' + n + ' из ' + файлы.length +
       (err ? ' · не нашлось: ' + err : '');
   });
-  if (!стоп) группы.forEach(отметить);
+  if (!стоп && !ошибок) группы.forEach(отметить);
   идёт = false;
   $('go').disabled = false; $('stop').disabled = true;
   $('pb').style.width = стоп ? '0' : '100%';
@@ -195,6 +191,27 @@ function состояние() {
 }
 
 swStart();
+const desktopOffline=window.alextaskTitlebar===true&&location.hostname==='alextask.ru';
+if(desktopOffline){
+ $('off').remove();
+ function displaySync(state){
+  $('state').textContent=(!navigator.onLine?'Нет сети · ':'')+(state||localStorage.getItem('ax-offline-status')||'Проверка офлайн-копии…')
+ }
+ displaySync();
+ if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('message',e=>{
+   const m=e.data;if(m?.type!=='ax-cache-state')return;
+   const label=m.error?'Офлайн-копия · повторим позже':m.done===m.total?'Офлайн-копия готова · '+m.total+' файлов':'Офлайн-копия · '+m.done+' / '+m.total;
+   displaySync(label);try{localStorage.setItem('ax-offline-status',label)}catch{}
+  });
+  const kick=()=>{if(navigator.onLine)navigator.serviceWorker.ready.then(r=>r.active?.postMessage('ax-sync-offline'))};
+  navigator.serviceWorker.addEventListener('controllerchange',kick);
+  window.addEventListener('online',()=>{displaySync();kick()});
+  window.addEventListener('offline',()=>displaySync());
+  setTimeout(kick,1800);
+  setInterval(kick,60000)
+ }else displaySync('Офлайн-копия недоступна')
+}else{
 состояние();
 загрузитьСписок();
 window.addEventListener('online', состояние);
@@ -202,3 +219,5 @@ window.addEventListener('offline', состояние);
 $('go').onclick = поехали;
 $('stop').onclick = () => { стоп = true; };
 $('clear').onclick = очистить;
+
+}

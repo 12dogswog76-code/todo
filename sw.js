@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v68';
+const CACHE = 'moi-dela-v69';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -101,11 +101,10 @@ self.addEventListener('fetch', e => {
   // показывать вчерашнюю витрину. Свой кеш у воркера уже есть.
   if (url.pathname.indexOf('/api/') === 0) return;
 
-  // Движок распознавания NTE (/nte/ocr/) — шесть мегабайт, которые не меняются
-  // годами. Держать их в кэше страниц нельзя: при каждом подъёме версии старый
-  // кэш чистится целиком, и браузер качал бы их заново. Обычного HTTP-кэша тут
-  // достаточно, а модель распознавателя и так лежит в IndexedDB.
-  if (url.pathname.indexOf('/nte/ocr/') === 0) return;
+  // В Windows OCR доступен из постоянного кэша.
+  if (url.pathname.startsWith('/nte/ocr/')) {
+    e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||fetch(e.request)));return;
+  }
 
   // Переживает смену версии оболочки. Новая версия обновляется в фоне.
   if(['/nte/start.json','/ef/data/ef-db.json','/nte/map-z4.json'].includes(url.pathname)){
@@ -128,7 +127,7 @@ self.addEventListener('fetch', e => {
     e.waitUntil(update.then(()=>{},()=>{}));
     e.respondWith((async()=>{
       const old=await stale;
-      if(!old)return update.catch(()=>Response.error());
+      if(!old)return update.catch(async()=>await caches.match(e.request,{ignoreSearch:true})||Response.error());
       return Promise.race([update.catch(()=>old),new Promise(resolve=>setTimeout(()=>resolve(old),600))])
     })());return;
   }
@@ -158,6 +157,7 @@ self.addEventListener('fetch', e => {
         // которая ближе по адресу: с /nte/ логично показать справочник, а не
         // список дел.
         return net.catch(() => caches.match(
+          url.pathname.indexOf('/gen/') === 0 ? './gen/index.html' :
           url.pathname.indexOf('/nte/') === 0 ? './nte/index.html' :
           url.pathname.indexOf('/ef/') === 0 ? './ef/index.html' : './index.html'));
       }
@@ -177,7 +177,7 @@ self.addEventListener('fetch', e => {
         fetch(e.request).then(r => {
           if (r.ok) { const c2 = r.clone(); c.put(e.request, c2).catch(() => {}); }
           return r;
-        }).catch(() => cached)
+        }).catch(() => c.match(e.request,{ignoreSearch:true}))
       ))
     );
     return;
@@ -199,7 +199,7 @@ self.addEventListener('fetch', e => {
           await c.put(e.request, res.clone()).catch(() => {});
         }
         return res;
-      } catch (e) { return (await c.match(e.request, {ignoreSearch:true})) || Response.error(); }
+      } catch (e) { return (await caches.match(e.request, {ignoreSearch:true})) || Response.error(); }
     })());
     return;
   }
@@ -277,3 +277,61 @@ self.addEventListener('notificationclick', e => {
   );
 });
 
+
+// Обновление запускает только оболочка Windows. Профили, API и чужие домены не входят в список.
+let syncTask,lastSync=0;
+const checkpoint='/__ax_offline_revisions';
+async function syncReport(data){
+ for(const client of await self.clients.matchAll({type:'window',includeUncontrolled:true}))
+  if(new URL(client.url).pathname==='/app.html')client.postMessage({type:'ax-cache-state',...data})
+}
+async function fileDigest(res){
+ const hash=await crypto.subtle.digest('SHA-256',await res.arrayBuffer());
+ return btoa(String.fromCharCode(...new Uint8Array(hash)))
+}
+async function syncFiles(){
+ const manifest=await fetch('/offline-list.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
+ if(!manifest.ok)throw Error('offline-list');
+ const {groups,revisions}=await manifest.json();
+ const paths=[...new Set(Object.values(groups).flat())];
+ if(!paths.length||!paths.every(p=>typeof p==='string'&&/^[\w.-]+(?:\/[\w.-]+)*$/.test(p)&&!p.split('/').includes('..')&&!p.startsWith('api/')&&typeof revisions?.[p]==='string'))throw Error('offline-list format');
+ const cache=await caches.open(IMG_CACHE);
+ const previous=await (await cache.match(checkpoint))?.json().catch(()=>({}))||{};
+ const keys=new Set((await cache.keys()).map(k=>k.url));
+ const present=Object.create(null),queue=[];
+ for(const p of paths){
+  const found=keys.has(new URL(p,self.location.href).href);
+  if(found&&previous[p]===revisions[p])present[p]=previous[p];
+  else queue.push({p,found})
+ }
+ let done=paths.length-queue.length,fail=0;
+ await syncReport({done,total:paths.length});
+ const start=Date.now();
+ for(let offset=0;offset<queue.length;offset+=3){
+  if(!navigator.onLine||fail>=9||Date.now()-start>48000)break;
+  await Promise.all(queue.slice(offset,offset+3).map(async({p,found})=>{
+   try{
+    const old=found&&!previous[p]?await cache.match(p):null;
+    if(!old||await fileDigest(old)!==revisions[p]){
+     const res=await fetch('/'+p,{cache:'no-cache',redirect:'error',priority:'low',signal:AbortSignal.timeout(30000)});
+     if(res.status!==200||await fileDigest(res.clone())!==revisions[p])throw Error('content');
+     await cache.put(p,res)
+    }
+    present[p]=revisions[p];done++
+   }catch{fail++}
+  }));
+  if(offset%60===57){
+   await cache.put(checkpoint,new Response(JSON.stringify(present)));
+   await syncReport({done,total:paths.length})
+  }
+ }
+ if(queue.length)await cache.put(checkpoint,new Response(JSON.stringify(present)));
+ if(done===paths.length)lastSync=Date.now();
+ await syncReport({done,total:paths.length,error:fail>0})
+}
+self.addEventListener('message',event=>{
+ if(event.data!=='ax-sync-offline'||!event.source?.url||new URL(event.source.url).origin!==location.origin)return;
+ if(Date.now()-lastSync<300000)return;
+ if(!syncTask)syncTask=syncFiles().catch(()=>syncReport({error:true})).finally(()=>{syncTask=null});
+ event.waitUntil(syncTask)
+});
