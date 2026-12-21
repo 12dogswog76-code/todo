@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v20';
+const APP_VER='v21';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -324,7 +324,13 @@ const stage=$('#mapStage');
 function mapNotice(open){
  $('#mapHelp').setAttribute('aria-expanded',String(open));
  $('#mapStatus').hidden=!open;
- $('#mapStatus span').textContent=navigator.onLine?'Для личных меток войди в HoYoLAB на карте и выбери свой аккаунт. UID в AlexTask не авторизует карту. Если вход недоступен, открой HoYoLAB отдельно.':'Нет сети. Для загрузки Тейвата и меток нужна связь с HoYoLAB. При восстановлении сети карта откроется автоматически.';
+ const uid=String(profile?.uid||'');
+ const account=/^\d{8,10}$/.test(uid)?'Сверь UID в HoYoLAB с профилем AlexTask · '+uid+'. ':'';
+ $('#mapStatus span').textContent=navigator.onLine?
+  account+'Ввод UID не даёт доступа к отметкам. Войди в HoYoLAB под нужным аккаунтом. Сохранённые точки ищи в «Моих метках». Для точек из игры открой меню ⋮ рядом с «Игровые метки» и выбери «Импорт». Затем обнови карту. Если вход не сохранился здесь, используй официальное окно.':
+  'Нет сети. Для загрузки Тейвата и меток нужна связь с HoYoLAB. При восстановлении сети карта откроется автоматически.';
+ $('#officialMap').textContent='Карта HoYoLAB ↗';
+ $('#officialMap').referrerPolicy='no-referrer';
 }
 function mountMap(area,force=false){
  const url=regionUrl(area);
