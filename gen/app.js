@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v15';
+const APP_VER='v16';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -18,6 +18,21 @@ const check=(k,title)=>'<label><input type="checkbox" data-mark="'+esc(k)+'" '+(
 const options=(a,v)=>a.map(n=>'<option '+(n===v?'selected':'')+'>'+esc(n)+'</option>').join('');
 const search=()=>'<input type="search" placeholder="Поиск по названию" aria-label="Поиск" id="query" value="'+esc(q)+'">';
 const matches=s=>s.toLowerCase().includes(q.trim().toLowerCase());
+// Центр лица в процентах ширины исходного арта. Порядок базы меняется при обновлениях.
+const faceX={
+ valeriy:44, linnea:54, varka:53, illuga:47, zibai:45,
+ jahoda:46, nefer:49, ifa:53, iansan:31, lan_yan:66,
+ kinich:46, kachina:69, sigewinne:44, clorinde:53, sethos:61,
+ chiori:51, xianyun:61, furina:53, wriothesley:54, dehya:58,
+ faruzan:46, wanderer:36, collei:46, kuki_shinobu:53, kamisato_ayato:47,
+ gorou:66, thoma:47, aloy:45, raiden_shogun:35, sayu:55,
+ eula:53, yanfei:31, hu_tao:57, albedo:60, xinyan:61,
+ bennett:56, razor:54, xiangling:46
+};
+function frameArt(x){
+ const center=faceX[x.slug];
+ return Number.isFinite(center)?' data-framed style="--face-offset:-'+center+'%"':'';
+}
 function bestRanks(roles){
  const ranks=new Map();
  for(const role of Object.values(roles||{})){
@@ -43,7 +58,7 @@ function grid(){
  const arr=pool.filter(x=>!el||el===x.element);
  arr.sort((a,b)=>b.rare-a.rare||(ranks.get(a.slug)??Infinity)-(ranks.get(b.slug)??Infinity)||a.name.localeCompare(b.name,'ru'));
  $('#num').textContent=arr.length+' / '+db.agents.length;
- $('#grid').innerHTML=arr.map(x=>'<div class="charCell"><button class="char '+(profile&&!profile.partial&&!mine(x)?'absent':'')+'" data-hero="'+x.slug+'" style="--tone:'+tones[x.element]+'"><img class="tileArt" alt="" loading="lazy" decoding="async" src="img/'+esc(x.art||x.slug+'.webp')+'"><span class="star">'+elementIcon(x.element)+x.rare+' ★</span>'+'<span class="nameplate"><b>'+esc(x.name.replace(/ \(.*\)$/,''))+'</b><small>'+esc(x.element)+' · '+esc(x.weapon)+'</small>'+(mine(x)?'<span class="lv">Ур. '+esc(mine(x).level)+' · C'+esc(mine(x).rank??'—')+'</span>':'')+'</span></button><button class="favMark" data-fav="'+x.slug+'" aria-label="Избранное · '+esc(x.name)+'" aria-pressed="'+!!marks['fav'+x.slug]+'">'+(marks['fav'+x.slug]?'★':'☆')+'</button></div>').join('')||(filter==='Мои'&&!profile?pageBtn('profile'):empty)
+ $('#grid').innerHTML=arr.map(x=>'<div class="charCell"><button class="char '+(profile&&!profile.partial&&!mine(x)?'absent':'')+'" data-hero="'+x.slug+'" style="--tone:'+tones[x.element]+'"><img class="tileArt"'+frameArt(x)+' alt="" loading="lazy" decoding="async" src="img/'+esc(x.art||x.slug+'.webp')+'"><span class="star">'+elementIcon(x.element)+x.rare+' ★</span>'+'<span class="nameplate"><b>'+esc(x.name.replace(/ \(.*\)$/,''))+'</b><small>'+esc(x.element)+' · '+esc(x.weapon)+'</small>'+(mine(x)?'<span class="lv">Ур. '+esc(mine(x).level)+' · C'+esc(mine(x).rank??'—')+'</span>':'')+'</span></button><button class="favMark" data-fav="'+x.slug+'" aria-label="Избранное · '+esc(x.name)+'" aria-pressed="'+!!marks['fav'+x.slug]+'">'+(marks['fav'+x.slug]?'★':'☆')+'</button></div>').join('')||(filter==='Мои'&&!profile?pageBtn('profile'):empty)
 }
 function ru(s){return String(s).replaceAll('&gt;','›').replaceAll('Anything','Любой').replaceAll('Level','Уровень').replaceAll(' or ',' или ').replaceAll('CRIT Rate','Шанс крита').replaceAll('CRIT DMG','Крит. урон').replaceAll('ATK','Сила атаки').replaceAll('DEF','Защита').replaceAll(' DMG Bonus',' урон').replaceAll(' DMG',' урон').replaceAll('Healing Bonus','Бонус лечения').replace(/\bEM\b/g,'Мастерство стихий').replaceAll('ER%','Восст. энергии %').replace(/Pyro|Hydro|Geo|Electro|Dendro|Anemo|Cryo/g,k=>({Pyro:'Пиро',Hydro:'Гидро',Geo:'Гео',Electro:'Электро',Dendro:'Дендро',Anemo:'Анемо',Cryo:'Крио'})[k]).replaceAll('Crit DMG','Крит. урон').replaceAll('Crit Rate','Шанс крита').replaceAll('Normal Attack','Обычная атака').replaceAll('Burst','Взрыв стихии').replaceAll('Skill','Элементальный навык').replaceAll('Elemental Mastery','Мастерство стихий').replaceAll('Energy Recharge','Восст. энергии')}
 // Справочник 5★ +20. https://genshin-impact.pro/artefakty/
@@ -733,7 +748,7 @@ function show(x){
  const art='img/'+esc(x.fullArt||x.art||x.slug+'.webp');
  const star=!!marks['fav'+x.slug];
  const level=Number(own?.level);
- const portrait='<div class="hart"><img class="hbg" alt="" src="'+art+'"><div class="hfig '+(!x.art?'headOnly':'')+'"><img alt="" fetchpriority="high" src="'+art+'"></div>'+
+ const portrait='<div class="hart"><img class="hbg" alt="" src="'+art+'"><div class="hfig '+(!x.art?'headOnly':'')+'"><img'+frameArt(x)+' alt="" fetchpriority="high" src="'+art+'"></div>'+
  (level?'<div class="ring" style="--pct:'+Math.min(100,level/90*100)+'%"><b>'+level+'</b><small>уровень</small></div>':'')+
  '<div class="who">'+elementIcon(x.element)+'<b class="gold">'+x.rare+' ★</b> · '+esc(x.weapon)+(own?.rank!=null?' · C'+Number(own.rank):'')+'<h1>'+esc(x.name)+'</h1>'+esc([x.element,x.region,own?'Ур. '+own.level:''].filter(Boolean).join(' · '))+'</div></div>';
  dlg.innerHTML='<div id="sheet" style="--el:'+color+'"><div class="hero">'+portrait+'<div class="hbody"><div class="hhead"><div class="tabs">'+tabs.map(t=>button('sub',t,t.startsWith('Таланты')?'Таланты':t,t===sub)).join('')+'</div><button class="favorite" aria-label="В избранное" title="В избранное" aria-pressed="'+star+'" data-fav="'+x.slug+'">'+(star?'★':'☆')+'</button></div><div class="stack">'+content+'</div></div></div><div class="foot2">'+(x.builds.some(b=>b.pryd)?link('https://www.prydwen.gg/genshin-impact/characters/'+x.slug.replaceAll('_','-'),'Prydwen'):link('https://genshin-builds.com/ru/character/'+x.slug,'Гайд'))+link(hoyo,'HoYoLAB')+'<button data-close>Закрыть</button></div></div>';

@@ -295,3 +295,5 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 @media(max-width:760px){
  .hfig img:is([src$="/full_diona.webp"],[src$="/art_diona.webp"]){object-position:left center;transform-origin:left 35%;scale:1.15;translate:16% 0}
 }
+
+.char .tileArt[data-framed],.hfig img[data-framed]{position:absolute;inset:0 auto auto 50%;width:auto;max-width:none;height:100%;transform:translateX(var(--face-offset))}
