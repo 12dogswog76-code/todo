@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v23';
+const APP_VER='v24';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -99,15 +99,50 @@ function mainValue(v){
   return label+' '+value
  })
 }
+// Предел эффекта из текста таланта не равен обязательной цели сборки.
+// Применяем правило, только если в текущей базе остались его коэффициенты.
+function passiveLimit(x){
+ const atk='Сила атаки',def='Защита',em='Мастерство стихий',hp='Макс. HP',er='Восстановление энергии';
+ const rule={
+  flins:[atk,2000,5,'0,7%|14%','Лунный заряд · +14% к базовому урону'],
+  ineffa:[atk,2000,5,'0,7%|14%','Лунный заряд · +14% к базовому урону'],
+  linnea:[def,2000,5,'0,7%|14%','Лунный кристалл · +14% к базовому урону'],
+  zibai:[def,2000,5,'0,7%|14%','Лунный кристалл · +14% к базовому урону'],
+  columbina:[hp,35000,5,'0,2%|7%','Лунные реакции · +7% к базовому урону'],
+  nefer:[em,800,5,'0,0175%|14%','Лунная бутонизация · +14% к базовому урону'],
+  lauma:[em,800,5,'0,0175%|14%','Лунная бутонизация · +14% к базовому урону'],
+  anastasya:[atk,2000,5,'0,7%|14%','Звёздные реакции таланта · +14% к базовому урону'],
+  danica:[atk,2000,5,'0,7%|14%','Звёздный проводник · +14% к базовому урону'],
+  vesna:[atk,2000,5,'0,7%|14%','Звёздное рассеивание · +14% к базовому урону'],
+  sandrone:[atk,2000,5,'0,7%|14%','Звёздные реакции таланта · +14% к базовому урону'],
+  traveler_cryo:[atk,2000,5,'0,35%|7%','Звёздные реакции таланта · +7% к базовому урону'],
+  odette:[atk,2000,5,'0,7%|14%','Звёздные реакции таланта · +14% к базовому урону'],
+  alyosha:[er,200,4,'0,35%|70%','Навык и взрыв стихии · +70% урона'],
+  durin:[atk,2500,4,'3%|100 ед.|75%','Первозданное слияние · до +75% от исходного урона'],
+  prune:[atk,4000,4,'0,025%|2000|50%','Вдохновение колоколов · до +50% урона союзников'],
+  emilie:[atk,2400,4,'15%|1000|36%','По противникам со статусом Горение · +36% урона'],
+  clorinde:[atk,3000,3,'20%|3 раз|1800','После Электро реакций · +1 800 ед. урона при трёх уровнях эффекта'],
+  arlecchino:[atk,3000,4,'1000|1%|20%','Сопротивление всем видам урона · +20%'],
+  sigewinne:[hp,65000,3,'30 000|80 ед.|2800','Выздоровление · +2 800 ед. урона навыка союзника вне поля'],
+  dori:[er,300,4,'5 ед.|100%|15 ед.','Попадание навыком · до 15 ед. энергии для Дори'],
+  varka:[atk,2500,3,'1000|10%|25%','С Пиро, Гидро, Электро или Крио в отряде · +25% к Анемо и выбранному элементу']
+ }[x.slug];
+ if(!rule)return null;
+ const [key,min,index,tokens,effect]=rule;
+ const [name,text]=x.skills?.[index]||[];
+ if(!text||!tokens.split('|').every(t=>(' '+text).includes(' '+t)))return null;
+ return {key,min,name,effect,unit:key===er?'%':''}
+}
 function goals(x,b,review=null){
- const a=mine(x),rows=[],notes=[],refs=[];
- function goal(key,title,min,max=min,unit='%'){
+ const a=mine(x),rows=[],notes=[],refs=[],limit=passiveLimit(x);
+ function goal(key,title,min,max=min,unit='%',optional=false){
+  if(limit?.key===key&&!optional)return;
   const current=a?.stats?.find(([n])=>n===key)?.[1];
   const val=parseFloat(String(current).replace(/\s/g,'').replace(',','.'));
   const num=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});
   const gap=Number.isFinite(val)?Math.max(0,min-val):null;
-  if(review)review.push({key,title,min,val,gap,unit});
-  rows.push('<div class="goal"><span>'+title+'</span><b>'+num(min)+(max>min?'–'+num(max):'')+unit+'</b>'+(gap==null?'':'<small>'+'Сейчас '+num(val)+unit+'<br>'+(gap>.04?'Нужно ещё '+num(gap)+(unit?' п. п.':''):'Достигнуто')+'</small>')+'</div>')
+  if(review)review.push({key,title,min,val,gap,unit,optional});
+  rows.push('<div class="goal"><span>'+title+'</span><b>'+num(min)+(max>min?'–'+num(max):'')+unit+'</b>'+(gap==null?'':'<small>'+'Сейчас '+num(val)+unit+'<br>'+(gap>.04?(optional?'До предела ':'Нужно ещё ')+num(gap)+(unit?' п. п.':''):'Достигнуто')+'</small>')+'</div>')
  }
  const sets=new Map();
  for(const g of a?.gear||[]){const n=relicSet(g)?.name;if(n)sets.set(n,(sets.get(n)||0)+1)}
@@ -157,6 +192,7 @@ function goals(x,b,review=null){
   refs.push(button('sub','Таланты и созвездия','Таланты'))
  }
  if(!rows.length&&x.base90){
+  const before=rows.length;
   const base=x.base90;
   const w=db.weapons.find(t=>t.name===b.weapons[0]);
   const top=w?.levels?.at(-1);
@@ -172,10 +208,19 @@ function goals(x,b,review=null){
   if(n('Восст. энергии'))target('Восстановление энергии','Восст. энергии',100+bonus('CHARGE_EFFICIENCY')*100+51.8+extra('Восст. энергии'),'%');
   if(n('Шанс крита')||n('Шанс крит. попадания'))goal('Шанс крит. попадания','Шанс крита',Math.round((5+bonus('CRITICAL')*100+31.1+extra('Шанс крит. попадания'))*10)/10);
   if(n('Бонус лечения'))goal('Бонус лечения','Бонус лечения',35.9,35.9);
+  if(rows.length>before){
   notes.push('Расчёт AlexTask · '+(w?w.name+' ур. 90, ':'')+'первый вариант каждого основного стата 5★ +20. Без доп. статов, эффектов оружия и наборов.');
   refs.push(link('https://genshin-impact.pro/artefakty/','Статы артефактов'))
+  }
  }
 
+ if(limit){
+  const {key,min,unit,name,effect}=limit;
+  goal(key,key+' · предел бонуса',min,min,unit,true);
+  const extra=x.slug==='flins'&&x.skills[4]?.[1]?.includes('8% от его силы атаки')&&x.skills[4][1].includes('160 ед.')?' При той же атаке «'+x.skills[4][0]+'» даёт 160 ед. мастерства стихий.':'';
+  notes.unshift('«'+name+'». '+effect+'.'+extra+' Учти усиления в бою. Достигать предела за счёт других статов необязательно.');
+  refs.push(button('sub','Таланты и созвездия','К талантам'))
+ }
  return rows.length?'<section class="panel goals"><h2>Ориентиры вне боя · ур. 90</h2><div class="goalGrid">'+rows.join('')+'</div>'+notes.map(t=>'<small>'+esc(t)+'</small>').join('')+fold('Источники',refs.join(' '))+'</section>':''
 }
 
@@ -786,7 +831,7 @@ function compareGuide(x,a,b,weapon,gear){
  if(!b)return '';
  const goalsNow=[],actions=[];
  const detail=goals(x,b,goalsNow);
- const gaps=goalsNow.filter(t=>t.gap>.04);
+ const gaps=goalsNow.filter(t=>!t.optional&&t.gap>.04);
  const w=db.weapons.find(t=>t.name===weapon);
  const top=w?.levels?.at(-1),now=w?.levels?.find(t=>t[0]===+a.weaponLevel);
  if(top&&a.weaponLevel&&a.weaponLevel<top[0]){
