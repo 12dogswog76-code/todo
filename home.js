@@ -112,7 +112,7 @@
   const modal=$(portrait[0]),sheet=$(portrait[1]);
   const observer=new ResizeObserver(()=>size());
   function attach(){
-   const next=modal.classList.contains(portrait[2])?sheet.querySelector(portrait[3]):null;
+   const next=modal.classList.contains(portrait[2])&&(modal.tagName!=='DIALOG'||modal.open)?sheet.querySelector(portrait[3]):null;
    if(next===art&&canvas.isConnected)return;
    if(art){observer.unobserve(art);swaps.disconnect()}
    art=next;
@@ -124,8 +124,9 @@
   }
   const swaps=new MutationObserver(attach);
   function watch(){
-   swaps.observe(modal,{attributes:true,attributeFilter:['class']});
-   swaps.observe(sheet,{childList:true});
+   // В Genshin контейнер и диалог совпадают. Повторный observe затирает наблюдение за class.
+   swaps.observe(modal,{attributes:true,attributeFilter:['class','open'],childList:sheet===modal});
+   if(sheet!==modal)swaps.observe(sheet,{childList:true});
    if(art&&section==='nte')swaps.observe(art,{childList:true});
   }
   watch();

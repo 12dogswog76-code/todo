@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v13';
+const APP_VER='v14';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -201,7 +201,7 @@ function render(){
  main.innerHTML=h;dragCalendar();if(page==='chars')grid();if($('#catalog'))catalog();if($('#teams'))teams();if($('#calc'))calc()
 }
 function teams(){
- const used=new Set(),a=db.agents.flatMap(x=>x.teams).filter(t=>{
+ const used=new Set(),a=db.agents.flatMap(x=>heroTeams(x)).filter(t=>{
  const k=t.slice().sort().join();if(used.has(k))return false;used.add(k);
  return (!selection.size||t.some(s=>selection.has(s)))&&t.every(s=>by(s))&&matches(t.map(s=>by(s).name+' '+s).join(' '))&&(filter!=='Мои'||t.every(s=>mine(by(s))))
  });$('#num').textContent=a.length;$('#teams').innerHTML=a.map(team).join('')||empty
@@ -728,7 +728,7 @@ function show(x){
  if(!x)return;
  hero=x;const own=mine(x);
  const tabs=['Сейчас','План','Гайд','Команды','Таланты и созвездия','Фарм'];
- const content=[()=>current(x,own),()=>plan(x),()=>guide(x),()=>'<div class="items">'+(x.teams.map(team).join('')||empty)+'</div>',()=>skills(x),()=>farm([x])][tabs.indexOf(sub)]();
+ const content=[()=>current(x,own),()=>plan(x),()=>guide(x),()=>'<div class="items">'+(heroTeams(x).map(team).join('')||empty)+'</div>',()=>skills(x),()=>farm([x])][tabs.indexOf(sub)]();
  const color={Пиро:'#ff9176',Гидро:'#65baff',Электро:'#cd90ff',Крио:'#87e0f6',Дендро:'#b4e970',Гео:'#f7c468',Анемо:'#63e8be'}[x.element]||'#ffdfa1';
  const art='img/'+esc(x.fullArt||x.art||x.slug+'.webp');
  const star=!!marks['fav'+x.slug];
@@ -809,11 +809,25 @@ function weaponDps(x,source){
  if(!base)return '';
  return fold('Урон оружия · Prydwen','<p>100% — '+esc(db.weaponIds[base[0]])+' R'+base[1]+'. R — пробуждение. Расчёт для отряда и ротации из гайда. '+source+'</p><div class="dpsRow"><b>Оружие</b><b>Отряд</b><b>Личный</b></div>'+rows.map(([id,r,t,s])=>db.weaponIds[id]?'<div class="dpsRow"><span>'+esc(db.weaponIds[id])+' R'+Number(r)+'</span><b>'+Number(t)+'%</b><b>'+Number(s)+'%</b></div>':'').join(''))
 }
+// Примеры KQM только для стихий без отрядов в основной базе.
+const travelerExamples={
+ traveler_anemo:['anemo-traveler',['kaedehara_kazuha','traveler_anemo','xiangling','bennett'],['beidou','fischl','xingqiu','traveler_anemo']],
+ traveler_electro:['electro-traveler',['tartaglia','beidou','traveler_electro','bennett']],
+ traveler_hydro:['q/hydro-traveler-quickguide',['traveler_hydro','furina','xiangling','bennett'],['traveler_hydro','nilou','nahida','baizhu'],['traveler_hydro','ganyu','shenhe','venti']]
+};
+function heroTeams(x){
+ if(!travel(x)||x.teams.length)return x.teams;
+ const fromOther=db.agents.flatMap(c=>c.teams).filter(t=>t.includes(x.slug)&&t.every(by));
+ if(!fromOther.length)return (travelerExamples[x.slug]||[]).slice(1).filter(t=>t.every(by));
+ return [...new Map(fromOther.map(t=>[t.slice().sort().join(','),t])).values()]
+}
 function team(t){
+ const example=Object.values(travelerExamples).find(group=>group.includes(t));
+ const credit=example?link('https://keqingmains.com/'+example[0]+'/','Пример KQM'):'';
  const a=t.map(by).filter(Boolean);if(a.length!==4)return '';
  const els=[...new Set(a.map(x=>x.element))];
  const kind=[['Гидро','Дендро','Электро','Вегетация'],['Гидро','Дендро','Пиро','Цветение'],['Гидро','Крио','Заморозка'],['Крио','Пиро','Таяние'],['Гидро','Пиро','Пар'],['Электро','Дендро','Стимуляция'],['Электро','Пиро','Перегрузка'],['Электро','Гидро','Заряжен'],['Гидро','Дендро','Бутонизация']].find(arr=>arr.slice(0,-1).every(v=>els.includes(v)))?.at(-1)||a[0].element+' · '+a[0].name;
- return '<article class="item"><div class="line"><b>'+esc(kind)+'</b><small>'+(profile?a.filter(mine).length+' / 4 в профиле':'')+'</small></div><div class="team">'+a.map(x=>'<button data-hero="'+x.slug+'" style="background:linear-gradient('+tones[x.element]+',#101d30)">'+img(x)+esc(x.name)+'</button>').join('')+'</div></article>'
+ return '<article class="item"><div class="line"><b>'+esc(kind)+'</b>'+credit+'<small>'+(profile?a.filter(mine).length+' / 4 в профиле':'')+'</small></div><div class="team">'+a.map(x=>'<button data-hero="'+x.slug+'" style="background:linear-gradient('+tones[x.element]+',#101d30)">'+img(x)+esc(x.name)+'</button>').join('')+'</div></article>'
 }
 const levelXp=[0,1000,2325,4025,6175,8800,11950,15675,20025,25025,30725,37175,44400,52450,61375,71200,81950,93675,106400,120175,135050,151850,169850,189100,209650,231525,254775,279425,305525,333100,362200,392850,425100,458975,494525,531775,570750,611500,654075,698500,744800,795425,848125,902900,959800,1018875,1080150,1143675,1209475,1277600,1348075,1424575,1503625,1585275,1669550,1756500,1846150,1938550,2033725,2131725,2232600,2341550,2453600,2568775,2687100,2808625,2933400,3061475,3192875,3327650,3465825,3614525,3766900,3922975,4082800,4246400,4413825,4585125,4760350,4939525,5122700,5338925,5581950,5855050,6161850,6506450,6893400,7327825,7815450,8362650];
 const fmtGen=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});

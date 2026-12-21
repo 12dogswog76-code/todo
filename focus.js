@@ -310,9 +310,10 @@ if(panel){
  if(by('pullBox')?.children.length)window.drawForecast();
  return
 }
-const labels={energy:'Батарея ZZZ',pulls:'Крутки ZZZ',deadlines:'Ближайшие сроки',codes:'Промокоды',banner:'Баннеры',events:'События ZZZ',nte:'События NTE',ef:'События Endfield',gen:'События Genshin'},
+const labels={energy:'Батарея ZZZ',resin:'Смола Genshin',genProfile:'Профиль Genshin',pulls:'Крутки ZZZ',deadlines:'Ближайшие сроки',codes:'Промокоды',banner:'Баннеры',events:'События ZZZ',nte:'События NTE',ef:'События Endfield',gen:'События Genshin'},
 prefs=raw('ax-home'),cards={},games=['zzz','nte','ef'],titles=['ZZZ','NTE','Endfield','Genshin'],paths=['zzz.html','nte/','ef/'];
 for(const k of ['events','nte','ef','banner'])prefs[k]??=true;
+prefs.genProfile??=true;
 prefs.art??=true;
 const order=[...new Set([...(prefs.order||[]),...Object.keys(labels)])].filter(k=>Object.hasOwn(labels,k));
 home.className='ax';home.innerHTML='<div class="rowx"><strong>Сегодня</strong><button id="axGo">Поиск · Ctrl K</button><button id="axEdit">Настроить</button></div><div id="axSetup" hidden></div><div id="axGrid" class="gridx"></div>';
@@ -469,6 +470,24 @@ async function energy(){
  tile('energy','Батарея ZZZ',x?x.cur+' / '+x.max:uid?'К хронике':'Войти в ZZZ',x?x.cur>=x.max?'Полная':'До полной '+left((a.energy?now():cached.at/1000)+x.restore):'Энергия и ежедневки',x?x.cur/x.max:null,'zzz.html')
 }
 energy();setInterval(()=>{if(!document.hidden)energy()},600000);
+function genWidgets(){
+ const p=raw('ax-gen-account',null);
+ const hasAccount=p?.game==='genshin'&&Array.isArray(p.list);
+ const valid=hasAccount&&Number.isFinite(p.at)&&p.resin!=null&&Number.isFinite(+p.resin)&&p.resin>=0&&p.resin<=200;
+ if(valid){
+  const full=p.at+(Number(p.recovery)>0?Number(p.recovery):Math.max(0,200-p.resin)*480)*1000;
+  const amount=Math.max(+p.resin,Math.min(200,200-Math.ceil((full-Date.now())/480000)));
+  const when=amount>=200?'Полная':'До полной '+left(full/1000);
+  tile('resin',labels.resin,amount+' / 200',when+' · прогноз по снимку '+new Date(p.at).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),amount/200,'gen/#profile')
+ }else tile('resin',labels.resin,'К импорту','Нужен снимок со смолой',null,'gen/#profile');
+ const stats=hasAccount?[p.partial?'Витрина':'Персонажей '+p.list.length,p.achievements!=null?'Достижений '+p.achievements:'',p.stars!=null?'Бездна · '+p.stars+' ★':''].filter(Boolean).join(' · '):'Подключить профиль';
+ tile('genProfile',labels.genProfile,hasAccount?(p.level?'Ранг '+p.level:'Героев '+p.list.length):'К импорту',stats,null,hasAccount?'gen/':'gen/#profile')
+}
+genWidgets();
+setInterval(()=>{if(!document.hidden)genWidgets()},60000);
+addEventListener('storage',e=>{if(e.key==='ax-gen-account'||!e.key)genWidgets()});
+addEventListener('pageshow',genWidgets);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)genWidgets()});
 delete covers.gen;
 const genAgenda=get('gen/agenda.json');
 genAgenda.then(data=>{

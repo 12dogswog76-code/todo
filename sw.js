@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v69';
+const CACHE = 'moi-dela-v70';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -168,6 +168,25 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  // Разовая проверка старых непрозрачных миниатюр агента без потери офлайн-копии.
+  if(/^\/img\/zzz\/agents\/card_\d+\.webp$/.test(url.pathname)){
+    e.respondWith((async()=>{
+      const store=await caches.open(IMG_CACHE),old=await store.match(e.request);
+      // В поставке карточки VP8X с флагом альфа. Уже прозрачные файлы не перекачиваем.
+      if(old){
+        const header=new Uint8Array(await old.clone().arrayBuffer());
+        if(header[15]===88&&(header[20]&16))return old
+      }
+      try{
+        const res=await fetch(e.request,{cache:'reload',signal:AbortSignal.timeout(12000)});
+        if(!res.ok)return old||res;
+        const header=new Uint8Array(await res.clone().arrayBuffer());
+        if(header[15]===88&&(header[20]&16))await store.put(e.request,res.clone()).catch(()=>{});
+        return res
+      }catch{return old||Response.error()}
+    })());
+    return
+  }
   // Картинки ZZZ: кэш в приоритете (их много, они не меняются) и живут в своём
   // кэше, который не сбрасывается при обновлении сайта.
   if (url.pathname.indexOf('/img/zzz/') !== -1 || url.pathname.indexOf('/gen/img/') !== -1 || url.pathname.indexOf('/nte/img/') !== -1 ||
