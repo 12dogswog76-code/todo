@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v11';
+const APP_VER='v12';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -196,7 +196,7 @@ function render(){
  if(page==='banner')h+=(Date.parse(db.banner.end)>Date.now()?'<div class="items">'+db.banner.name.split(' и ').map(n=>{const x=db.agents.find(x=>x.name===n);return x?'<button class="banner" data-hero="'+x.slug+'">'+feature(x)+'<small>До '+fmt(db.banner.end)+'</small></button>':esc(n)}).join('')+'</div>':'<p>Ожидаем новый состав.</p>')+(Date.parse(db.banner.end)>Date.now()?'<h2>Воплощение божества</h2><div class="items">'+(db.banner.weapons||[]).map(n=>'<article class="item">'+weaponInfo(n)+'<small>До '+fmt(db.banner.end)+'</small></article>').join('')+'</div>':'')+'<div class="row">'+pageBtn('pulls')+link('https://gachafans.com/ru/genshin/banners','Все баннеры')+'</div>';
  if(page==='codes')h+='<p class="dim">По данным Ennead. Доступность проверяет HoYoverse при активации.</p><div class="items">'+db.codes.map(x=>'<article class="item"><h2>'+esc(x.code)+'</h2>'+x.rewards.map(t=>{const [key,v]=t.split(' ×');return material(db.rewards?.[key]||key,v)}).join('')+'<div class="row">'+link('https://genshin.hoyoverse.com/ru/gift?code='+x.code,'Активировать')+check(x.code,'Забрал')+'</div></article>').join('')+'</div>';
  if(page==='profile')h+=account();if(page==='end')h+=endgame();
- if(page==='history')h+='<section class="panel"><h2>Снимки HoYoLAB</h2>'+read('history',[]).map(x=>row(fmt(x.at),x.count+' персонажей · смола '+(x.resin??'—'))).join('')+'<p class="dim">Снимки сохраняются на этом устройстве при синхронизации.</p></section>';
+ if(page==='history')h+=historyPage();
  if(page==='pulls')h+='<section class="panel"><h2>Молитва события персонажа</h2><p class="dim">История молитв загружается из файла UIGF. Учитываются оба баннера персонажей. Проверь полноту истории.</p><input type="file" accept=".json" id="uigf"><p>'+esc(read(wishKey('wish'),{}).last||'')+'</p>'+[['gems','Камни Истока'],['fates','Переплетающиеся судьбы'],['pity','После последнего 5 ★']].map(([k,n])=>'<label class="line">'+n+'<input min="0" type="number" data-pull="'+k+'" value="'+Number(read(wishKey(k),0))+'"></label>').join('')+'<p>'+check(wishKey('guarantee'),'Следующий 5 ★ гарантированно баннерный')+'</p><div id="calc"></div></section>';
  main.innerHTML=h;dragCalendar();if(page==='chars')grid();if($('#catalog'))catalog();if($('#teams'))teams();if($('#calc'))calc()
 }
@@ -247,7 +247,7 @@ async function previewFile(file){
   const p=GenSnapshot.clean(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
   if(request!==fileRequest||!$('#preview'))return;
   const same=profile?.uid===p.uid;
-  const warning=!profile?'':!same?'Будет заменён текущий профиль и сброшена история его снимков.':p.at<profile.at?'Этот файл старше текущего снимка.':p.partial&&!profile.partial?'В файле только публичная витрина.':'';
+  const warning=!profile?'':!same?'Будет заменён текущий профиль и сброшена история изменений.':p.at<profile.at?'Этот файл старше текущего снимка.':p.partial&&!profile.partial?'В файле только публичная витрина.':'';
   pendingFile=p;
   $('#preview').innerHTML='<div class="line"><h3>UID '+esc(p.uid)+'</h3><small>'+esc(new Date(p.at).toLocaleString('ru-RU'))+'</small></div>'+coverage(p)+
   (warning?'<p class="gold">'+warning+'</p>':'')+'<div class="row"><button id="applyFile">Импортировать</button><button id="cancelFile">Отмена</button></div>';
@@ -306,7 +306,7 @@ document.addEventListener('click',e=>{
   return
  }
  else if(b.id==='forget'){
-  if(!confirm('Удалить локальный профиль и историю снимков?'))return;
+  if(!confirm('Удалить локальный профиль и историю изменений?'))return;
   if(personalRequest){clearTimeout(personalRequest.timer);personalRequest=null;busy=false}
   profile=null;save('auto',false);save('account',null);save('history',[]);save('ignore',Date.now())
  }else if(b.id==='sync'){
@@ -318,6 +318,14 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
  const b=e.target,d=b.dataset;
  if(b.id==='query'){q=b.value;if($('#grid'))grid();else if($('#teams'))teams();else catalog()}
+ if('logfilter'in d){
+  let group;
+  for(const node of b.parentNode.querySelectorAll(':scope>h3,:scope>.heroLog')){
+   if(node.tagName==='H3'){group=node;group.hidden=true;continue}
+   node.hidden=!node.querySelector('.logWho b').textContent.toLowerCase().includes(b.value.toLowerCase().trim());
+   if(!node.hidden)group.hidden=false
+  }
+ }
  if('findhero'in d)for(const el of b.closest('.picker').querySelectorAll('[data-choose]'))el.hidden=!el.textContent.toLowerCase().includes(b.value.toLowerCase().trim());
  if(d.model){if(+b.value<0)b.value=0;const key=modelKey(hero);save(key,{...read(key,{}),[d.model]:b.value===''?'':Math.max(0,+b.value)});updateSimulation()}
  if(d.stock){
@@ -343,20 +351,103 @@ function onBackdrop(e){
 dlg.addEventListener('pointerdown',e=>{backdropStart=onBackdrop(e)});
 dlg.addEventListener('click',e=>{if(backdropStart&&onBackdrop(e))dlg.close();backdropStart=false});
 dlg.onclose=()=>{dlg.classList.remove('open');if(page==='farm'&&$('#farmResult'))updatePool();if(page==='chars')grid()};
+function logNumber(v){
+ const s=String(v).replace(/\s/g,'').replace(',','.');
+ return /^[+-]?\d+(?:\.\d+)?%?$/.test(s)?parseFloat(s):NaN
+}
+function compareHero(old,a,x,partial){
+ const changes=[];
+ function add(k,l,r){
+  if(l==null||r==null||l===''||r===''||String(l)===String(r))return;
+  const delta=logNumber(r)-logNumber(l),pct=String(r).includes('%');
+  if(delta===0)return;
+  const diff=Number.isFinite(delta)&&pct===String(l).includes('%')?(delta>0?'+':'')+Number(delta.toFixed(3)).toLocaleString('ru-RU')+(pct?' п. п.':''):'';
+  changes.push([k,String(l),String(r),diff])
+ }
+ add('Уровень',old.level,a.level);
+ add('Созвездие',old.rank,a.rank);
+ const w=v=>v.weapon||db?.weaponIds?.[v.weaponId]||v.weaponId;
+ add('Оружие',w(old),w(a));
+ add('Уровень оружия',old.weaponLevel,a.weaponLevel);
+ add('Пробуждение',old.refine,a.refine);
+ const stats=new Map(old.stats||[]);
+ for(const [k,v] of a.stats||[])add(k,stats.get(k),v);
+ const skills=v=>{
+  const m=new Map((v.skills||[]).map(t=>[t.name,t.level]));
+  for(const [id,n] of Object.entries(v.talentMap||{})){
+   const i=x?.skillIds?.findIndex(t=>String(t)===id);
+   m.set(x?.skills?.[i]?.[0]||id,n)
+  }
+  return m
+ };
+ const before=skills(old);
+ for(const [k,v] of skills(a))add('Талант · '+k,before.get(k),v);
+ const slots=['Цветок','Перо','Пески','Кубок','Корона'];
+ function items(v){
+  const m=new Map();
+  for(const g of v.gear?.length?v.gear:v.relics.map(name=>({name}))){
+   const part=db&&relicSet(g)?.parts?.find(p=>p[0]===g.name);
+   const slot=({4:0,2:1,5:2,1:3,3:4})[g.icon?.match?.(/_(\d)(?:\.png)?$/)?.[1]];
+   const k=slots[slot]||slots.find(n=>part?.[1]?.startsWith(n))||g.name;
+   if(k)m.set(k,g)
+  }
+  return m
+ }
+ const prev=items(old),next=items(a);
+ for(const k of new Set([...prev.keys(),...next.keys()])){
+  const l=prev.get(k),r=next.get(k);
+  if(!l||!r){
+   if(!partial&&old.gear&&a.gear)add(k,l?.name||'—',r?.name||'—');
+   continue
+  }
+  add(k,l.name,r.name);add(k+' · уровень',l.level,r.level);
+  const props=g=>new Map([g.main,...(g.subs||[])].filter(Boolean).map(s=>{
+   const str=relicStat(s),m=str.match(/^(.*?)\s+([+\d.,%]+)$/);
+   return m?[m[1],m[2]]:[str,'есть']
+  }));
+  const p=props(l),q=props(r);
+  if(p.size&&q.size)for(const stat of new Set([...p.keys(),...q.keys()]))add(k+' · '+stat,p.get(stat)??'—',q.get(stat)??'—')
+ }
+ return changes
+}
+function characterLog(old,p){
+ if(!old||String(old.uid)!==String(p.uid)||p.at<=old.at)return [];
+ const result=[];
+ for(const a of p.list){
+  const prev=old.list.find(v=>a.id&&a.id===v.id||v.name===a.name);
+  const x=db?.agents.find(c=>c.id&&a.id===c.id||c.name===a.name);
+  const changes=prev?compareHero(prev,a,x,old.partial||p.partial):old.partial||p.partial?[]:[['Новый персонаж','—',a.name,'']];
+  if(changes.length)result.push({at:p.at,name:a.name,slug:x?.slug,changes})
+ }
+ return result
+}
+function historyPage(){
+ const logs=read('history',[]).filter(r=>r.uid===String(profile?.uid)&&r.changes?.length);
+ if(!logs.length)return '<section class="panel"><h2>Изменения персонажей</h2><p>После следующей синхронизации здесь появятся отличия от предыдущей сборки. Одинаковые снимки пропускаются.</p>'+pageBtn('profile')+'</section>';
+ let day='';
+ return '<section class="panel"><h2>Изменения персонажей</h2><p>Локально · время снимка. Учитываются только доступные данные.</p><input type="search" data-logfilter placeholder="Имя персонажа" aria-label="Поиск в истории">'+logs.map(r=>{
+  const date=new Date(r.at),d=date.toLocaleDateString('ru-RU'),x=by(r.slug);
+  const heading=d===day?'':'<h3>'+esc(d)+'</h3>';day=d;
+  return heading+fold('<span class="logWho">'+(x?img(x):'')+'<b>'+esc(r.name)+'</b><small>'+esc(date.toLocaleTimeString('ru-RU'))+' · '+r.changes.length+'</small></span>',
+   r.changes.map(([k,l,v,diff])=>'<div class="logChange"><span>'+esc(k)+'</span><b>'+esc(l)+' → '+esc(v)+'</b><strong>'+esc(diff)+'</strong></div>').join('')+(x?button('hero',x.slug,'Открыть персонажа'):''),'heroLog')
+ }).join('')+'</section>'
+}
 function receive(p,manual=false){
  if(p?.error)return statusText(p.error);
  if(!p||p.game!=='genshin'||!/^\d{8,10}$/.test(p.uid)||!Number.isFinite(p.at)||!Array.isArray(p.list)||!p.list.length||!p.list.every(a=>a&&typeof a.name==='string'&&Array.isArray(a.relics)))return statusText('Неполный снимок. Прежние данные сохранены.');
  if(!manual&&profile?.source&&p.uid!==profile.uid)return;
  if(!manual&&(p.at<=read('ignore',0)||p.at<=(profile?.at||0)))return statusText('Более свежего снимка пока нет.');
  if(!Array.isArray(p.fights??[])||!(p.fights||[]).every(f=>Array.isArray(f?.ids))||!Array.isArray(p.world??[])||!(p.world||[]).every(r=>typeof r?.name==='string')||!p.list.every(a=>Array.isArray(a.gear??[])&&(a.gear||[]).every(g=>g&&Array.isArray(g.subs??[]))&&Array.isArray(a.skills??[])&&(a.skills||[]).every(Boolean)&&Array.isArray(a.stats??[])&&(a.stats||[]).every(Array.isArray)))return statusText('Повреждённый файл хроники');
- if(profile?.uid&&p.uid!==profile.uid&&!confirm('Заменить профиль другим UID и сбросить историю снимков?'))return statusText('Профиль сохранён');
- const hist=profile?.uid===p.uid?read('history',[]):[];
+ if(profile?.uid&&p.uid!==profile.uid&&!confirm('Заменить профиль другим UID и сбросить историю изменений?'))return statusText('Профиль сохранён');
+ const hist=read('history',[]).filter(r=>r.uid===String(p.uid)&&r.changes?.length);
+ const updates=characterLog(profile,p).map(r=>({...r,uid:String(p.uid)}));
  try{save('account',p)}catch{return statusText('Недостаточно места в браузере. Текущий профиль сохранён.')}
  profile=p;
  discardFile();
  let message='Снимок обновлён · Персонажей '+p.list.length;
- try{save('history',[{at:p.at,count:p.list.length,resin:p.resin},...hist.filter(x=>x.at!==p.at)].slice(0,60))}
- catch{localStorage.removeItem('ax-gen-history');message+=' · История не сохранилась'}
+ const log=[...updates,...hist.filter(h=>!updates.some(r=>r.at===h.at&&r.name===h.name))].slice(0,400);
+ try{save('history',log);if(updates.length)message+=' · Изменений у героев '+updates.length}
+ catch{message+=' · История не сохранилась'}
  if(db){render();statusText(message)}
  return true
 }

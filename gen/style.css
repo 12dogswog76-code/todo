@@ -269,3 +269,11 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
  .panel label select{max-width:52%}
  .team{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.heroLog[hidden]{display:none}
+.logWho{display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%}
+.logWho img{width:42px;border-radius:12px;background:#ffffff13}
+.logWho small{margin-left:auto}
+.logChange{display:grid;align-items:center;grid-template-columns:1fr 1.4fr .6fr;gap:10px;padding:10px 0;border-bottom:1px solid #ffffff13;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.logChange strong{color:#ffdfa1;text-align:right}
+@media(max-width:600px){.logChange{grid-template-columns:1fr auto}.logChange span{grid-column:1/-1}}
