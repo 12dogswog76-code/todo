@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v24';
+const APP_VER='v25';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -133,8 +133,90 @@ function passiveLimit(x){
  if(!text||!tokens.split('|').every(t=>(' '+text).includes(' '+t)))return null;
  return {key,min,name,effect,unit:key===er?'%':''}
 }
+// Сценарии KQM. Профиль сообщает оружие и созвездия, но не ротацию.
+function energyGuide(x,a){
+ const slug=x.slug,w=a?.weapon||db.weaponIds?.[a?.weaponId],r=Number(a?.refine),c=a?.rank==null?NaN:Number(a.rank);
+ const rows=[];
+ let note='',adjust=0;
+ const add=(name,range)=>rows.push([name,...range]);
+ switch(slug){
+  case 'furina':
+   add('Единственный Гидро',[200,null]);
+   add('Второй Гидро · 1 навык',[180,210]);
+   add('Второй Гидро · 2 навыка',[150,170]);
+   add('С Нёвиллетом',[130,150]);
+   add('Три Гидро',[130,140]);
+   note='Взрыв стихии каждую ротацию. Считаются навыки второго Гидро. Срабатывания Фавония могут снизить цель.';
+   break;
+  case 'neuvillette':{
+   const col=w==='Прототип: Янтарь'&&r===5?0:w==='Обряд вечного течения'&&r===1?1:2;
+   ['С Фуриной','С Коломбиной','С Фишль или Оророном','Другой второй Гидро','Единственный Гидро'].forEach((label,i)=>
+    add(label,col===0?[100]:col===1?[100,i<3?100:105]:[[100,130],[110,125],[100,135],[100,135],[115,135]][i]));
+   note=(col===0?'Янтарь R5':col===1?'Обряд вечного течения R1':'Базовый расчёт без возврата энергии оружием')+'. Два навыка на взрыв стихии. Учтены срабатывания Фавония в отряде.';
+   break
+  }
+  case 'flins':{
+   const plus=c>=1;
+   add('Электро Путешественник',plus?[105,125]:[100,105]);
+   add('Фишль, Оророн или Куки',plus?[115,135]:[110,120]);
+   add('Другой Электро',plus?[130,145]:[120,135]);
+   if(w==='Окровавленные руины'&&r===1)adjust=30;
+   note=(plus?'C1+ · три':Number.isFinite(c)?'C0 · два':'Пример C0 · два')+' коротких взрыва за выход. У союзников учтён Фавоний по условиям KQM.'+(adjust?' Окровавленные руины R1 · ориентировочно −30 п. п.':'');
+   break
+  }
+  case 'kamisato_ayaka':
+   add('Два Крио · 1 Фавоний',[130,150]);add('Два Крио · 2 Фавония',[120,140]);
+   add('Три Крио · 1 Фавоний',[130,140]);add('Три Крио · 2 Фавония',[120,130]);
+   note='Указано число срабатываний Фавония за ротацию. Возврат энергии другим оружием не включён.';
+   break;
+  case 'xingqiu':{
+   const i=w==='Меч Фавония'?0:w==='Церемониальный меч'&&r>=3?1:w==='Амэнома Кагэути'&&r===3?2:3;
+   const six=c===6;
+   add('Вне поля',(six?[[150,180],[130,150],[160,190],[180,220]]:[[190,220],[150,180],[190,230],[220,260]])[i]);
+   if(i===3)add('Вне поля с Райдэн',six?[140,145]:[180,185]);
+   note=(six?'C6':Number.isFinite(c)?'C0–C5':'Пример C0–C5')+' · '+['Меч Фавония','Церемониальный меч R3+ с повторным навыком','Амэнома Кагэути R3','без возврата энергии оружием'][i]+'.';
+   break
+  }
+  case 'yelan':{
+   const fav=w==='Боевой лук Фавония';
+   const ranges=fav?[[215,260],[160,165],[150],[115],[185,195],[110,140],[120,130],[100,110],[105,125]]:
+    [[265,335],[185,230],[185],[160],[220,230],[135,180],[140,155],[115,125],[125,160]];
+   ['Один Гидро','Один Гидро с Райдэн','Два Гидро','Два Гидро с Райдэн'].forEach((name,i)=>{
+    add(name+' · 1 навык',ranges[2*i]);add(name+' · 2 навыка',ranges[2*i+1])
+   });
+   add('Моно Гидро · 2 навыка',ranges[8]);
+   note=fav?'Боевой лук Фавония · одно срабатывание за навык. Два навыка подряд при C1 могут дать только одно срабатывание.':'Без Боевого лука Фавония. Укажи число навыков Е Лань за ротацию.';
+   break
+  }
+  default:return null
+ }
+ const id=slug==='kamisato_ayaka'?'ayaka':slug;
+ return {rows,note,adjust,url:'https://keqingmains.com/q/'+id+'-quickguide/'}
+}
+function scenarioKey(x){return wishKey('scenario-'+x.slug)}
+function scenarioSelect(field,label,items,value){
+ return '<label class="line">'+label+'<select data-scenario="'+field+'">'+options(items,value)+'</select></label>'
+}
+dlg.addEventListener('change',e=>{
+ const field=e.target.dataset.scenario;
+ if(!hero||!['team','buff'].includes(field))return;
+ const key=scenarioKey(hero),top=e.target.getBoundingClientRect().top;
+ save(key,{...read(key,{}),[field]:e.target.value});
+ show(hero);
+ const next=dlg.querySelector('[data-scenario="'+field+'"]');
+ if(!next)return;
+ for(let el=next;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+ next.focus({preventScroll:true});
+ for(let el=next.parentElement;el;el=el.parentElement){
+  if(el.scrollHeight>el.clientHeight&&/auto|scroll/.test(getComputedStyle(el).overflowY)){
+   el.scrollTop+=next.getBoundingClientRect().top-top;break
+  }
+ }
+});
 function goals(x,b,review=null){
  const a=mine(x),rows=[],notes=[],refs=[],limit=passiveLimit(x);
+ const energy=energyGuide(x,a),scenario=read(scenarioKey(x),{})||{};
+ let controls='',excess='';
  function goal(key,title,min,max=min,unit='%',optional=false){
   if(limit?.key===key&&!optional)return;
   const current=a?.stats?.find(([n])=>n===key)?.[1];
@@ -142,38 +224,58 @@ function goals(x,b,review=null){
   const num=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});
   const gap=Number.isFinite(val)?Math.max(0,min-val):null;
   if(review)review.push({key,title,min,val,gap,unit,optional});
-  rows.push('<div class="goal"><span>'+title+'</span><b>'+num(min)+(max>min?'–'+num(max):'')+unit+'</b>'+(gap==null?'':'<small>'+'Сейчас '+num(val)+unit+'<br>'+(gap>.04?(optional?'До предела ':'Нужно ещё ')+num(gap)+(unit?' п. п.':''):'Достигнуто')+'</small>')+'</div>')
+  rows.push('<div class="goal"><span>'+title+'</span><b>'+num(min)+(max>min?'–'+num(max):'')+unit+(max===null?'+':'')+'</b>'+(gap==null?'':'<small>'+'Сейчас '+num(val)+unit+'<br>'+(gap>.04?(optional?'До предела ':'Нужно ещё ')+num(gap)+(unit?' п. п.':''):'Достигнуто')+'</small>')+'</div>')
  }
  const sets=new Map();
- for(const g of a?.gear||[]){const n=relicSet(g)?.name;if(n)sets.set(n,(sets.get(n)||0)+1)}
+ for(const g of a?.gear?.length?a.gear:(a?.relics||[]).map(name=>({name}))){const n=relicSet(g)?.name;if(n)sets.set(n,(sets.get(n)||0)+1)}
  const crit=/CRIT DMG|Крит\. урон/i.test((b.stats.circlet||[]).join(' '))||(!b.stats.circlet&&b.priority.some(v=>/крит|crit/i.test(v)));
  const support=['chevreuse','baizhu','dahlia','nilou'].includes(x.slug)&&b.stats.circlet?.[0]?.startsWith('HP');
  if(crit&&!support){
   const buffs={'Охотник Сумеречного двора':[36,'при трёх изменениях HP за 5 с'],'Обсидиановый фолиант':[40,'после расхода очков Ночного духа'],'Заблудший в метели':[40,'по замороженной цели'],'Эпохальное пришествие':[20,'для Крио урона со Звёздной искрой']};
   const active=Object.keys(buffs).find(k=>sets.get(k)>=4);
   const proposed=b.sets[0]?.length===1&&buffs[b.sets[0][0]]?b.sets[0][0]:null;
-  const bonus=active?buffs[active][0]:0;
-  goal('Шанс крит. попадания','Шанс крита',Math.min(70,100-bonus));
-  goal('Крит. урон','Крит. урон',140);
-  notes.push('Стартовый ориентир для крит-сборки · 70% / 140%. Бонусы оружия и команды в бою не учтены.');
-  if(active||proposed){
+  let bonus=active?buffs[active][0]:0;
+  if(energy){
+   const moon=sets.get('Ночь открытия неба')>=4;
+   const modes=moon?[['Без бонуса',0],['Зарождающееся сияние',15],['Высшее сияние',30]]:
+    active?[['Без бонуса',0],...(active==='Заблудший в метели'?[['Крио на цели',20]]:[]),[buffs[active][1],bonus]]:[];
+   bonus=modes.find(([name])=>name===scenario.buff)?.[1]||0;
+   if(modes.length){
+    controls+=scenarioSelect('buff','Бонус сета',modes.map(m=>m[0]),scenario.buff);
+    notes.push((moon?'Ночь открытия неба':active)+' · +'+bonus+' п. п. шанса крита в бою. Предел вне боя · '+(100-bonus)+'%.')
+   }
+   const value=k=>parseFloat(String(a?.stats?.find(([n])=>n===k)?.[1]).replace(',','.'));
+   const rate=value('Шанс крит. попадания'),damage=value('Крит. урон');
+   const known=Number.isFinite(rate)&&Number.isFinite(damage);
+   const budget=known?Math.max(280,2*(rate+bonus)+damage):280;
+   const balanced=Math.min(100,budget/4);
+   goal('Шанс крит. попадания','Шанс крита',Math.round((balanced-bonus)*10)/10);
+   goal('Крит. урон','Крит. урон',Math.round((budget-2*balanced)*10)/10);
+   notes.push('Расчёт AlexTask · баланс 1 к 2 в бою, старт 70% / 140%.'+(known?' Учтены криты снимка, включая статы оружия.':' Без полных статов показан стартовый ориентир.')+' Дополнительные бонусы отряда не включены.');
+   if(known&&rate+bonus>100)excess='<small class="gold">Сверх 100% шанса в бою · '+fmtGen(rate+bonus-100)+' п. п. Можно перенести в крит. урон.</small>'
+  }else{
+   goal('Шанс крит. попадания','Шанс крита',Math.min(70,100-bonus));
+   goal('Крит. урон','Крит. урон',140);
+   notes.push('Стартовый ориентир для крит-сборки · 70% / 140%. Бонусы оружия и команды в бою не учтены.');
+  }
+  if((active&&!energy)||(!active&&proposed)){
    const set=active||proposed,[extra,when]=buffs[set];
    notes.push(set+' · '+(sets.get(set)||0)+'/4. '+(active?'Прибавка ':'При четырёх предметах прибавка ')+extra+'% к шансу крита '+when+'. Для 100% в бою хватит '+(100-extra)+'% вне боя.')
   }
   refs.push(link('https://www.hoyolab.com/article/3387747','Ориентир по критам'))
  }
+ if(energy){
+  const {rows:cases,note,adjust,url}=energy;
+  const selected=cases.find(t=>t[0]===scenario.team)||cases[x.slug==='neuvillette'?4:x.slug==='flins'?2:0];
+  const [name,lo,hi=lo]=selected;
+  controls=scenarioSelect('team',scenario.team===name?'Сценарий ВЭ':'ВЭ · пример',cases.map(t=>t[0]),name)+controls;
+  goal('Восстановление энергии','Восст. энергии',Math.max(100,lo-adjust),hi===null?null:Math.max(100,hi-adjust));
+  notes.unshift('ВЭ · '+(scenario.team===name?'':'Пример, выбери свой отряд. ')+note+' Для плана берётся нижняя граница.');
+  refs.push(link(url,'KQM · восстановление энергии'))
+ }
+ if(x.slug==='yelan')goal('Макс. HP','HP',30000,30000,'');
  if(x.slug==='neuvillette'){
   goal('Макс. HP','HP',30000,35000,'');
-  const amber=a?.weapon==='Прототип: Янтарь'&&Number(a.refine)===5;
-  const tome=a?.weapon==='Обряд вечного течения'&&Number(a.refine)===1;
-  if(amber||tome){
-   goal('Восстановление энергии','Восст. энергии',100,amber?125:130);
-   notes.push('Восстановление с '+(amber?'«Янтарём» R5':'«Обрядом» R1')+' · два навыка за ротацию, без Фишль и Фурины.');
-   refs.push(link('https://keqingmains.com/ru/q/neuvillette/','KQM'))
-  }else{
-   goal('Восстановление энергии','Восст. энергии',130,145);
-   notes.push('Со вторым Гидро ориентир по восстановлению снижается до 120–130%.')
-  }
   refs.push(link('https://wotpack.ru/nevillet-v-genshin-impact-luchshij-bild/','Wotpack'))
  }
  if(x.slug==='chevreuse'||x.slug==='furina'){
@@ -221,7 +323,9 @@ function goals(x,b,review=null){
   notes.unshift('«'+name+'». '+effect+'.'+extra+' Учти усиления в бою. Достигать предела за счёт других статов необязательно.');
   refs.push(button('sub','Таланты и созвездия','К талантам'))
  }
- return rows.length?'<section class="panel goals"><h2>Ориентиры вне боя · ур. 90</h2><div class="goalGrid">'+rows.join('')+'</div>'+notes.map(t=>'<small>'+esc(t)+'</small>').join('')+fold('Источники',refs.join(' '))+'</section>':''
+ const explanation=notes.map(t=>'<small>'+esc(t)+'</small>').join('');
+ const details=energy?fold('Как рассчитано · источники',explanation+refs.join(' ')):explanation+fold('Источники',refs.join(' '));
+ return rows.length?'<section class="panel goals"><h2>Ориентиры вне боя · ур. 90</h2>'+controls+'<div class="goalGrid">'+rows.join('')+'</div>'+excess+details+'</section>':''
 }
 
 function effectiveBuild(x,b){

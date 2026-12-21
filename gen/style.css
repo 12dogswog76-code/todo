@@ -327,3 +327,9 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 .resinOptions .line b{font-variant-numeric:tabular-nums}
 .resin strong{overflow-wrap:anywhere}
 @media(max-width:760px){.farmBox .resin>div:last-child{grid-column:auto}.farmBox .resin>div{padding:9px}}
+
+.goals .info>small{display:block;margin:7px 0}
+.goals .goalGrid{margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+.goals .goal{align-content:start;overflow-wrap:anywhere}
+.goals label.line:has([data-scenario]){display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+.goals label.line select[data-scenario]{justify-self:end;max-width:100%;text-overflow:ellipsis}
