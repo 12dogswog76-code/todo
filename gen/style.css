@@ -287,3 +287,11 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 #openMap,#mapHelp{order:-2}
 #openMap:hover{background:#ffffff14}
 @media(max-width:1100px){#openMap span,body[data-page=map] #urgent{display:none}#openMap{padding:6px 10px}}
+
+/* Кадрирование по имени файла сохраняется после пересборки справочника. */
+.char[data-hero="danica"] .tileArt,.hfig img:is([src$="/full_danica.webp"],[src$="/art_danica.webp"]){object-position:68% 20%}
+.char[data-hero="diona"] .tileArt{object-position:left center;transform-origin:left 35%;scale:1.15;translate:6% 0}
+.hfig img:is([src$="/full_diona.webp"],[src$="/art_diona.webp"]){object-position:13% 35%}
+@media(max-width:760px){
+ .hfig img:is([src$="/full_diona.webp"],[src$="/art_diona.webp"]){object-position:left center;transform-origin:left 35%;scale:1.15;translate:16% 0}
+}
