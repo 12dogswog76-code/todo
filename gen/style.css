@@ -310,3 +310,13 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 .growth small{display:block;margin:10px 0;color:#c1cedd}
 #sheet .growthRows .line{flex-wrap:wrap;overflow-wrap:anywhere}
 .growthRows b{color:var(--el);font-variant-numeric:tabular-nums}
+
+.dpsTable select{display:block;width:100%;min-width:0;margin:6px 0 10px;text-overflow:ellipsis}
+.dpsTable small{display:block;color:#bfd0de;margin-top:3px;line-height:1.35}
+.dpsTable .dpsRow{grid-template-columns:minmax(0,1fr) 5.3em 5.3em;padding:10px 6px}
+.dpsRow>b{text-align:right}
+.dpsRow>b:first-child{text-align:left}
+.dpsRow span{overflow-wrap:anywhere}
+.dpsRow[data-base=true]{background:#ffffff10;border-radius:10px}
+.dpsRow.worn span{color:var(--el)}
+@media(max-width:550px){.dpsTable .dpsRow{font-size:13px;gap:4px;padding-inline:2px}}

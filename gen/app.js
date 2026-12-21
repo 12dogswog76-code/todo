@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v18';
+const APP_VER='v19';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -887,15 +887,32 @@ function updateSimulation(){
   o.textContent=(Number.isFinite(diff)?(diff>0?'+':'')+fmtGen(diff):'—')+(Number.isFinite(gap)?gap>.001?' · ещё '+fmtGen(gap):' · цель ✓':'')
  }
 }
-const checkedDps={
- flins:[[13516,1,111,125],[13511,1,106,114],[13515,1,106,113],[13505,1,105,111],[13405,5,104,110],[13501,1,104,109],[13424,5,102,104],[13405,1,102,104],[13433,5,100,100],[13424,1,100,100]],
- neuvillette:[[14514,1,114,136],[14424,5,114,136],[14424,1,109,121],[14516,1,108,120],[14521,1,106,116],[14502,1,103,108],[14427,5,102,105],[14406,5,101,101],[14408,5,100,100]]
-};
 function weaponDps(x,source){
- const rows=x.dps||checkedDps[x.slug],base=rows?.find(([id,r,t,s])=>db.weaponIds[id]&&t===100&&s===100);
- if(!base)return '';
- return fold('Урон оружия · Prydwen','<p>100% — '+esc(db.weaponIds[base[0]])+' R'+base[1]+'. R — пробуждение. Расчёт для отряда и ротации из гайда. '+source+'</p><div class="dpsRow"><b>Оружие</b><b>Отряд</b><b>Личный</b></div>'+rows.map(([id,r,t,s])=>db.weaponIds[id]?'<div class="dpsRow"><span>'+esc(db.weaponIds[id])+' R'+Number(r)+'</span><b>'+Number(t)+'%</b><b>'+Number(s)+'%</b></div>':'').join(''))
+ const rows=x.dps,base=rows?.findIndex(r=>r[2]===100&&r[3]===100);
+ if(!(base>=0))return '';
+ const a=mine(x),weapon=a?.weapon||db.weaponIds[a?.weaponId];
+ const equipped=([id,r])=>weapon===db.weaponIds[id]&&+a?.refine===r;
+ const label=([id,r],i)=>db.weaponIds[id]+' R'+r+(equipped(rows[i])?' · Надето':'');
+ const choices=rows.map((r,i)=>'<option value="'+i+'" '+(i===base?'selected':'')+'>'+esc(label(r,i)+(x.dpsNotes?.[i]?' · '+x.dpsNotes[i]:''))+'</option>').join('');
+ const table=rows.map((r,i)=>'<div class="dpsRow'+(equipped(r)?' worn':'')+'" data-dps="'+i+'" data-base="'+(i===base)+'"><span>'+esc(label(r,i))+(x.dpsNotes?.[i]?'<small>'+esc(x.dpsNotes[i])+'</small>':'')+'</span><b>'+dpsPercent(r[2],100)+'</b><b>'+dpsPercent(r[3],100)+'</b></div>').join('');
+ return fold('Урон оружия · '+rows.length+' вариантов',
+  '<p>'+source+' · '+esc(x.dpsDate)+(x.dpsTeam?' · Отряд с '+esc(x.name)+' — '+esc(x.dpsTeam):'')+'</p>'+
+  '<label>База сравнения · 100%<select data-dps-base>'+choices+'</select></label>'+
+  '<small>R — пробуждение. Проценты отражают урон отряда и самого героя в условиях гайда. Смена базы пересчитывает округлённые значения.</small>'+
+  '<div class="dpsRow"><b>Оружие</b><b>Отряд</b><b>Герой</b></div>'+table,'dpsTable')
 }
+function dpsPercent(value,base){
+ return (value*100/base).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%'
+}
+dlg.addEventListener('change',e=>{
+ if(!e.target.matches('[data-dps-base]'))return;
+ const rows=hero.dps,index=Number(e.target.value),base=rows[index];
+ for(const line of e.target.closest('.dpsTable').querySelectorAll('[data-dps]')){
+  const i=Number(line.dataset.dps);
+  line.dataset.base=String(i===index);
+  line.querySelectorAll('b').forEach((b,j)=>b.textContent=dpsPercent(rows[i][j+2],base[j+2]))
+ }
+});
 // Примеры KQM только для стихий без отрядов в основной базе.
 const travelerExamples={
  traveler_anemo:['anemo-traveler',['kaedehara_kazuha','traveler_anemo','xiangling','bennett'],['beidou','fischl','xingqiu','traveler_anemo']],
