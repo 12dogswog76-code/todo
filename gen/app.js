@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v25';
+const APP_VER='v26';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -188,9 +188,78 @@ function energyGuide(x,a){
    note=fav?'Боевой лук Фавония · одно срабатывание за навык. Два навыка подряд при C1 могут дать только одно срабатывание.':'Без Боевого лука Фавония. Укажи число навыков Е Лань за ротацию.';
    break
   }
+  case 'bennett':
+   add('Один Пиро',[195,255]);add('Два Пиро',[175,220]);add('Три Пиро',[160,190]);
+   add('С Райдэн',[145,210]);add('На поле · 4+ навыка',[100,135]);
+   note='Ротация 20 с. В зависимости от состава учтены 1–2 срабатывания Фавония у союзников.';
+   break;
+  case 'kirara':
+   add('Одна Дендро',[160]);add('Одна Дендро · два Электро',[120,140]);add('Два Дендро',[100,120]);
+   note='Вне поля, два коротких удержания навыка за ротацию. Для щита можно использовать взрыв через ротацию и отдать приоритет HP.';
+   break;
+  case 'fischl':
+   add('Вне поля · каждый цикл',[120,140]);add('Вне поля · через цикл',[100]);add('На поле с Озом',[110,130]);
+   note='Для игры вне поля выбери частоту взрыва стихии. Время Оза на поле зависит от созвездий.';
+   break;
+  case 'raiden_shogun':
+   add('На поле · одна Электро',[200,220]);add('На поле · два Электро',[130,190]);
+   note='Для Райдэн на поле. Генерация частиц непостоянна, оставь запас. Для игры через Вегетацию эти пороги не применяются.';
+   break;
+  case 'alhaitham':
+   add('Нахида, Фишль и Электро или Дендро',[105,115]);add('С Нахидой',[120,130]);
+   add('Фишль и Электро или Дендро',[130,140]);add('Яо Яо, Кирара или Бай Чжу',[130,140]);add('Один Дендро',[175,220]);
+   note='Ротации 21–26 с с Фавонием у подходящих союзников. В отрядах Разрастания взрыв стихии может требоваться реже.';
+   break;
+  case 'nahida':
+   add('Вне поля · два Электро',[100,120]);add('На поле · два Электро',[100,120]);
+   add('Вне поля · два Дендро',[120,140]);add('На поле · два Дендро',[110,130]);
+   add('На поле · Нилу, одна Дендро',[120,140]);
+   add('Вне поля · Вегетация',[130,140]);add('На поле · Вегетация',[100,120]);
+   add('Вне поля · Цветение',[140,160]);add('На поле · Цветение',[130,140]);
+   note='Укажи, где Нахида проводит основную часть ротации. Второй Дендро и персонажи, дающие много энергии, снижают потребность в ВЭ.';
+   break;
+  case 'ganyu':
+   add('На поле · два Крио',[115,130]);add('На поле · три Крио',[110,115]);
+   add('Вне поля · два Крио, много частиц',[115,125]);add('Вне поля · три Крио, много частиц',[105,110]);
+   add('Вне поля · два Крио, мало частиц',[160,170]);add('Вне поля · три Крио, мало частиц',[150,160]);
+   note='Заморозка или моно Крио. Два срабатывания Фавония за ротацию. Применять к Таянию эти значения нельзя.';
+   break;
+  case 'kaedehara_kazuha':{
+   const i=w==='Меч Фавония'?1:w==='Церемониальный меч'||c>=1?2:0;
+   add('Один Анемо · удержание',[[220,280],[180,220],[180,220]][i]);
+   add('Один Анемо · 2 навыка',[[160,200],[125,150],[135,165]][i]);
+   add('Три Анемо · 2 навыка',[[145,150],[115,120],[125,130]][i]);
+   note=['Обычный меч.','Фавоний срабатывает на каждом навыке.','Церемониальный меч или C1 · дополнительный навык с передачей частиц.'][i]+' Для трёх Анемо предполагается Фарузан C6 с Фавонием. Только для ротаций со взрывом стихии.';
+   break
+  }
+  case 'xiangling':{
+   const i=w==='Копьё Фавония'?1:w==='Крест-копьё Китаин'&&r===5?2:0;
+   add('Беннет · 2 навыка',[[220,280],[200,260],[185,235]][i]);
+   add('Беннет · 3 навыка',[[220,235],[200,210],[170,180]][i]);
+   add('Райдэн и Беннет',[[195,205],[175,185],[145,155]][i]);
+   add('Гань Юй и Беннет',[[300,310],[280,290],[245,255]][i]);
+   add('Нёвиллет · без Беннета',[[270,280],[250,260],[180,190]][i]);
+   add('Аято и Беннет',[[195,210],[180,195],[130,140]][i]);
+   add('Тарталья и Беннет',[[190,200],[180,190],[125,135]][i]);
+   note=['Без энергии от оружия.','Копьё Фавония · одно срабатывание.','Китаин R5 · взрыв перед навыком.'][i]+' Гоба попадает трижды. Беннет передаёт частицы Сян Лин. С Нёвиллетом, Аято и Тартальей — два вызова Гобы за ротацию, иначе один.';
+   break
+  }
+  case 'baizhu':{
+   const i=w==='Великолепие лазурного свода'&&r===1?0:w==='Прототип: Янтарь'&&r===5?1:w==='Кодекс Фавония'&&r===5?2:3;
+   const pair=(team,one,two)=>{
+    add(team+' · 1 навык',one[i]);add(team+' · 2 навыка',two[i])
+   };
+   pair('Один Дендро',[[210,250],[250,290],[250,290],[320,370]],[[135,155],[160,180],[155,175],[205,230]]);
+   pair('Два Электро с Фишль',[[145,170],[170,200],[195,220],[220,250]],[[115,130],[135,155],[140,160],[175,200]]);
+   pair('Другой Дендро',[[145,160],[170,190],[180,200],[220,240]],[[120,150],[140,170],[140,170],[175,225]]);
+   pair('С Нахидой',[[125,140],[145,160],[160,180],[180,200]],[[110,120],[130,140],[130,145],[165,180]]);
+   add('Райдэн на поле · 1 навык',[[100,105],[110,130],[135,165],[155,190]][i]);
+   note=['Великолепие лазурного свода R1.','Янтарь R5.','Кодекс Фавония R5 срабатывает на каждом навыке.','Без возврата от оружия.'][i]+' Укажи число навыков Бай Чжу. В соответствующих отрядах учтены Фишль C6 или возврат 22 ед. энергии от Райдэн.';
+   break
+  }
   default:return null
  }
- const id=slug==='kamisato_ayaka'?'ayaka':slug;
+ const id=({kamisato_ayaka:'ayaka',kaedehara_kazuha:'kazuha',raiden_shogun:'raiden'})[slug]||slug;
  return {rows,note,adjust,url:'https://keqingmains.com/q/'+id+'-quickguide/'}
 }
 function scenarioKey(x){return wishKey('scenario-'+x.slug)}
@@ -199,7 +268,7 @@ function scenarioSelect(field,label,items,value){
 }
 dlg.addEventListener('change',e=>{
  const field=e.target.dataset.scenario;
- if(!hero||!['team','buff'].includes(field))return;
+ if(!hero||!['team','buff','cryo'].includes(field))return;
  const key=scenarioKey(hero),top=e.target.getBoundingClientRect().top;
  save(key,{...read(key,{}),[field]:e.target.value});
  show(hero);
@@ -237,12 +306,23 @@ function goals(x,b,review=null){
   let bonus=active?buffs[active][0]:0;
   if(energy){
    const moon=sets.get('Ночь открытия неба')>=4;
-   const modes=moon?[['Без бонуса',0],['Зарождающееся сияние',15],['Высшее сияние',30]]:
+   const cryo=['ganyu','kamisato_ayaka'].includes(x.slug);
+   const blizzard=cryo&&active==='Заблудший в метели';
+   const modes=blizzard?[]:moon?[['Без бонуса',0],['Зарождающееся сияние',15],['Высшее сияние',30]]:
     active?[['Без бонуса',0],...(active==='Заблудший в метели'?[['Крио на цели',20]]:[]),[buffs[active][1],bonus]]:[];
    bonus=modes.find(([name])=>name===scenario.buff)?.[1]||0;
    if(modes.length){
     controls+=scenarioSelect('buff','Бонус сета',modes.map(m=>m[0]),scenario.buff);
     notes.push((moon?'Ночь открытия неба':active)+' · +'+bonus+' п. п. шанса крита в бою. Предел вне боя · '+(100-bonus)+'%.')
+   }
+   if(cryo){
+    const choices=['Нет статуса','Крио на цели','Заморозка'];
+    const status=Math.max(0,choices.indexOf(scenario.cryo));
+    const setBonus=blizzard?status*20:0;
+    bonus+=setBonus+(status?15:0);
+    controls+=scenarioSelect('cryo','Статус цели',choices,scenario.cryo);
+    notes.push('Крио резонанс · +'+(status?15:0)+' п. п.'+(blizzard?' Заблудший в метели · +'+setBonus+' п. п.':'')+' Предел шанса вне боя · '+(100-bonus)+'%.');
+    refs.push(link('https://library.keqingmains.com/combat-mechanics/elemental-effects/elemental-resonance','KQM · Крио резонанс'))
    }
    const value=k=>parseFloat(String(a?.stats?.find(([n])=>n===k)?.[1]).replace(',','.'));
    const rate=value('Шанс крит. попадания'),damage=value('Крит. урон');
@@ -251,14 +331,14 @@ function goals(x,b,review=null){
    const balanced=Math.min(100,budget/4);
    goal('Шанс крит. попадания','Шанс крита',Math.round((balanced-bonus)*10)/10);
    goal('Крит. урон','Крит. урон',Math.round((budget-2*balanced)*10)/10);
-   notes.push('Расчёт AlexTask · баланс 1 к 2 в бою, старт 70% / 140%.'+(known?' Учтены криты снимка, включая статы оружия.':' Без полных статов показан стартовый ориентир.')+' Дополнительные бонусы отряда не включены.');
+   notes.push('Расчёт AlexTask · баланс 1 к 2 в бою, старт 70% / 140%.'+(known?' Учтены криты снимка, включая статы оружия.':' Без полных статов показан стартовый ориентир.')+' Остальные боевые бонусы не включены.');
    if(known&&rate+bonus>100)excess='<small class="gold">Сверх 100% шанса в бою · '+fmtGen(rate+bonus-100)+' п. п. Можно перенести в крит. урон.</small>'
   }else{
    goal('Шанс крит. попадания','Шанс крита',Math.min(70,100-bonus));
    goal('Крит. урон','Крит. урон',140);
    notes.push('Стартовый ориентир для крит-сборки · 70% / 140%. Бонусы оружия и команды в бою не учтены.');
   }
-  if((active&&!energy)||(!active&&proposed)){
+  if((active&&!energy)||(!active&&proposed&&!(energy&&['ganyu','kamisato_ayaka'].includes(x.slug)))){
    const set=active||proposed,[extra,when]=buffs[set];
    notes.push(set+' · '+(sets.get(set)||0)+'/4. '+(active?'Прибавка ':'При четырёх предметах прибавка ')+extra+'% к шансу крита '+when+'. Для 100% в бою хватит '+(100-extra)+'% вне боя.')
   }
@@ -282,18 +362,18 @@ function goals(x,b,review=null){
   goal('Макс. HP','HP для пассивного навыка',40000,40000,'');
   refs.push(link(x.slug==='chevreuse'?'https://keqingmains.com/ru/q/chevreuse/':'https://keqingmains.com/q/furina-quickguide/','KQM'))
  }
- if(x.slug==='nahida'){
+ if(x.slug==='nahida'&&!scenario.team?.startsWith?.('На поле')){
   goal('Мастерство стихий','Мастерство стихий',900,1000,'');
   notes.push('Для Нахиды вне поля, если у неё самое высокое мастерство в отряде.');
   refs.push(link('https://keqingmains.com/q/nahida-quickguide/','KQM'))
  }
  if(x.slug==='baizhu'||x.slug==='dahlia'||x.slug==='nilou'){
   const threshold={baizhu:50000,dahlia:40000,nilou:74445}[x.slug];
-  goal('Макс. HP','HP · предел бонуса',threshold,threshold,'');
+  goal('Макс. HP','HP · предел бонуса',threshold,threshold,'',true);
   notes.push('Верхний предел пассивного навыка. Прибавки команды могут закрыть часть цели.');
   refs.push(button('sub','Таланты и созвездия','Таланты'))
  }
- if(!rows.length&&x.base90){
+ if((!rows.length||(['kirara','kaedehara_kazuha','bennett'].includes(x.slug)&&!crit))&&x.base90){
   const before=rows.length;
   const base=x.base90;
   const w=db.weapons.find(t=>t.name===b.weapons[0]);
@@ -307,7 +387,7 @@ function goals(x,b,review=null){
   if(n('HP%'))target('Макс. HP','HP',base.hp*(1+bonus('HP_PERCENT')+(.466*n('HP%'))+extra('HP')/100)+4780);
   if(n('Сила атаки%')&&top)target('Сила атаки','Сила атаки',(base.attack+top[1])*(1+bonus('ATTACK_PERCENT')+.466*n('Сила атаки%')+extra('Сила атаки')/100)+311);
   if(n('Мастерство стихий'))target('Мастерство стихий','Мастерство стихий',bonus('ELEMENT_MASTERY')+187*n('Мастерство стихий')+extra('Мастерство стихий'));
-  if(n('Восст. энергии'))target('Восстановление энергии','Восст. энергии',100+bonus('CHARGE_EFFICIENCY')*100+51.8+extra('Восст. энергии'),'%');
+  if(!energy&&n('Восст. энергии'))target('Восстановление энергии','Восст. энергии',100+bonus('CHARGE_EFFICIENCY')*100+51.8+extra('Восст. энергии'),'%');
   if(n('Шанс крита')||n('Шанс крит. попадания'))goal('Шанс крит. попадания','Шанс крита',Math.round((5+bonus('CRITICAL')*100+31.1+extra('Шанс крит. попадания'))*10)/10);
   if(n('Бонус лечения'))goal('Бонус лечения','Бонус лечения',35.9,35.9);
   if(rows.length>before){
