@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v17';
+const APP_VER='v18';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -725,6 +725,40 @@ function recommended(n,b){
  return ['sands','goblet','circlet'].some(k=>ru(b.stats?.[k]?.[0]||'').replaceAll('Шанс крит. попадания','Шанс крита').includes(key))||
   (b.priority||[]).slice(0,2).some(t=>ru(t).replaceAll('Шанс крит. попадания','Шанс крита').includes(key))
 }
+function talentLevel(x,a,i){
+ const n=x.skills[i][0],list=a?.skills||[];
+ const level=Number(a?.talentMap?.[x.skillIds?.[i]]??list.find(t=>t.name===n)?.level??(!list[i]?.name?list[i]?.level:null));
+ return Number.isInteger(level)&&level>0?level:null
+}
+function growthRows(changes,from,to){
+ return changes.map(([line,values])=>{
+  const [name,template]=line.split('|');
+  function value(level){
+   let i=0;
+   return template.replace(/\{param\d+:(F\dP?|I|P)\}/g,(_,format)=>{
+    const pct=format.endsWith('P'),v=values[level-1][i++]*(pct?100:1);
+    return v.toLocaleString('ru-RU',{maximumFractionDigits:format==='I'?0:2})+(pct?'%':'')
+   })
+  }
+  const a=value(from),b=value(to);
+  return a===b?'':row(name,a+' → '+b)
+ }).join('')||'<small>На этих уровнях значения совпадают.</small>'
+}
+function growthPanel(x,a,i){
+ const changes=x.growth?.[i];if(!changes?.length)return '';
+ const known=talentLevel(x,a,i);
+ const from=Math.min(12,known||1),to=from+1;
+ const levels=Array.from({length:13},(_,k)=>k+1);
+ return '<div class="growth" data-growth="'+i+'"><div class="row"><label>С уровня <select>'+options(levels.slice(0,-1),from)+'</select></label><label>До уровня <select>'+options(levels.slice(from),to)+'</select></label></div>'+
+ '<small>Коэффициенты навыка. Уровни 11–13 учитывают бонусы. Сравнение не меняет цели фарма.</small><div class="growthRows">'+growthRows(changes,from,to)+'</div></div>'
+}
+dlg.addEventListener('change',e=>{
+ const panel=e.target.closest('[data-growth]');
+ if(!panel)return;
+ const [start,end]=panel.querySelectorAll('select'),from=+start.value;
+ if(e.target===start)end.innerHTML=options(Array.from({length:13-from},(_,i)=>from+i+1),Math.max(from+1,+end.value));
+ panel.querySelector('.growthRows').innerHTML=growthRows(hero.growth[+panel.dataset.growth],from,+end.value)
+});
 function compareGuide(x,a,b,weapon,gear){
  if(!b)return '';
  const goalsNow=[],actions=[];
@@ -740,14 +774,21 @@ function compareGuide(x,a,b,weapon,gear){
  for(const g of gear){
   if(g.level==null||!g.main)continue;
   if(g.level>=20)continue;
-  const main=relicStat(g.main),key=main.replace(/\s+[\d.,]+%?$/,'');
-  const end=({'HP':'4 780','Сила атаки':'311','Крит. урон':'62,2%','Шанс крит. попадания':'31,1%','Мастерство стихий':'187','Восстановление энергии':'51,8%','Процент от силы атаки':'46,6%','Процент от HP':'46,6%','Процент от защиты':'58,3%'})[key];
-  if(end&&Number.isFinite(+g.level))actions.push(row(g.name+' · +'+g.level+' → 5★ +20',main+' → '+end))
+  const main=relicStat(g.main),label=main.replace(/\s+[\d.,]+%?$/,'');
+  const key=main.endsWith('%')?({'HP':'Процент от HP','Сила атаки':'Процент от силы атаки','Защита':'Процент от защиты','Восст. энергии':'Восстановление энергии','Шанс крита':'Шанс крит. попадания','Лечение':'Бонус лечения'})[label]||label:label;
+  const end=({'HP':'4 780','Сила атаки':'311','Крит. урон':'62,2%','Шанс крит. попадания':'31,1%','Мастерство стихий':'187','Восстановление энергии':'51,8%','Процент от силы атаки':'46,6%','Процент от HP':'46,6%','Процент от защиты':'58,3%','Бонус лечения':'35,9%','Физ. урон':'58,3%','Бонус физического урона':'58,3%'})[key]||
+    (Object.keys(tones).some(el=>key===el||key==='Бонус '+el+' урона')?'46,6%':null);
+  if(end&&Number.isFinite(+g.level))actions.push(row(g.name+' · +'+g.level+' · ориентир 5★ +20',main+' → '+end))
  }
+ const talents=(x.growth||[]).map((changes,i)=>{
+  const level=talentLevel(x,a,i);
+  if(!level||level>=10)return '';
+  return fold(esc(x.skills[i][0])+' · ур. '+level+' → '+(level+1),growthRows(changes,level,level+1))
+ }).join('');
  const advice=b.talents?.length?row('Приоритет талантов',ru(b.talents.join(' › '))):'';
  return fold('Сверка с гайдом · '+(gaps.length+actions.length)+' замечаний',
   (gaps.length?'<h3>В первую очередь</h3>'+gaps.map(t=>row(t.title,'+'+Number(t.gap.toFixed(1)).toLocaleString('ru-RU')+(t.unit==='%'?' п. п.':'')+' до цели')).join(''):'')+
-  (actions.length?'<h3>Что даст улучшение</h3>'+actions.join(''):'')+advice+detail+
+  (actions.length?'<h3>Что даст улучшение</h3>'+actions.join(''):'')+(talents?'<h3>Следующий уровень талантов</h3>'+talents:'')+advice+detail+
   (!detail?'<small>В этой сборке нет численных ориентиров.</small>':!goalsNow.some(t=>t.gap!=null)?'<small>В снимке нет значений для сравнения.</small>':''))
 }
 function current(x,a){
@@ -756,12 +797,12 @@ function current(x,a){
  const b=effectiveBuild(x,x.builds.find(t=>t.pryd)||x.builds[build]||x.builds[0]);
  return (a.preview?guide(x):'')+(a.stats?.length?'<section class="panel"><h2>Характеристики</h2><div class="props">'+a.stats.map(([n,v])=>statRow(n,v,recommended(n,b))).join('')+'</div></section>':'')+
  (a.preview?'':compareGuide(x,a,b,w,gear))+'<section class="panel"><h2>Оружие</h2>'+(w?weaponInfo(w,a):'Нет данных')+'</section><section class="panel relics"><h2>Артефакты</h2>'+artifacts(gear)+'</section>'+
- '<section class="panel"><h2>Таланты · C'+esc(a.rank??'—')+'</h2>'+x.skills.slice(0,3).map(([n,s],i)=>fold(titleItem(n,'Ур. '+(a.skills?.find(t=>t.name===n)?.level??a.skills?.[i]?.level??a.talentMap?.[x.skillIds?.[i]]??'—'),icon(n,32)),esc(s))).join('')+'</section>'
+ '<section class="panel"><h2>Таланты · C'+esc(a.rank??'—')+'</h2>'+x.skills.slice(0,3).map(([n,s],i)=>fold(titleItem(n,'Ур. '+(talentLevel(x,a,i)??'—'),icon(n,32)),growthPanel(x,a,i)+esc(s))).join('')+'</section>'
 }
 
 const statNames=Object.fromEntries(Object.entries({ATTACK:'Сила атаки',HP:'HP',DEFENSE:'Защита',ATTACK_PERCENT:'Сила атаки %',HP_PERCENT:'HP %',DEFENSE_PERCENT:'Защита %',CHARGE_EFFICIENCY:'Восст. энергии %',CRITICAL:'Шанс крита %',CRITICAL_HURT:'Крит. урон %',ELEMENT_MASTERY:'Мастерство стихий',HEAL_ADD:'Лечение %',FIRE_ADD_HURT:'Пиро %',WATER_ADD_HURT:'Гидро %',ELEC_ADD_HURT:'Электро %',GRASS_ADD_HURT:'Дендро %',ICE_ADD_HURT:'Крио %',ROCK_ADD_HURT:'Гео %',WIND_ADD_HURT:'Анемо %',PHYSICAL_ADD_HURT:'Физ. урон %'}).map(([k,v])=>['FIGHT_PROP_'+k,v]));
 function skills(x){
- return ['Таланты','Созвездия'].map((h,j)=>'<section class="panel"><h2>'+h+'</h2>'+(j?x.cons:x.skills).map(([n,s],i)=>'<details><summary>'+icon(n,32)+(j?'C'+(i+1)+(mine(x)?.rank>i?' ✓':'')+' · ':'')+esc(n)+'</summary><p>'+esc(s)+'</p></details>').join('')+'</section>').join('')
+ return ['Таланты','Созвездия'].map((h,j)=>'<section class="panel"><h2>'+h+'</h2>'+(j?x.cons:x.skills).map(([n,s],i)=>'<details><summary>'+icon(n,32)+(j?'C'+(i+1)+(mine(x)?.rank>i?' ✓':'')+' · ':'')+esc(n)+'</summary>'+(!j&&i<3?growthPanel(x,mine(x),i):'')+'<p>'+esc(s)+'</p></details>').join('')+'</section>').join('')
 }
 // У старых офлайн-копий есть только превью.
 dlg.addEventListener('error',e=>{
@@ -886,7 +927,7 @@ function farmSpec(x){
  const from=startLevel(x);
  const w=db.weapons.find(t=>t.name===(a?.weapon||db.weaponIds?.[a?.weaponId]));
  const wf=Math.max(1,Number(a?.weaponLevel)||1);
- const skill=x.skills.slice(0,3).map(([name],i)=>Math.min(10,Math.max(1,Math.trunc(a?.skills?.find(t=>t.name===name)?.level??a?.skills?.[i]?.level??a?.talentMap?.[x.skillIds?.[i]])||1)));
+ const skill=x.skills.slice(0,3).map(([name],i)=>Math.min(10,Math.max(1,Math.trunc(talentLevel(x,a,i))||1)));
  const get=(k,base,limit)=>Math.min(limit,Math.max(base,+read(wishKey('farm-'+k),base)||base));
  return {from,to:Math.max(from,Math.min(90,+read(wishKey('farm-'+id),90)||90)),raised:read(wishKey('farm-up-'+id),0)===from,w,wf,wt:get('w-'+id+w?.name,wf,w?.levels?.at(-1)?.[0]||90),skill,ts:skill.map((v,i)=>get(x.slug+i,v,10))}
 }

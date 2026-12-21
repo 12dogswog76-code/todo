@@ -304,3 +304,9 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 .forms img{width:21px;height:21px}
 .formNote{margin:0;color:#ccdae6;font-size:13px}
 @media(max-width:760px){.forms{justify-content:space-between;gap:2px}#sheet .forms{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}#sheet .forms button{min-width:0;justify-content:center;padding:5px 0}.forms span{display:none}}
+
+.growth{margin:12px 0}
+.growth label{display:flex;align-items:center;gap:6px;font-size:13px}
+.growth small{display:block;margin:10px 0;color:#c1cedd}
+#sheet .growthRows .line{flex-wrap:wrap;overflow-wrap:anywhere}
+.growthRows b{color:var(--el);font-variant-numeric:tabular-nums}
