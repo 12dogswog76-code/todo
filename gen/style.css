@@ -320,3 +320,10 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 .dpsRow[data-base=true]{background:#ffffff10;border-radius:10px}
 .dpsRow.worn span{color:var(--el)}
 @media(max-width:550px){.dpsTable .dpsRow{font-size:13px;gap:4px;padding-inline:2px}}
+
+.resinOptions{margin-top:10px}
+.resinOptions small{display:block;color:#bbcbd8;line-height:1.45;margin:8px 0}
+.resinOptions .line{flex-wrap:wrap;gap:6px}
+.resinOptions .line b{font-variant-numeric:tabular-nums}
+.resin strong{overflow-wrap:anywhere}
+@media(max-width:760px){.farmBox .resin>div:last-child{grid-column:auto}.farmBox .resin>div{padding:9px}}

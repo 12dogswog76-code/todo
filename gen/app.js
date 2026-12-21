@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v19';
+const APP_VER='v20';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -425,7 +425,7 @@ document.addEventListener('input',e=>{
   const have=supplyStock(),box=b.closest('.farmBox');if(+b.value<0)b.value=0;
   have[d.stock]=Math.max(0,Math.floor(+b.value));save(wishKey('supplies'),have);
   b.nextElementSibling.textContent='Нужно '+fmtGen(Math.max(0,d.total-have[d.stock]));
-  box.querySelector('.resin').innerHTML=resin(Object.fromEntries([...box.querySelectorAll('[data-stock]')].map(e=>[e.dataset.stock,+e.dataset.total])),have)
+  refreshResin(box,have)
  }
  if(d.pull){const v=Math.max(0,Math.min(d.pull==='pity'?89:99999999,Math.floor(+b.value)));if(b.value&&+b.value!==v)b.value=v;save(wishKey(d.pull),v);calc()}
 });
@@ -979,18 +979,87 @@ function totals(chars,personal=false){
  return sum
 }
 const supplyStock=()=>read(wishKey('supplies'),profile?.uid?{}:stock);
-function resin(sum,have){
- const need=k=>Math.max(0,sum[k]-(have[k]||0));
- const xp=need('Опыт персонажа'),m=need('Мора');
- const cost=n=>20*(Math.ceil(m/60000)+Math.ceil(xp/n));
- return [['Мора',fmtGen(m)],['Опыт',fmtGen(xp)],['Смола на артерии',cost(135000)===cost(110000)?fmtGen(cost(110000)):fmtGen(cost(135000))+'–'+fmtGen(cost(110000))]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')
+const resinDefaults={boss:3,weekly:1,books:10,weapon:17,discount:3};
+const resinLabels={boss:'Обычные боссы',weekly:'Еженедельные боссы',books:'Книги талантов',weapon:'Материалы оружия'};
+function resinRates(){
+ const v=read(wishKey('resinRates'),{});
+ return Object.fromEntries(Object.entries(resinDefaults).map(([k,n])=>[k,Number.isInteger(v?.[k])&&v[k]>=(k==='discount'?0:1)&&v[k]<=rateLimit(k)?v[k]:n]))
 }
+const rateLimit=k=>({boss:5,weekly:3,books:25,weapon:50,discount:3})[k];
+function resinPlan(sum,have,rates){
+ const need=k=>Math.max(0,(sum[k]||0)-(have[k]||0));
+ const xp=need('Опыт персонажа'),m=need('Мора');
+ const ley=n=>20*(Math.ceil(m/60000)+Math.ceil(xp/n));
+ const parts=[],extras=new Set();
+ for(const [k,groups] of Object.entries(db.resinSources||{})){
+  for(const entry of groups){
+   const series=Array.isArray(entry)?entry:[entry];
+   let missing=0;
+   // Крафт возможен только вверх. Сначала резервируем запасы для каждой ступени.
+   for(let i=series.length-1;i>=0;i--){
+    const n=series[i];
+    if(missing&&!(n in sum))extras.add(n);
+    missing=Math.max(0,missing*3+(sum[n]||0)-(have[n]||0))
+   }
+   if(!missing)continue;
+   const runs=Math.ceil(missing/rates[k]);
+   parts.push({k,name:series[0],missing,runs,cost:runs*(k==='boss'?40:k==='weekly'?60:20)})
+  }
+ }
+ // Одна награда с босса за неделю. Разные предметы этого босса делят недельный лимит.
+ const schedule=new Map();
+ for(const t of parts.filter(t=>t.k==='weekly')){
+  const source=db.materials[t.name]?.sources?.[0]||t.name;
+  schedule.set(source,(schedule.get(source)||0)+t.runs)
+ }
+ const weeks=[...schedule.values()].sort((a,b)=>b-a);
+ // После первой недели скидки получают три самых длинных оставшихся серии.
+ const saving=30*(Math.min(weeks.length,rates.discount)+weeks.slice(0,3).reduce((s,n)=>s+n-1,0));
+ const fixed=parts.reduce((s,p)=>s+p.cost,0)-saving;
+ return {parts,extras,xp,m,low:ley(135000),high:ley(110000),fixed,saving,weeks:weeks[0]||0}
+}
+function resin(sum,have){
+ const p=resinPlan(sum,have,resinRates());
+ const range=extra=>fmtGen(p.low+extra)+(p.high===p.low?'':'–'+fmtGen(p.high+extra));
+ const category=k=>p.parts.filter(t=>t.k===k).reduce((s,t)=>s+t.cost,0);
+ return [['Мора',fmtGen(p.m)],['Опыт',fmtGen(p.xp)],['Артерии',range(0)],['Боссы',fmtGen(category('boss')+category('weekly')-p.saving)],['Подземелья',fmtGen(category('books')+category('weapon'))],['Всего смолы ≈',range(p.fixed)]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')
+}
+function resinBreakdown(sum,have){
+ const p=resinPlan(sum,have,resinRates());
+ return Object.entries(resinLabels).map(([k,label])=>{
+  const items=p.parts.filter(t=>t.k===k);
+  if(!items.length)return '';
+  const saving=k==='weekly'?p.saving:0;
+  const cost=items.reduce((s,t)=>s+t.cost,0)-saving;
+  return '<h3>'+label+' · '+fmtGen(cost)+' смолы'+(k==='weekly'?' · '+p.weeks+' нед.':'')+'</h3>'+items.map(t=>row(t.name+' × '+fmtGen(t.missing),fmtGen(t.runs)+' нагр. × '+t.cost/t.runs)).join('')+(saving?'<small>Скидка за весь период −'+saving+' смолы</small>':'')
+ }).join('')||'<small>Для боссов и подземелий дефицита нет.</small>'
+}
+function resinControls(sum,have){
+ const rates=resinRates();
+ return fold('Расчёт смолы и награды','<div class="resinDetails">'+resinBreakdown(sum,have)+'</div>'+
+ '<h3>Оценка добычи за награду</h3><small>Подстрой под свой фарм. Для книг и оружия укажи количество в единицах 2★ за 20 смолы. Учитывается крафт 3 к 1 в пределах серии. Ниже в запасах показан дефицит до крафта.</small>'+
+ Object.entries({...resinLabels,discount:'Осталось скидок на неделе'}).map(([k,label])=>'<label class="line"><span>'+label+'</span><select data-rate="'+k+'">'+options(Array.from({length:rateLimit(k)+(k==='discount'?1:0)},(_,i)=>i+(k==='discount'?0:1)),rates[k])+'</select></label>').join('')+
+ '<p>Боссы стоят 40 смолы, еженедельные — 60 или 30 со скидкой. Для еженедельных укажи число нужных предметов за награду. По одной награде с босса в неделю. Считаем, что все нужные боссы доступны сейчас, а со следующей недели снова есть три скидки. Обмен не учитывается.</p>'+
+ '<small>Артерии за 20 смолы дают 60 000 моры или 110–135 тыс. опыта в этой модели. Не учтены камни стихий, побочные награды, стоимость крафта и события с бонусами.</small>','resinOptions')
+}
+function refreshResin(box,have){
+ const sum=Object.fromEntries([...box.querySelectorAll('[data-stock]')].map(e=>[e.dataset.stock,+e.dataset.total]));
+ box.querySelector('.resin').innerHTML=resin(sum,have);
+ box.querySelector('.resinDetails').innerHTML=resinBreakdown(sum,have)
+}
+document.addEventListener('change',e=>{
+ const k=e.target.dataset.rate;
+ if(!Object.hasOwn(resinDefaults,k))return;
+ save(wishKey('resinRates'),{...resinRates(),[k]:+e.target.value});
+ refreshResin(e.target.closest('.farmBox'),supplyStock())
+});
 function farm(chars,personal=true){
  if(!chars.length)return empty;
  const sum=totals(chars,personal),have=supplyStock();
- return (personal?farmControls(chars[0]):'')+'<section class="panel farmBox"><h2>Осталось собрать</h2><div class="resin">'+resin(sum,have)+'</div><p>За 20 смолы при высоком уровне мира — 60 000 моры или 110–135 тыс. опыта. Боссы и подземелья в оценку смолы не входят.</p>'+
+ for(const n of resinPlan(sum,{},resinDefaults).extras)sum[n]=0;
+ return (personal?farmControls(chars[0]):'')+'<section class="panel farmBox"><h2>Осталось собрать</h2><div class="resin">'+resin(sum,have)+'</div>'+resinControls(sum,have)+
  fold('Как учесть запасы','Введи опыт в единицах. Книги дают 20 000, 5 000 и 1 000 опыта. Расход округляется до 1 000 на каждом этапе. Запасы общие для профиля и вычитаются один раз. Для героев без данных расчёт с уровня 1. У Путешественника уровень общий для всех стихий.')+
- Object.entries(sum).map(([k,v])=>'<div class="supply">'+(k==='Опыт персонажа'?'<b>'+k+' × '+fmtGen(v)+'</b>':material(k,v))+'<span><input type="number" min="0" aria-label="Есть · '+esc(k)+'" placeholder="Есть" data-stock="'+esc(k)+'" data-total="'+v+'" value="'+esc(have[k]??'')+'"> <output>Нужно '+fmtGen(Math.max(0,v-(have[k]||0)))+'</output></span></div>').join('')+'</section>'
+ Object.entries(sum).map(([k,v])=>'<div class="supply">'+(k==='Опыт персонажа'?'<b>'+k+' × '+fmtGen(v)+'</b>':v?material(k,v):'<div>'+material(k,v)+'<small>Для крафта</small></div>')+'<span><input type="number" min="0" aria-label="Есть · '+esc(k)+'" placeholder="Есть" data-stock="'+esc(k)+'" data-total="'+v+'" value="'+esc(have[k]??'')+'"> <output>Нужно '+fmtGen(Math.max(0,v-(have[k]||0)))+'</output></span></div>').join('')+'</section>'
 }
 let selection=new Set();
 function picker(){
