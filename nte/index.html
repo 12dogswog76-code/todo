@@ -1530,7 +1530,7 @@ html[data-sec=nte][data-tab=map] .maprow .mapside,html[data-sec=nte][data-tab=ma
 }
 </style><link rel="stylesheet" href="../weather.css?v=3">
 <link rel="stylesheet" href="../disclosure.css?v=1">
-</head>
+<style>@media(max-width:999px){html[data-tab="map"],html[data-tab="map"] body{overflow-x:clip}}.mapSeparate{display:none!important}html[data-tab="map"] .mapSeparate{display:inline-flex!important;align-items:center;gap:6px;white-space:nowrap;text-decoration:none;color:inherit}@media(max-width:1100px){.mapSeparate span{display:none}html[data-tab="map"] .mapSeparate{font-size:18px;padding:6px 10px}}</style></head>
 <body>
 
 <div class="top"><div class="wrap top-in">
@@ -1539,7 +1539,7 @@ html[data-sec=nte][data-tab=map] .maprow .mapside,html[data-sec=nte][data-tab=ma
   <div class="top-sp"></div>
   <!-- Панели собраны в одно меню: четырьмя кнопками в ряд шапка перерастала
        в две строки и съедала экран. -->
-  <div class="tools" id="tools">
+  <a class="cloudb mapSeparate" href="./#map" target="_blank" rel="noopener" title="Открыть карту в отдельном окне" aria-label="Открыть карту в отдельном окне"><span>В отдельном окне</span> ↗</a><div class="tools" id="tools">
     <button class="cloudb" id="toolsBtn" title="Облако, план, сравнение, скрины">☰ Инструменты</button>
     <div class="toolsm">
       <button data-tool="cloud" id="cloudBtn">данные и облако<i>синхронизация, файлы и обновление</i></button>

@@ -513,7 +513,7 @@ body{background:transparent}
 <link rel="stylesheet" href="../focus.css?v=5">
 <link rel="stylesheet" href="../weather.css?v=3">
 <link rel="stylesheet" href="../disclosure.css?v=1">
-</head>
+<style>.mapSeparate{display:none!important}html[data-tab="map"] .mapSeparate{display:inline-flex!important;align-items:center;gap:6px;white-space:nowrap;text-decoration:none;color:inherit}@media(max-width:1100px){.mapSeparate span{display:none}html[data-tab="map"] .mapSeparate{font-size:18px;padding:6px 10px}}</style></head>
 <body>
 
 <div class="bg" aria-hidden="true">
@@ -533,7 +533,7 @@ body{background:transparent}
   <div class="top-sp"></div>
   <!-- Меню как в NTE и ZZZ: выпадающий список справа, пункт — крупное
        название прописными и пояснение ниже. -->
-  <button id="opsBack" class="tbtn" hidden>← Операторы</button><div class="tools" id="toolsBox">
+  <button id="opsBack" class="tbtn" hidden>← Операторы</button><a class="tbtn mapSeparate" href="./#map" target="_blank" rel="noopener" title="Открыть карту в отдельном окне" aria-label="Открыть карту в отдельном окне"><span>В отдельном окне</span> ↗</a><div class="tools" id="toolsBox">
     <button class="tbtn" id="toolsBtn">☰ Инструменты</button>
     <div class="toolsm" id="toolsDrop"></div>
   </div>

@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v12';
+const APP_VER='v13';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -191,7 +191,7 @@ function render(){
  if(page==='teams')h+=picker()+'<div class="filters">'+search()+button('own',1,'Только мои',filter==='Мои')+'</div><div class="items" id="teams"></div>';
  if(['weapons','sets'].includes(page))h+=picker()+'<div class="filters">'+search()+'</div><div class="items" id="catalog"></div>';
  if(page==='farm')h+=picker()+'<div id="farmResult">'+farmPage()+'</div>';
- if(page==='map')h='<iframe title="Тейват" src="'+regionUrl(mapRegion)+'" allowfullscreen></iframe>';
+ updateMapView();
  if(page==='events')h+=events();
  if(page==='banner')h+=(Date.parse(db.banner.end)>Date.now()?'<div class="items">'+db.banner.name.split(' и ').map(n=>{const x=db.agents.find(x=>x.name===n);return x?'<button class="banner" data-hero="'+x.slug+'">'+feature(x)+'<small>До '+fmt(db.banner.end)+'</small></button>':esc(n)}).join('')+'</div>':'<p>Ожидаем новый состав.</p>')+(Date.parse(db.banner.end)>Date.now()?'<h2>Воплощение божества</h2><div class="items">'+(db.banner.weapons||[]).map(n=>'<article class="item">'+weaponInfo(n)+'<small>До '+fmt(db.banner.end)+'</small></article>').join('')+'</div>':'')+'<div class="row">'+pageBtn('pulls')+link('https://gachafans.com/ru/genshin/banners','Все баннеры')+'</div>';
  if(page==='codes')h+='<p class="dim">По данным Ennead. Доступность проверяет HoYoverse при активации.</p><div class="items">'+db.codes.map(x=>'<article class="item"><h2>'+esc(x.code)+'</h2>'+x.rewards.map(t=>{const [key,v]=t.split(' ×');return material(db.rewards?.[key]||key,v)}).join('')+'<div class="row">'+link('https://genshin.hoyoverse.com/ru/gift?code='+x.code,'Активировать')+check(x.code,'Забрал')+'</div></article>').join('')+'</div>';
@@ -274,7 +274,54 @@ function account(){
  return '<p id="syncStatus" role="status"></p><div class="transferGrid"><div class="stack">'+filePanel()+snapshot+'</div><div class="stack">'+uid+fileInstructions()+'</div></div>'
 }
 
-let mapRegion='';
+let mapRegion='',forgetMap,warmTimer;
+const stage=$('#mapStage');
+function mapNotice(open){
+ $('#mapHelp').setAttribute('aria-expanded',String(open));
+ $('#mapStatus').hidden=!open;
+ $('#mapStatus span').textContent=navigator.onLine?'Для личных меток войди в HoYoLAB на карте и выбери свой аккаунт. UID в AlexTask не авторизует карту. Если вход недоступен, открой HoYoLAB отдельно.':'Нет сети. Для загрузки Тейвата и меток нужна связь с HoYoLAB. При восстановлении сети карта откроется автоматически.';
+}
+function mountMap(area,force=false){
+ const url=regionUrl(area);
+ let frame=stage.querySelector('iframe');
+ if(!navigator.onLine){if(area&&frame&&frame.src!==url)frame.remove();return}
+ if(frame&&!force&&(!area||frame.src===url))return;
+ frame?.remove();
+ frame=document.createElement('iframe');
+ frame.dataset.area=area;frame.title='Тейват';frame.allowFullscreen=true;frame.src=url;
+ stage.append(frame)
+}
+function updateMapView(){
+ const active=page==='map';
+ stage.hidden=!active;main.hidden=active;
+ clearTimeout(warmTimer);
+ if(!active){
+  if(stage.querySelector('iframe')&&!forgetMap)releaseMapLater();
+  return
+ }
+ clearTimeout(forgetMap);forgetMap=null;
+ const currentArea=mapRegion||stage.querySelector('iframe')?.dataset.area||'';
+ $('#openMap').href='./'+(areas.has(currentArea)?'?area='+encodeURIComponent(currentArea):'')+'#map';
+ $('#officialMap').href=regionUrl(currentArea);
+ mountMap(mapRegion);mapNotice(!navigator.onLine)
+}
+function releaseMapLater(){
+ clearTimeout(forgetMap);
+ forgetMap=setTimeout(()=>{if(stage.hidden)stage.querySelector('iframe')?.remove();forgetMap=null},180000)
+}
+function warmMap(e){
+ if(!e.target.closest?.('nav [data-page="map"]')||!stage.hidden||navigator.connection?.saveData||document.hidden)return;
+ clearTimeout(warmTimer);
+ warmTimer=setTimeout(()=>{if(stage.hidden&&navigator.onLine){mountMap('');releaseMapLater()}},220)
+}
+for(const type of ['pointerover','focusin'])document.addEventListener(type,warmMap);
+for(const type of ['pointerout','focusout'])document.addEventListener(type,e=>{if(e.target.closest?.('nav [data-page="map"]'))clearTimeout(warmTimer)});
+$('#mapHelp').onclick=()=>mapNotice($('#mapStatus').hidden);
+$('#hideStatus').onclick=()=>mapNotice(false);
+$('#retryMap').onclick=()=>{mountMap(mapRegion||stage.querySelector('iframe')?.dataset.area||'',true);mapNotice(!navigator.onLine)};
+addEventListener('offline',()=>{if(page==='map')mapNotice(true)});
+addEventListener('online',()=>{if(page==='map'){mountMap(mapRegion);mapNotice(false)}});
+
 function go(k,region=''){if(!Object.hasOwn(pages,k))return;mapRegion=region;discardFile();dlg.close();menu(false);page=k;selection.clear();q='';filter='Все';history.replaceState(null,'','#'+k);render();scrollTo(0,0)}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!db||b.closest('#weather'))return;
@@ -992,7 +1039,8 @@ fetch(apiRoot+'zzz/ping',{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).t
 fetch('db.json?v='+APP_VER).then(r=>r.json()).then(data=>{
  db=data;if(db.tiers['Общий'])rank='Общий';$('#date').textContent=APP_VER+' · База · '+db.built;
  if(profile?.uid&&!read('migratedWishes',false)){for(const k of ['pity','gems','fates','wish'])if(read(k,null)!==null&&read(wishKey(k),null)===null)save(wishKey(k),read(k,null));if(marks.guarantee){marks[wishKey('guarantee')]=true;save('marks',marks)}save('migratedWishes',true)}
- go(Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'chars');
+ const first=location.hash.slice(1),area=new URLSearchParams(location.search).get('area');
+ go(Object.hasOwn(pages,first)?first:'chars',first==='map'&&areas.has(area)?area:'');
 }).catch(e=>{console.error(e);main.innerHTML='<p>Справочник недоступен. Проверь соединение.</p><a href="">Повторить</a>'})
 
 
