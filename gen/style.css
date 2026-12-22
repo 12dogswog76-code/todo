@@ -383,3 +383,46 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 .farmBox .line{flex-wrap:wrap}
 .farmBox .line span{flex:1}
 .farmTargets{display:flex;gap:12px;justify-content:space-between;font-size:14px}
+
+/* Genshin v32 */
+.auditLine{display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.55;padding:5px 0}
+.auditLine+.auditLine{border-top:1px solid #ffffff0f}
+.auditLine strong,.metrics b{color:#ffdc88;font-weight:800}
+.auditLine em{color:#ffaf95;font-style:normal;font-weight:700}
+.auditLine b,.metrics small{color:#8ce5b5}
+.planHeading{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.planHeading h2{margin:0}
+#sheet .planned .stat{flex-wrap:nowrap;gap:6px}
+#sheet .planned .stat span{flex:1;min-width:0;overflow-wrap:anywhere}
+#sheet .planned input{width:63px;min-width:0;padding:5px 4px;background:#ffffff09;border:1px solid #ffffff25;border-radius:8px;text-align:center;font-size:13px;appearance:textfield}
+.planned input::-webkit-inner-spin-button{appearance:none}
+.gallery,.farmRoster{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:5px;margin:10px 0}
+.gallery{max-height:270px;overflow:auto}
+.gallery button,.farmRoster button,.squad button{padding:4px;display:grid;place-items:center;align-content:start;border-radius:12px;gap:3px;white-space:normal;overflow-wrap:anywhere;font-size:12px}
+.gallery .pic{margin:0}
+.gallery.weapons,.farmRoster{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}
+.farmRoster img{width:58px;height:58px;object-fit:contain}
+.farmRoster .group{grid-column:1/-1;font-size:14px;margin:12px 0 4px}
+.cropDrops:not(.all){max-height:148px;overflow:hidden}
+.cropDrops .drops{margin:0;grid-auto-rows:70px}
+.cropDrops+.moreDrops{margin:8px 0}
+.dpsTable .weaponInfo>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
+.dpsTable .metrics{display:grid;text-align:right;gap:4px;justify-items:end}
+.metrics .damage{font-size:12px;white-space:nowrap}
+.metrics .damage b{font-size:14px;font-weight:800;color:#9bead3}
+.metrics .damage[data-base=true] b{color:#ffdf92}
+.squads,.squad>div{display:grid;gap:8px}
+.squad{display:grid;grid-template-columns:1fr 1.8fr;align-items:center;border:1px solid #ffffff24;border-left:3px solid #99ebd2;border-radius:16px;background:#ffffff09;padding:12px;gap:8px}
+.squad:nth-child(even){border-left-color:#9ebffa}
+.squad header{display:grid;gap:4px;position:static;background:none;padding:0;min-width:0;overflow-wrap:anywhere}
+.squad>div{grid-template-columns:repeat(4,minmax(0,1fr))}
+.squad button{background:transparent;border:none}
+.squad button:hover{background:#ffffff10}
+.squad img{width:44px;max-width:100%;border-radius:50%;background:linear-gradient(var(--tone),#35495a)}
+.squad span{text-align:center}
+@media(max-width:760px){.squad{grid-template-columns:1fr}.squad header{display:flex;justify-content:space-between;flex-wrap:wrap}.dpsTable .weaponInfo>summary{grid-template-columns:auto 1fr}.dpsTable .metrics{grid-column:1/-1;justify-items:start}}
+
+#sheet .squad>header,.squad>header{display:grid;justify-content:start;padding:0;gap:4px;text-align:left;width:auto;margin:0;min-height:0}
+#sheet .squad>div>button{padding:3px;background:transparent}
+#sheet .squad>div>button:hover{background:#ffffff0b}
+@media(max-width:760px){#sheet .squad>header,.squad>header{display:flex;justify-content:space-between}}

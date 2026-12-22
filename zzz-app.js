@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v334';
+const APP_VER = 'v335';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -2648,7 +2648,7 @@ function fifthHTML(a, p) {
       '</span>' +
     '</summary>' + rows +
     '<details class="d5fight"' + (hasFight ? ' open' : '') + '>' +
-      '<summary>' + (hasFight ? 'вписано вручную' : 'уточнить вручную') + '</summary>' +
+      '<summary>' + (hasFight ? 'Вписано вручную' : 'Уточнить вручную') + '</summary>' +
       '<div class="d5frow">' +
       fld('atkp', r.byHp ? 'HP %' : r.byDef ? 'защита %' : 'атака %', '0') + fld('dmg', 'стихия %', '0') +
       fld('penp', 'пробой %', '0') +

@@ -251,7 +251,7 @@
     close.onclick = () => dlg.close();
     bar.append(link, close);
     const frame = эл('iframe');
-    frame.title = 'Видеозапись Telegram';
+    frame.title = 'Публикация Telegram';
     frame.allow = 'fullscreen; picture-in-picture';
     frame.src = url + '?embed=1&mode=tme&dark=1';
     dlg.append(bar, frame); document.body.appendChild(dlg);
@@ -310,6 +310,11 @@
   function карточка(p) {
     const a = эл('a', 'nc');
     a.href = https(p.url) || '#'; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.dataset.g = p.g;
+    const canPlay = /^https:\/\/t\.me\/[A-Za-z0-9_]+\/\d+$/.test(p.url);
+    if (canPlay) a.onclick = e => {
+      e.preventDefault();
+      if (!a.classList.contains('spoilx') && !e.target.closest('button')) playPost(p.url);
+    };
     const новый = Date.parse(p.t) > (видели[p.g] || 0) && (видели[p.g] || 0) > 0;
     if (новый) a.appendChild(эл('span', 'nw', 'NEW'));
     if (p.video || https(p.img)) {
@@ -319,12 +324,7 @@
       a.appendChild(im);
       if (p.video) {
         fallback();
-        const canPlay = /^https:\/\/t\.me\/[A-Za-z0-9_]+\/\d+$/.test(p.url);
         im.appendChild(эл('span', 'play', canPlay ? 'Смотреть видео' : 'В Telegram'));
-        if (canPlay) a.onclick = e => {
-          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-          e.preventDefault(); playPost(p.url);
-        };
       }
       if (https(p.img)) {
         const cover = эл('img','cover'); cover.alt = ''; cover.loading = 'lazy';
@@ -354,7 +354,7 @@
     const тело = строки.join('\n').trim();
     if (тело) bd.appendChild(эл('div', 't', тело));
 
-    bd.appendChild(эл('div', 'ft', 'Открыть в Telegram →'));
+    bd.appendChild(эл('div', 'ft', canPlay ? 'Открыть пост →' : 'Открыть в Telegram →'));
     if(подборки.later[p.url]){
       bd.prepend(эл('strong','','Отложено · до просмотра'));
       a.addEventListener('click',ev=>{
