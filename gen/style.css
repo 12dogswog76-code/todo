@@ -333,3 +333,6 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 .goals .goal{align-content:start;overflow-wrap:anywhere}
 .goals label.line:has([data-scenario]){display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
 .goals label.line select[data-scenario]{justify-self:end;max-width:100%;text-overflow:ellipsis}
+
+.farmBox .oreBox input{width:7em;min-width:0;flex-shrink:0}
+.farmBox [data-ore-total]{display:block;font-size:13px;margin:6px 0 12px;color:var(--text,#edf5ff)}

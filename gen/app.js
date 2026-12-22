@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v26';
+const APP_VER='v27';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -673,6 +673,13 @@ document.addEventListener('input',e=>{
  }
  if('findhero'in d)for(const el of b.closest('.picker').querySelectorAll('[data-choose]'))el.hidden=!el.textContent.toLowerCase().includes(b.value.toLowerCase().trim());
  if(d.model){if(+b.value<0)b.value=0;const key=modelKey(hero);save(key,{...read(key,{}),[d.model]:b.value===''?'':Math.max(0,+b.value)});updateSimulation()}
+ if(d.ore&&Object.hasOwn(oreValues,d.ore)){
+  const have=supplyStock(),out=b.closest('.farmBox').querySelector('[data-ore-total]');
+  have[d.ore]=Math.min(9999999,Math.max(0,Math.floor(+b.value)||0));
+  if(b.value&&+b.value!==have[d.ore])b.value=have[d.ore];
+  save(wishKey('supplies'),have);
+  out.textContent=oreSummary(+out.dataset.oreTotal,have)
+ }
  if(d.stock){
   const have=supplyStock(),box=b.closest('.farmBox');if(+b.value<0)b.value=0;
   have[d.stock]=Math.max(0,Math.floor(+b.value));save(wishKey('supplies'),have);
@@ -1191,42 +1198,105 @@ const travel=x=>x.slug.startsWith('traveler_');
 const farmId=x=>travel(x)?'traveler':x.slug;
 const breaks=[20,40,50,60,70,80,90];
 const startLevel=x=>Math.min(90,Math.max(1,Math.trunc(+mine(x)?.level)||1));
+// Накопленный опыт оружия по редкости. https://wiki.biligame.com/ys/武器
+const weaponXp=[null,
+[0,125,325,600,950,1425,2000,2700,3550,4550,5700,7000,8475,10125,11975,14025,16275,18725,21400,24325,27475,31050,34875,38975,43375,48075,53075,58375,63975,69900,76175,82775,89725,97050,104725,112775,121200,130025,139250,148875,158900,169875,181300,193175,205525,218350,231650,245425,259700,274500,289800,306425,323600,341325,359625,378500,397975,418050,438725,460025,481950,505625,529975,555000,580700,607100,634225,662050,690600,719875],
+[0,175,450,850,1400,2100,2975,4025,5275,6750,8450,10400,12625,15100,17875,20925,24300,28000,32025,36400,41125,46475,52225,58400,65000,72025,79500,87450,95875,104775,114175,124075,134525,145500,157025,169100,181750,194975,208800,223225,238275,254725,271850,289675,308200,327425,347375,368050,389475,411650,434600,459525,485275,511875,539325,567650,596875,626975,658000,689950,722825,758325,794825,832350,870925,910525,951200,992950,1035775,1079675],
+[0,275,700,1300,2100,3125,4400,5950,7800,9975,12475,15350,18600,22250,26300,30800,35750,41150,47050,53475,60400,68250,76675,85725,95400,105725,116700,128350,140700,153750,167550,182075,197375,213475,230375,248075,266625,286025,306300,327475,349525,373675,398800,424925,452075,480275,509525,539850,571275,603825,637475,674025,711800,750800,791075,832625,875475,919625,965125,1011975,1060200,1112275,1165825,1220875,1277425,1335525,1395175,1456400,1519200,1583600,1649625,1720700,1793525,1868100,1944450,2022600,2102600,2184450,2268150,2353725,2441225,2544500,2660575,2791000,2937500,3102050,3286825,3494225,3727000,3988200],
+[0,400,1025,1925,3125,4675,6625,8975,11775,15075,18875,23225,28150,33675,39825,46625,54125,62325,71275,81000,91500,103400,116175,129875,144525,160150,176775,194425,213125,232900,253800,275825,299025,323400,349000,375825,403925,433325,464050,496125,529550,566125,604200,643800,684950,727675,772000,817950,865550,914850,965850,1021225,1078450,1137550,1198575,1261525,1326450,1393350,1462275,1533250,1606300,1685200,1766325,1849725,1935425,2023450,2113825,2206575,2301725,2399300,2499350,2607025,2717350,2830350,2946050,3064475,3185675,3309675,3436500,3566175,3698750,3855225,4031100,4228700,4450675,4699975,4979925,5294175,5646875,6042650],
+[0,600,1550,2900,4700,7025,9950,13475,17675,22625,28325,34850,42250,50550,59775,69975,81225,93525,106950,121550,137300,155150,174325,194875,216850,240300,265250,291725,319775,349450,380800,413850,448650,485225,523625,563875,606025,650125,696225,744350,794500,849375,906500,965900,1027625,1091725,1158225,1227150,1298550,1372500,1449000,1532075,1617925,1706575,1798125,1892550,1989950,2090300,2193700,2300175,2409750,2528100,2649800,2774900,2903450,3035500,3171075,3310200,3452925,3599300,3749375,3910900,4076400,4245900,4419450,4597100,4778900,4964900,5155150,5349675,5548550,5783275,6047100,6343500,6676475,7050425,7470350,7941725,8470775,9064450]
+];
+// Восстанавливаем этапы только при однозначном совпадении по каждому материалу.
+function recoverStages(weapons){
+ for(const w of weapons){
+  if(w.stages?.length||!w.costs||w.rare!==5||Object.keys(w.costs).length!==11)continue;
+  const stages=Array.from({length:6},()=>({}));
+  const complete=Object.entries(w.costs).every(([name,total])=>{
+   const patterns=new Set();
+   for(const t of weapons){
+    if(t.rare!==w.rare||t.inferredStages||t.costs?.[name]!==total||t.stages?.length!==6)continue;
+    const counts=t.stages.map(s=>s[name]||0);
+    if(counts.reduce((sum,n)=>sum+n,0)===total)patterns.add(counts.join(','))
+   }
+   if(patterns.size!==1)return false;
+   [...patterns][0].split(',').forEach((n,i)=>{if(+n)stages[i][name]=+n});
+   return true
+  });
+  if(complete&&stages.every(s=>Object.keys(s).length===4&&s['Мора']>0)){
+   w.stages=stages;w.inferredStages=true
+  }
+ }
+}
+function levelCost(table,from,to,unit,price){
+ let xp=0;
+ for(const cap of breaks){
+  if(from>=to)break;
+  if(cap<=from)continue;
+  const end=Math.min(to,cap);
+  xp+=Math.ceil((table[end-1]-table[from-1])/unit)*unit;
+  from=end
+ }
+ return {xp,mora:xp/price}
+}
+function talentGate(level){
+ return level<=1?0:breaks[Math.ceil(level/2)]
+}
 function farmSpec(x){
- const a=mine(x),id=farmId(x);
- const from=startLevel(x);
+ const a=mine(x),id=farmId(x),from=startLevel(x);
  const w=db.weapons.find(t=>t.name===(a?.weapon||db.weaponIds?.[a?.weaponId]));
- const wf=Math.max(1,Number(a?.weaponLevel)||1);
- const skill=x.skills.slice(0,3).map(([name],i)=>Math.min(10,Math.max(1,Math.trunc(talentLevel(x,a,i))||1)));
- const get=(k,base,limit)=>Math.min(limit,Math.max(base,+read(wishKey('farm-'+k),base)||base));
- return {from,to:Math.max(from,Math.min(90,+read(wishKey('farm-'+id),90)||90)),raised:read(wishKey('farm-up-'+id),0)===from,w,wf,wt:get('w-'+id+w?.name,wf,w?.levels?.at(-1)?.[0]||90),skill,ts:skill.map((v,i)=>get(x.slug+i,v,10))}
+ const cap=w?.levels?.at(-1)?.[0]||90;
+ const wf=Math.min(cap,Math.max(1,Math.trunc(+a?.weaponLevel)||1));
+ const get=(k,base,limit)=>Math.min(limit,Math.max(base,Math.trunc(+read(wishKey('farm-'+k),base))||base));
+ const raw=x.skills.slice(0,3).map((_,i)=>talentLevel(x,a,i));
+ const skill=raw.map((v,i)=>{
+  const manual=get('base-'+x.slug+i+'-'+(v||0),0,10);
+  return manual||Math.max(1,Math.min(10,v>10?v-3:v||1))
+ });
+ const ts=skill.map((v,i)=>get(x.slug+i,v,10));
+ const gate=Math.max(...ts.map((v,i)=>v>skill[i]?talentGate(v):0));
+ const to=get(id,from,90),end=Math.max(to,gate);
+ const unlocked=breaks.includes(from)&&skill.some((v,i)=>talentGate(v)===from&&(raw[i]>10||a?.rank!=null&&+a.rank<3||+read(wishKey('farm-base-'+x.slug+i+'-'+(raw[i]||0)),0)>0));
+ const raised=unlocked||read(wishKey('farm-up-'+id),0)===from;
+ const wRaised=read(wishKey('farm-wup-'+id+w?.name),0)===wf;
+ return {from,to,end,raised,unlocked,w,wf,wt:get('w-'+id+w?.name,wf,cap),wRaised,raw,skill,ts,gate}
 }
 function farmControls(x){
- const {from,to,raised,w,wf,wt,skill,ts}=farmSpec(x),id=farmId(x);
+ const {from,to,end,raised,unlocked,w,wf,wt,wRaised,raw,skill,ts,gate}=farmSpec(x),id=farmId(x);
  const select=(k,label,start,end,levels)=>'<label class="line"><span>'+esc(label)+' · '+start+' →</span><select data-cost="'+esc(k)+'">'+options([...new Set([start,...levels.filter(n=>n>start)])],end)+'</select></label>';
+ const done=(key,what,v,checked)=>'<label class="line"><span>'+what+' · возвышение на ур. '+v+' пройдено</span><input type="checkbox" data-cost="'+esc(key)+'" value="'+v+'" '+(checked?'checked':'')+'></label>';
+ const levels=[1,2,3,4,5,6,7,8,9,10];
+ const base=skill.map((v,i)=>'<label class="line"><span>'+esc(x.skills[i][0])+' · снимок '+(raw[i]||'—')+'</span><select data-cost="base-'+esc(x.slug+i+'-'+(raw[i]||0))+'">'+options(['Авто',...levels],read(wishKey('farm-base-'+x.slug+i+'-'+(raw[i]||0)),0)||'Авто')+'</select></label>').join('');
  return '<section class="panel"><h2>Цели фарма</h2>'+select(id,'Персонаж',from,to,breaks)+
- (breaks.includes(from)&&from<to?'<label><input type="checkbox" data-cost="up-'+id+'" value="'+from+'" '+(raised?'checked':'')+'> Возвышение на ур. '+from+' уже пройдено</label>':'')+
- (w?.stages?.length&&w.levels?.length&&mine(x)?.weaponLevel?select('w-'+id+w.name,w.name,wf,wt,breaks.filter(n=>n<=w.levels?.at(-1)?.[0])):'')+
- ((x.talentCosts||x.books?.length===9)?skill.map((v,i)=>select(x.slug+i,x.skills[i][0],v,ts[i],[2,3,4,5,6,7,8,9,10])).join(''):'<p>Для талантов нет разбивки по уровням.</p>')+
- '<small>Считаем от начала уровня. Для оружия учитываем только возвышения, на границе уровня — до возвышения. Таланты указывай без бонусов созвездий.</small></section>'
+ (gate>=to&&(!raised||gate>from)?'<small>Для таланта ур. '+Math.max(...ts)+' учтено возвышение на ур. '+gate+'. Выше этого уровня опыт не нужен.</small>':'')+
+ (unlocked?'<small>Возвышение на ур. '+from+' уже учтено по уровню талантов.</small>':breaks.includes(from)&&from<90&&(from<end||gate===from)?done('up-'+id,'Персонаж',from,raised):'')+
+ (w?.levels?.length&&mine(x)?.weaponLevel?select('w-'+id+w.name,w.name,wf,wt,breaks.filter(n=>n<=w.levels.at(-1)[0]))+
+ (breaks.includes(wf)&&wf<wt?done('wup-'+id+w.name,'Оружие',wf,wRaised):'')+
+ (!w.stages?.length&&wf<wt?'<small>Нет данных о возвышении оружия. Учтена только прокачка уровней.</small>':''):'')+
+ ((x.talentCosts||x.books?.length===9)?skill.map((v,i)=>select(x.slug+i,x.skills[i][0],v,ts[i],levels)).join('')+
+ fold('Уровни талантов без созвездий','<small>Авто берёт уровень снимка, для 11–13 вычитает 3. Если в снимке уже есть бонус созвездия или нет уровня, укажи базовый уровень вручную.</small>'+base,'talentBase'):'<p>Для талантов нет разбивки по уровням.</p>')+
+ '<small>Считаем от начала уровня. На границе отметь уже пройденное возвышение.</small></section>'
 }
 function totals(chars,personal=false){
- const sum={'Мора':0,'Опыт персонажа':0},seen=new Set();
+ const sum={'Мора':0,'Опыт персонажа':0},shared=new Map();
  const add=s=>{for(const [n,c] of Object.entries(s))sum[n]=(sum[n]||0)+c};
  for(const x of chars){
-  const {from,to,raised,w,wf,wt,skill,ts}=farmSpec(x);
-  if(!seen.has(farmId(x))){
-   seen.add(farmId(x));
-   let prev=from;
-   for(const cap of breaks){
-    if(prev>=to)break;
-    if(cap<=prev)continue;
-    const end=Math.min(to,cap),xp=Math.ceil((levelXp[end-1]-levelXp[prev-1])/1000)*1000;
-    add({'Опыт персонажа':xp,'Мора':xp/5});prev=end
-   }
-   x.stages?.forEach((s,i)=>{if(breaks[i]>=from+Number(raised)&&breaks[i]<to)add(s)})
-  }
-  if((!travel(x)||personal||x===activeForm())&&mine(x)?.weaponLevel)w?.stages?.forEach((s,i)=>{if(breaks[i]>=wf&&breaks[i]<wt)add(s)});
+  const spec=farmSpec(x),{skill,ts,gate}=spec,id=farmId(x);
+  const old=shared.get(id);
+  if(!old)shared.set(id,{x,...spec});
+  else old.gate=Math.max(old.gate,gate);
   skill.forEach((v,i)=>(x.talentCosts?.[i]||x.books||[]).slice(v-1,ts[i]-1).forEach(add))
+ }
+ for(const {x,from,to,raised,gate,w,wf,wt,wRaised} of shared.values()){
+  const end=Math.max(to,gate),heroCost=levelCost(levelXp,from,end,1000,5);
+  add({'Опыт персонажа':heroCost.xp,'Мора':heroCost.mora});
+  x.stages?.forEach((s,i)=>{
+   const level=breaks[i];
+   if(level>=from+Number(raised)&&(level<end||level===gate))add(s)
+  });
+  if(!w||!mine(x)?.weaponLevel||wf>=wt)continue;
+  w.stages?.forEach((s,i)=>{if(breaks[i]>=wf+Number(wRaised)&&breaks[i]<wt)add(s)});
+  const cost=levelCost(weaponXp[w.rare],wf,wt,400,10);
+  add({'Опыт оружия':cost.xp,'Мора':cost.mora})
  }
  return sum
 }
@@ -1305,13 +1375,33 @@ document.addEventListener('change',e=>{
  save(wishKey('resinRates'),{...resinRates(),[k]:+e.target.value});
  refreshResin(e.target.closest('.farmBox'),supplyStock())
 });
+const oreValues={'Волшебная руда усиления':10000,'Превосходная руда усиления':2000,'Руда усиления':400};
+function oreSummary(total,have){
+ const available=Object.entries(oreValues).reduce((n,[k,v])=>n+v*(have[k]||0),0);
+ const left=Math.max(0,total-available);
+ return 'Осталось '+fmtGen(left)+' опыта · '+fmtGen(Math.ceil(left/10000))+' шт. волшебной руды'
+}
+function oreControls(total,have){
+ return fold('Опыт оружия · '+fmtGen(total),Object.entries(oreValues).map(([k,v])=>'<label class="line"><span>'+esc(k)+' · '+fmtGen(v)+'</span><input type="number" placeholder="Есть" min="0" max="9999999" aria-label="Есть · '+esc(k)+'" data-ore="'+esc(k)+'" value="'+esc(have[k]??'')+'"></label>').join('')+'<small>Оценка от начала уровня с округлением до 400 опыта на каждой ступени. Избыток при использовании крупной руды может изменить расход моры.</small>','oreBox')+
+ '<output data-ore-total="'+total+'">'+oreSummary(total,have)+'</output>'
+}
 function farm(chars,personal=true){
  if(!chars.length)return empty;
  const sum=totals(chars,personal),have=supplyStock();
+ const inferred=new Set();
+ const unavailable=chars.flatMap(x=>{
+  if(!mine(x)?.weaponLevel)return [];
+  const {w,wf,wt}=farmSpec(x);
+  if(!w||!breaks.some(n=>n>=wf&&n<wt))return [];
+  if(w.inferredStages)inferred.add(w.name);
+  return !personal&&!w.stages?.length?[w.name]:[]
+ });
  for(const n of resinPlan(sum,{},resinDefaults).extras)sum[n]=0;
  return (personal?farmControls(chars[0]):'')+'<section class="panel farmBox"><h2>Осталось собрать</h2><div class="resin">'+resin(sum,have)+'</div>'+resinControls(sum,have)+
+ (inferred.size?'<small>Разбивка возвышений по аналогичным материалам оружия 5★ · '+esc([...inferred].join(', '))+'</small>':'')+
+ (unavailable.length?'<p>Нет данных о материалах возвышения оружия · '+esc([...new Set(unavailable)].join(', '))+'</p>':'')+
  fold('Как учесть запасы','Введи опыт в единицах. Книги дают 20 000, 5 000 и 1 000 опыта. Расход округляется до 1 000 на каждом этапе. Запасы общие для профиля и вычитаются один раз. Для героев без данных расчёт с уровня 1. У Путешественника уровень общий для всех стихий.')+
- Object.entries(sum).map(([k,v])=>'<div class="supply">'+(k==='Опыт персонажа'?'<b>'+k+' × '+fmtGen(v)+'</b>':v?material(k,v):'<div>'+material(k,v)+'<small>Для крафта</small></div>')+'<span><input type="number" min="0" aria-label="Есть · '+esc(k)+'" placeholder="Есть" data-stock="'+esc(k)+'" data-total="'+v+'" value="'+esc(have[k]??'')+'"> <output>Нужно '+fmtGen(Math.max(0,v-(have[k]||0)))+'</output></span></div>').join('')+'</section>'
+ Object.entries(sum).map(([k,v])=>k==='Опыт оружия'?oreControls(v,have):'<div class="supply">'+(k==='Опыт персонажа'?'<b>'+k+' × '+fmtGen(v)+'</b>':v?material(k,v):'<div>'+material(k,v)+'<small>Для крафта</small></div>')+'<span><input type="number" min="0" aria-label="Есть · '+esc(k)+'" placeholder="Есть" data-stock="'+esc(k)+'" data-total="'+v+'" value="'+esc(have[k]??'')+'"> <output>Нужно '+fmtGen(Math.max(0,v-(have[k]||0)))+'</output></span></div>').join('')+'</section>'
 }
 let selection=new Set();
 function picker(){
@@ -1453,7 +1543,13 @@ function interact(b,d){
 }
 document.addEventListener('change',e=>{
  const b=e.target;
- if(b.dataset.cost){save(wishKey('farm-'+b.dataset.cost),b.type==='checkbox'&&!b.checked?0:+b.value);show(hero)}
+ if(b.dataset.cost){
+  const key=b.dataset.cost,base=key.startsWith('base-');
+  save(wishKey('farm-'+key),b.type==='checkbox'&&!b.checked||b.value==='Авто'?0:+b.value);
+  show(hero);
+  if(base)dlg.querySelector('.talentBase').open=true;
+  dlg.querySelector('[data-cost="'+CSS.escape(key)+'"]')?.focus({preventScroll:true})
+ }
  if(b.dataset.fit){const key=modelKey(hero);save(key,{...read(key,{}),[b.dataset.fit]:b.value});show(hero)}
 
  if(b.id==='uigf')pullsFile(b.files[0]);
@@ -1480,6 +1576,7 @@ fetch(apiRoot+'zzz/ping',{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).t
 
 fetch('db.json?v='+APP_VER).then(r=>r.json()).then(data=>{
  db=data;
+ recoverStages(db.weapons);
  for(const k of ['fav','plan']){
   const key=k+'traveler';
   if(!(key in marks)&&variants().some(x=>marks[k+x.slug])){marks[key]=true;save('marks',marks)}
