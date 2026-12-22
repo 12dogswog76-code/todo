@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v27';
+const APP_VER='v28';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -859,7 +859,7 @@ function regions(){
  }).join('')+'</div></details>'
 }
 main.addEventListener('error',e=>{
- if(e.target.matches?.('.regions img'))e.target.remove()
+ if(e.target.matches?.('.regions img,.eventCard img'))e.target.remove()
 },true);
 function feature(x){
  const a=mine(x);
@@ -1429,6 +1429,27 @@ function catalog(){
  return '<article class="item equipment">'+(page==='weapons'?weaponInfo(x.name):setInfo(x.name))+(sig?'<b class="gold">Сигнатурное · '+esc(sig.name)+'</b>':'')+(faces.length?'<div class="faces"><small>В сборках</small>'+faces.slice(0,6).join('')+(faces.length>6?'<details><summary>+'+(faces.length-6)+'</summary>'+faces.slice(6).join('')+'</details>':'')+'</div>':'')+'</article>'
  }).join('')||empty
 }
+function eventCard(x){
+ const key='ev'+x.name+x.start,loot=x.loot||[];
+ const pic=(file,alt,cls)=>/^event_[a-f0-9]{16}\.webp$/.test(file)?'<img loading="lazy" decoding="async" class="'+cls+'" src="img/'+file+'" alt="'+esc(alt)+'">':'';
+ const rewardIcon=(r,size=30)=>icon(r.name,size)||pic(r.art,'','eventIcon');
+ const title=({event:'Событие',endgame:'Эндгейм',web:'В браузере'})[x.kind]||'Событие';
+ const heroArt=pic(x.art,x.name,'eventCover');
+ const rewardStrip=loot.length?'':pic(x.rewardArt,'Награды из анонса HoYoLAB','eventPrizes');
+ const amount=x.gem?'<b class="eventGem">'+icon('Камень Истока',25)+'До '+fmtGen(x.gem)+' камней Истока</b>':'';
+ const list=loot.map(r=>{
+  const label=titleItem(r.name,r.amount?'× '+fmtGen(r.amount):'',rewardIcon(r));
+  const m=db.materials?.[r.name];
+  return m?.desc?fold(label,'<p>'+esc(m.desc)+'</p>'):'<div class="prize">'+label+'</div>'
+ }).join('');
+ const post=/^[0-9]{1,14}$/.test(x.post)?link('https://www.hoyolab.com/article/'+x.post,'Анонс HoYoLAB'):'';
+ return '<article id="ev'+db.events.indexOf(x)+'" class="item eventCard '+(marks[key]?'done':'')+'">'+heroArt+
+ '<small>'+esc(title)+' · '+fmt(x.start)+' — '+fmt(x.end)+'</small><h2>'+esc(x.name)+'</h2>'+
+ amount+(loot.length?fold('Другие награды · '+loot.length,list+'<small>'+(loot.some(r=>!r.amount)?'Количество части наград не указано':'За полное прохождение')+' · Ennead</small>','eventLoot'):rewardStrip)+
+ (!amount&&!loot.length&&!rewardStrip&&!x.info?'<small>Список наград пока не опубликован в календаре.</small>':'')+
+ (x.info||x.req?fold(x.req?'Условия участия':'Описание события',(x.req?'<p>'+esc(x.req)+'</p>':'')+(x.info?'<p>'+esc(x.info)+'</p>':'')):'')+
+ '<div class="row">'+check(key,'Завершено')+post+'</div></article>'
+}
 function events(){
  const now=Date.now(),day=86400000,start=new Date();start.setHours(0,0,0,0);start.setDate(start.getDate()-(start.getDay()+6)%7);
  const range=x=>Date.parse(x.end)<now?'Архив':Date.parse(x.start)>now?'Скоро':'Сейчас',list=db.events.filter(x=>Date.parse(x.end)>+start&&Date.parse(x.start)<+start+49*day).sort((a,b)=>Date.parse(a.end)-Date.parse(b.end));
@@ -1436,7 +1457,7 @@ function events(){
  const coord=d=>Math.min(49,Math.max(0,(Date.parse(d)-start)/day))*36;
  const tl='<div class="timeline"><div><div class="weeks">'+Array.from({length:7},(_,i)=>'<b>'+new Date(+start+i*7*day).toLocaleDateString('ru',{month:'short',day:'numeric'})+' — '+new Date(+start+(i*7+6)*day).toLocaleDateString('ru',{month:'short',day:'numeric'})+'</b>').join('')+'</div><i style="left:'+(now-start)/day*36+'px"></i>'+list.map(x=>'<button data-event="'+db.events.indexOf(x)+'" title="'+esc(x.name)+'" style="margin-left:'+coord(x.start)+'px;width:'+Math.max(20,coord(x.end)-coord(x.start))+'px">'+(marks['ev'+x.name+x.start]?'✓ ':'')+esc(x.name)+'</button>').join('')+'</div></div>';
  const done=a.filter(x=>marks['ev'+x.name+x.start]).length;
- return '<div class="line"><b>Календарь · 7 недель</b>'+link('https://gachafans.com/ru/genshin/events','Календарь EU')+'</div>'+tl+'<div class="row">'+['Сейчас','Скоро','Архив'].map(k=>button('mode',k,k,k===mode)).join('')+'<span id="completed">'+done+' / '+a.length+'</span><progress id="done" value="'+done+'" max="'+Math.max(1,a.length)+'"></progress></div><div class="items">'+(a.map(x=>{const id='ev'+x.name+x.start;return '<article id="ev'+db.events.indexOf(x)+'" class="item '+(marks[id]?'done':'')+'"><small>'+fmt(x.start)+' — '+fmt(x.end)+'</small><h2>'+esc(x.name)+'</h2><div class="line">'+(x.gem?fold(titleItem('До '+x.gem+' камней Истока','',icon('Камень Истока')),esc(db.materials?.['Камень Истока']?.desc)):'')+check(id,'Завершено')+'</div></article>'}).join('')||empty)+'</div>'
+ return '<div class="line"><b>Календарь · 7 недель</b>'+link('https://gachafans.com/ru/genshin/events','Календарь EU')+'</div>'+tl+'<div class="row">'+['Сейчас','Скоро','Архив'].map(k=>button('mode',k,k,k===mode)).join('')+'<span id="completed">'+done+' / '+a.length+'</span><progress id="done" value="'+done+'" max="'+Math.max(1,a.length)+'"></progress></div><div class="items">'+(a.map(eventCard).join('')||empty)+'</div>'
 }
 function endgame(){
  const p=profile;

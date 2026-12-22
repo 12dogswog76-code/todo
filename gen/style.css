@@ -336,3 +336,20 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 
 .farmBox .oreBox input{width:7em;min-width:0;flex-shrink:0}
 .farmBox [data-ore-total]{display:block;font-size:13px;margin:6px 0 12px;color:var(--text,#edf5ff)}
+
+.item.eventCard{min-width:0;padding:13px;gap:8px;overflow:hidden}
+.eventCard h2{margin:0;font-size:18px;line-height:1.2}
+.eventCard .eventCover{width:calc(100% + 26px);max-width:none;margin:-13px -13px 3px;max-height:180px;object-fit:cover}
+.eventCard .eventPrizes{width:100%;border-radius:8px}
+.eventCard .eventIcon{width:30px;height:30px;object-fit:contain}
+.eventGem{color:var(--gold,#ffe2a0);display:flex;align-items:center;gap:7px}
+.eventCard .row{justify-content:space-between}
+.eventCard .btn{font-size:12px;padding:5px 8px}
+.eventCard .prize{padding:7px 0}
+.eventCard .fold{min-width:0;margin:0}
+.eventCard .eventLoot .info{padding-inline:7px}
+.eventCard .eventLoot .fold summary{padding:6px}
+
+.eventCard .prize{display:flex;align-items:center;gap:8px;font-size:13px}
+.eventCard .prize small{display:block}
+.eventCard .prize img{flex:none}
