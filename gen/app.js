@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v28';
+const APP_VER='v29';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -443,7 +443,7 @@ function guide(x){
 }
 
 
-function render(){
+function render(syncFile=true){
  document.body.dataset.page=page;
  document.body.classList.remove('hideNav');
  $('#menu').setAttribute('aria-expanded',String(innerWidth>1100&&!['chars','map'].includes(page)));
@@ -471,8 +471,8 @@ function render(){
  if(page==='codes')h+='<p class="dim">По данным Ennead. Доступность проверяет HoYoverse при активации.</p><div class="items">'+db.codes.map(x=>'<article class="item"><h2>'+esc(x.code)+'</h2>'+x.rewards.map(t=>{const [key,v]=t.split(' ×');return material(db.rewards?.[key]||key,v)}).join('')+'<div class="row">'+link('https://genshin.hoyoverse.com/ru/gift?code='+x.code,'Активировать')+check(x.code,'Забрал')+'</div></article>').join('')+'</div>';
  if(page==='profile')h+=account();if(page==='end')h+=endgame();
  if(page==='history')h+=historyPage();
- if(page==='pulls')h+='<section class="panel"><h2>Молитва события персонажа</h2><p class="dim">История молитв загружается из файла UIGF. Учитываются оба баннера персонажей. Проверь полноту истории.</p><input type="file" accept=".json" id="uigf"><p>'+esc(read(wishKey('wish'),{}).last||'')+'</p>'+[['gems','Камни Истока'],['fates','Переплетающиеся судьбы'],['pity','После последнего 5 ★']].map(([k,n])=>'<label class="line">'+n+'<input min="0" type="number" data-pull="'+k+'" value="'+Number(read(wishKey(k),0))+'"></label>').join('')+'<p>'+check(wishKey('guarantee'),'Следующий 5 ★ гарантированно баннерный')+'</p><div id="calc"></div></section>';
- main.innerHTML=h;dragCalendar();if(page==='chars')grid();if($('#catalog'))catalog();if($('#teams'))teams();if($('#calc'))calc()
+ if(page==='pulls')h+=wishView();
+ main.innerHTML=h;dragCalendar();if(page==='chars')grid();if($('#catalog'))catalog();if($('#teams'))teams();if($('#calc')){calc();if(syncFile)syncWish()}
 }
 function teams(){
  const used=new Set(),a=db.agents.flatMap(x=>heroTeams(x)).filter(t=>{
@@ -481,10 +481,132 @@ function teams(){
  });$('#num').textContent=a.length;$('#teams').innerHTML=a.map(team).join('')||empty
 }
 function wishKey(k){return (profile?.uid?profile.uid+'-':'')+k}
-function calc(){
- const total=Math.floor(read(wishKey('gems'),0)/160)+read(wishKey('fates'),0),n=90-read(wishKey('pity'),0);
- $('#calc').innerHTML=row('В наличии',total)+row('До следующего 5 ★ максимум',n)+row('До гарантии выбранного героя максимум',n+(marks[wishKey('guarantee')]?0:90))+row('Не хватает до гарантии',Math.max(0,n+(marks.guarantee?0:90)-total))
+function wishView(){
+ const h=read(wishKey('wish'),{}),end=Date.parse(db.banner.end);
+ const inputs=[['gems','Камни Истока в наличии'],['fates','Переплетающиеся судьбы'],['pity','После последнего 5 ★'],['daily','Камни в день'],['income','Разовые поступления']];
+ return '<div class="items"><section class="panel"><h2>Молитвы персонажей</h2><p>'+esc(end>Date.now()?db.banner.name+' · до '+fmt(db.banner.end):'Текущий баннер не указан')+'</p>'+
+ inputs.map(([k,label])=>'<label class="line">'+label+'<input style="width:7em" min="0" type="number" data-pull="'+k+'" value="'+Number(read(wishKey(k==='income'?k+db.banner.end:k),0))+'"></label>').join('')+
+ '<p>'+check(wishKey('guarantee'),'Следующий 5 ★ гарантированно баннерный')+'</p><div id="calc"></div>'+
+ fold('Как считается прогноз','Учитываются оба баннера персонажей. Считаем полные сутки до конца баннера EU. Разовые поступления укажи без ежедневных. Текущий баланс из истории молитв узнать нельзя. Мягкий гарант — оценка сообщества. Верхняя граница не учитывает Пленительное сияние. '+link('https://gachafans.com/ru/genshin/banners','Правила'))+'</section>'+
+ '<section class="panel"><h2>История молитв</h2><p>Выбери JSON из экспортёра UIGF. Данные остаются на устройстве.</p><input style="max-width:100%" type="file" accept=".json" id="uigf">'+
+ (profile?.uid&&window.showOpenFilePicker&&window.indexedDB?'<p><button id="bindWish">Связать файл UIGF</button> <button id="unlinkWish" hidden>Отвязать</button></p><small>При открытии раздела проверяем выбранный файл, пока браузер разрешает чтение. Обновляет файл твой экспортёр.</small>':'')+
+ '<p id="wishStatus" role="status"></p>'+(h.last?row('Последний 5 ★',h.last)+row('Молитв в файле',h.n):'')+
+ (h.note?'<p id="wishNote">'+esc(h.note)+'</p>':'')+(h.history?.length?fold('Выпадения 5 ★ · '+h.history.length,h.history.map(t=>row(t[0]+(t[1]?' · '+t[1]:''),t[2]?'На '+t[2]+'-й':'Начало неизвестно')).join('')):'')+'</section></div>'
 }
+function calc(){
+ const gems=+read(wishKey('gems'),0),fates=+read(wishKey('fates'),0),pity=+read(wishKey('pity'),0);
+ const total=Math.floor(gems/160)+fates,live=Date.parse(db.banner.end)>Date.now();
+ const days=live?Math.floor((Date.parse(db.banner.end)-Date.now())/86400000):0;
+ const earned=live?days*Number(read(wishKey('daily'),0))+Number(read(wishKey('income'+db.banner.end),0)):0;
+ const projected=Math.floor((gems+earned)/160)+fates;
+ const n=90-pity,cap=n+(marks[wishKey('guarantee')]?0:90);
+ $('#calc').innerHTML=row('В наличии',total)+(live?row('Камни за '+days+' сут. и разовые','+'+earned)+row('К концу баннера',projected):'')+row('До мягкого гаранта ≈',Math.max(0,74-pity))+row('До следующего 5 ★ максимум',n)+row('До баннерного героя максимум',cap)+row(projected>=cap?'Запас после гарантии':'Не хватает до гарантии',Math.abs(cap-projected))
+}
+let wishRequest=0;
+function wishNotice(t){if($('#wishStatus'))$('#wishStatus').textContent=t}
+function parseWishes(u,uid){
+ const accounts=u.hk4e??[{uid:u.info?.uid,list:u.list}];
+ const matches=accounts.filter(p=>!uid||String(p.uid)===String(uid)),p=matches[0];
+ if(matches.length!==1||!/^[1-9]\d{8,9}$/.test(String(p.uid))||!Array.isArray(p.list))throw Error('Проверь UID и раздел Genshin в UIGF.');
+ const unique=new Map();
+ for(const x of p.list){
+  if(!['301','400'].includes(String(x.gacha_type)))continue;
+  const id=String(x.id),item=String(x.item_id||'');
+  if(!/^\d{1,20}$/.test(id)||typeof x.id==='number'&&!Number.isSafeInteger(x.id))throw Error('Нет точного ID молитвы.');
+  const name=db.heroIds[item]||db.weaponIds[item]||x.name;
+  const hero=db.agents.find(t=>t.id===+item||t.name===name);
+  const rarity=hero?.rare??db.weapons.find(t=>t.name===name)?.rare;
+  const rank=Number(x.rank_type||rarity);
+  if(![3,4,5].includes(rank)||rarity&&+rarity!==rank||rank===5&&db.weaponIds[item])throw Error('Не удалось проверить редкость предмета. Счётчик сохранён.');
+  const entry={id,rank,hero:hero?.id,name:typeof name==='string'?name.slice(0,90):'Неизвестно',date:/^\d{4}-\d\d-\d\d/.test(x.time)?x.time.slice(0,10):''};
+  if(unique.has(id)&&JSON.stringify(unique.get(id))!==JSON.stringify(entry))throw Error('Конфликт записей с одинаковым ID.');
+  unique.set(id,entry)
+ }
+ const rows=[...unique.values()].sort((a,b)=>a.id.length-b.id.length||a.id.localeCompare(b.id));
+ const history=[];
+ let last=-1;
+ rows.forEach((t,i)=>{
+  if(t.rank!==5)return;
+  if(last>=0&&i-last>90)throw Error('Нарушена последовательность выпадений 5 ★.');
+  history.push([t.name,t.date,last<0?null:i-last]);last=i
+ });
+ const pity=rows.length-1-last;
+ if(last<0||pity>89)throw Error('Нет последнего 5 ★ или история неполная. Счётчик сохранён.');
+ const star=rows[last],standard=[10000003,10000016,10000035,10000041,10000042,10000069,10000079,10000109].includes(star.hero);
+ // Не определять исход по текущей афише для старых баннеров.
+ const featured=db.banner.name.split(' и ').includes(star.name);
+ const guaranteed=standard&&star.date>='2025-04-01'?true:star.hero&&!standard&&(star.hero<=10000109||featured)?false:null;
+ const note=guaranteed===null?'Исход не подтверждён. Проверь гарант вручную.':guaranteed?'Выпал стандартный герой. Следующий 5 ★ — баннерный.':'Выпал баннерный герой. Обычный гарант сброшен.';
+ return {ids:unique,pity,guaranteed,summary:{uid:String(p.uid),n:rows.length,last:star.name,star:star.id,tail:rows.at(-1).id,history:history.reverse(),note}}
+}
+async function pullsFile(f,automatic=false){
+ const request=++wishRequest,uid=profile?.uid,key=wishKey('wish');
+ if(!f||!f.size||f.size>16e6)return wishNotice('Нужен файл UIGF до 16 МБ.');
+ try{
+  const data=JSON.parse((await f.text()).replace(/^\uFEFF/,''));
+  if(request!==wishRequest||key!==wishKey('wish')||page!=='pulls')return;
+  const {summary,pity,guaranteed,ids}=parseWishes(data,uid);
+  const old=read(key,{});
+  if(old.uid&&String(old.uid)!==summary.uid)throw Error('Выбран другой аккаунт. Сначала переключи профиль.');
+  if(old.tail&&(!ids.has(old.tail)||old.n>summary.n)){
+   if(automatic)throw Error('Связанный файл короче или без пересечения. Проверь вручную.');
+   if(!confirm('История короче или не содержит последнюю сохранённую молитву. Заменить её?'))return
+  }
+  if(automatic&&old.tail===summary.tail&&old.n===summary.n)return;
+  if(automatic&&old.tail&&old.tail===summary.tail&&old.star===summary.star&&old.n>0&&old.n!==summary.n&&old.n<summary.n&&pity!==read(wishKey('pity'),0))throw Error('Проверь изменённую историю вручную.');
+  const flag=wishKey('guarantee');
+  if(old.star!==summary.star){
+   marks[flag]=guaranteed===true;
+   save('marks',marks)
+  }else if(marks[flag]!==!!guaranteed)summary.note='Сохранена ручная настройка гаранта.';
+  save(key,summary);save(wishKey('pity'),pity);
+  if(page==='pulls'){render(false);if($('#unlinkWish')){const btn=$('#unlinkWish');btn.hidden=!await wishHandle(wishKey('uigf')).catch(()=>null)}}
+  wishNotice('Загружено · '+summary.n+' молитв персонажей.');
+  return true
+ }catch(e){wishNotice(e instanceof SyntaxError||e instanceof TypeError?'Проверь формат UIGF.':e.message)}
+}
+async function wishHandle(key,value){
+ const conn=await new Promise((ok,fail)=>{
+  const req=indexedDB.open('gen-wish-files',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('files');
+  req.onsuccess=()=>ok(req.result);req.onerror=()=>fail(req.error)
+ });
+ try{return await new Promise((ok,fail)=>{
+  const tx=conn.transaction('files',value===undefined?'readonly':'readwrite'),store=tx.objectStore('files');
+  const op=value===undefined?store.get(key):value===null?store.delete(key):store.put(value,key);
+  tx.oncomplete=()=>ok(op.result);tx.onabort=()=>fail(tx.error)
+ })}finally{conn.close()}
+}
+let linkEpoch=0;
+async function syncWish(mode='auto'){
+ if(!$('#bindWish'))return;
+ const epoch=++linkEpoch,key=wishKey('uigf'),valid=()=>epoch===linkEpoch&&key===wishKey('uigf')&&!!$('#bindWish');
+ try{
+  if(mode==='remove'){
+   wishRequest++;
+   await wishHandle(key,null);
+   if(valid()){$('#unlinkWish').hidden=true;wishNotice('Файл отвязан. История сохранена.')}
+   return
+  }
+  const file=mode==='pick'?(await showOpenFilePicker({multiple:false,types:[{description:'UIGF',accept:{'application/json':['.json']}}]}))[0]:await wishHandle(key);
+  if(!file||!valid())return;
+  if(mode==='auto')$('#unlinkWish').hidden=false;
+  if(await file.queryPermission({mode:'read'})!=='granted'){
+   if(valid())wishNotice('Выбери файл повторно, чтобы разрешить чтение.');return
+  }
+  const f=await file.getFile();
+  if(!valid())return;
+  const applied=await pullsFile(f,mode==='auto');
+  if(applied&&mode==='pick'&&key===wishKey('uigf')){
+   await wishHandle(key,file);
+   if($('#unlinkWish')&&key===wishKey('uigf')){$('#unlinkWish').hidden=false;wishNotice('Файл связан. Проверка при открытии раздела.')}
+  }
+ }catch(e){if(e.name!=='AbortError'&&key===wishKey('uigf'))wishNotice('Нет доступа к связанному файлу. Выбери JSON вручную.')}
+}
+document.addEventListener('click',e=>{
+ if(e.target.id==='bindWish')syncWish('pick');
+ if(e.target.id==='unlinkWish')syncWish('remove')
+});
 let pendingFile=null,fileRequest=0;
 function coverage(p){
  const gaps=GenSnapshot.issues(p);
@@ -686,13 +808,13 @@ document.addEventListener('input',e=>{
   b.nextElementSibling.textContent='Нужно '+fmtGen(Math.max(0,d.total-have[d.stock]));
   refreshResin(box,have)
  }
- if(d.pull){const v=Math.max(0,Math.min(d.pull==='pity'?89:99999999,Math.floor(+b.value)));if(b.value&&+b.value!==v)b.value=v;save(wishKey(d.pull),v);calc()}
+ if(d.pull){const v=Math.max(0,Math.min(d.pull==='pity'?89:99999999,Math.floor(+b.value)));if(b.value&&+b.value!==v)b.value=v;save(wishKey(d.pull==='income'?'income'+db.banner.end:d.pull),v);calc()}
 });
 document.addEventListener('change',async e=>{
  const b=e.target,d=b.dataset;
  if(b.id==='genAuto')save('auto',b.checked);
  if(b.id==='weapon'){weapon=b.selectedIndex?b.value:'';grid()}
- if(d.mark){marks[d.mark]=b.checked;save('marks',marks);if(d.mark.startsWith('ev')&&page==='events')b.closest('article').classList.toggle('done',b.checked);if(page==='pulls')calc()}
+ if(d.mark){if(page==='pulls'&&d.mark===wishKey('guarantee')){const h=read(wishKey('wish'),{});if(h.star){h.note='Гарант выставлен вручную.';save(wishKey('wish'),h);if($('#wishNote'))$('#wishNote').textContent=h.note}}marks[d.mark]=b.checked;save('marks',marks);if(d.mark.startsWith('ev')&&page==='events')b.closest('article').classList.toggle('done',b.checked);if(page==='pulls')calc()}
  if(b.id==='file'&&b.files[0]){const f=b.files[0];b.value='';await previewFile(f)}
 });
 let backdropStart=false;
@@ -1459,9 +1581,36 @@ function events(){
  const done=a.filter(x=>marks['ev'+x.name+x.start]).length;
  return '<div class="line"><b>Календарь · 7 недель</b>'+link('https://gachafans.com/ru/genshin/events','Календарь EU')+'</div>'+tl+'<div class="row">'+['Сейчас','Скоро','Архив'].map(k=>button('mode',k,k,k===mode)).join('')+'<span id="completed">'+done+' / '+a.length+'</span><progress id="done" value="'+done+'" max="'+Math.max(1,a.length)+'"></progress></div><div class="items">'+(a.map(eventCard).join('')||empty)+'</div>'
 }
+function abyssReport(p){
+ if(!p?.fights?.length)return '<p>Бои отсутствуют в снимке.</p>'+pageBtn('profile');
+ const rooms=new Map(),teams=new Map();
+ for(const b of p.fights){
+  const k=Number(b.floor)+'-'+Number(b.chamber);
+  if(!rooms.has(k))rooms.set(k,{floor:+b.floor,chamber:+b.chamber,stars:null,sides:new Map()});
+  const room=rooms.get(k);
+  if(b.stars!=null&&Number.isInteger(+b.stars)&&+b.stars>=0&&+b.stars<=3)room.stars=Math.max(room.stars??0,+b.stars);
+  room.sides.set(+b.side,b.ids)
+ }
+ const roster=ids=>'<div class="team">'+ids.map(id=>{
+  const x=db.agents.find(t=>t.id===id)||([10000005,10000007].includes(id)?activeForm():null);
+  return x?'<button data-hero="'+esc(x.slug)+'">'+img(x)+esc(x.name)+'</button>':'<small>Герой '+esc(id)+'</small>'
+ }).join('')+'</div>';
+ const blocks=[...rooms.values()].sort((a,b)=>b.floor-a.floor||a.chamber-b.chamber).map(r=>{
+  const halves=[...r.sides].sort(([a],[b])=>a-b).map(([side,ids])=>{
+   const key=[...ids].sort().join(',');
+   if(key){const t=teams.get(key)||{ids,n:0};t.n++;teams.set(key,t)}
+   return '<small>Половина '+side+'</small>'+roster(ids)
+  }).join('');
+  return '<article class="item"><b>Этаж '+r.floor+' · Зал '+r.chamber+(r.stars==null?'':' · '+r.stars+' ★')+'</b>'+halves+'</article>'
+ }).join('');
+ return fold('Мои отряды · '+teams.size,[...teams.values()].sort((a,b)=>b.n-a.n).map(t=>'<div class="item"><small>Половин пройдено · '+t.n+'</small>'+roster(t.ids)+'</div>').join(''))+'<div class="items">'+blocks+'</div>'
+}
 function endgame(){
  const p=profile;
- return '<div class="items">'+['Витая Бездна','Мрачный натиск','Театр'].map(n=>{const e=db.events.find(e=>e.name.includes(n)&&Date.parse(e.start)<=Date.now()&&Date.parse(e.end)>Date.now());return '<article class="item"><h2>'+n+'</h2>'+(n==='Витая Бездна'&&p?.abyss?row('Этаж',p.abyss)+(p.stars!=null?row('Звёзды',p.stars):''):'')+(e?'<p>До '+fmt(e.end)+'</p>'+check(n+e.start,'Пройдено'):'Нет данных о текущем периоде')+'</article>'}).join('')+'</div><h2>Мои бои · Витая Бездна</h2>'+(p?.damage?row('Максимальный урон · '+(db.heroIds[p.damage.avatar_id]||''),p.damage.value):'')+(p?.fights?.length?'<div class="items">'+p.fights.map(b=>'<article class="item"><b>Этаж '+Number(b.floor)+' · Зал '+Number(b.chamber)+' · Половина '+Number(b.side)+' · '+Number(b.stars)+' ★</b><div class="team">'+b.ids.map(id=>db.agents.find(x=>x.id===id)).filter(Boolean).map(x=>'<button data-hero="'+x.slug+'">'+img(x)+esc(x.name)+'</button>').join('')+'</div></article>').join('')+'</div>':'<p>Бои текущего периода отсутствуют в снимке.</p><div>'+pageBtn('profile')+'</div>')
+ return '<div class="items">'+['Витая Бездна','Мрачный натиск','Театр'].map(n=>{
+  const e=db.events.find(e=>(n==='Театр'?e.name.startsWith('Театр'):e.name===n)&&Date.parse(e.start)<=Date.now()&&Date.parse(e.end)>Date.now());
+  return '<article class="item"><h2>'+n+'</h2>'+(e?'<p>До '+fmt(e.end)+'</p>'+(e.gem?row('Камни Истока','до '+e.gem):'')+check(n+e.start,'Пройдено'):'Нет данных о текущем периоде')+'</article>'
+ }).join('')+'</div><h2>Мои бои · Витая Бездна</h2>'+(p?.at?'<small>Снимок от '+esc(fmt(p.at))+'</small>':'')+(p?.abyss?row('Этаж',p.abyss):'')+(p?.stars!=null?row('Звёзды',p.stars):'')+(p?.damage?row('Максимальный урон · '+(db.heroIds[p.damage.avatar_id]||''),p.damage.value):'')+abyssReport(p)
 }
 function statusText(t){
  if($('#syncStatus'))$('#syncStatus').textContent=t;
@@ -1508,17 +1657,6 @@ async function loadUID(){
  for(const h of p.list)if(!h.name)h.name=db.heroIds[h.id]||'Герой '+h.id;
  receive(p,true)
  }catch{statusText('Сервер не ответил. Прежняя сборка сохранена.')}
-}
-function pullsFile(f){
- if(!f||f.size>16e6)return statusText('Нужен файл UIGF до 16 МБ');
- f.text().then(s=>{
- const u=JSON.parse(s),profiles=u.hk4e||[{uid:u.info?.uid,list:u.list}],p=profiles.find(r=>String(r.uid)===profile?.uid)||(!profile&&profiles.length===1?profiles[0]:null);
- if(!p||!Array.isArray(p.list)||!/^\d{9,10}$/.test(String(p.uid)))throw Error();
- const rows=[...new Map(p.list.filter(x=>['301','400'].includes(String(x.gacha_type))&&/^\d+$/.test(x.id)&&[3,4,5].includes(+x.rank_type)).map(x=>[x.id,x])).values()].sort((a,b)=>a.id.length-b.id.length||String(a.id).localeCompare(String(b.id)));
- const i=rows.findLastIndex(x=>+x.rank_type===5);
- if(i<0||rows.length-i>90)return statusText('Нет последнего 5 ★ или история неполная. Счётчик сохранён.');
- save(wishKey('pity'),rows.length-i-1);save(wishKey('wish'),{uid:String(p.uid),n:rows.length,last:rows[i].name||db.heroIds?.[rows[i].item_id]});render();statusText('Импортировано молитв · '+rows.length+'. Проверь гарант вручную.')
- }).catch(()=>statusText('Проверь формат UIGF и UID профиля'))
 }
 function interact(b,d){
  if(d.choose||d.pool){
@@ -1573,7 +1711,7 @@ document.addEventListener('change',e=>{
  }
  if(b.dataset.fit){const key=modelKey(hero);save(key,{...read(key,{}),[b.dataset.fit]:b.value});show(hero)}
 
- if(b.id==='uigf')pullsFile(b.files[0]);
+ if(b.id==='uigf'){linkEpoch++;pullsFile(b.files[0]);b.value=''}
  if(b.dataset.mark&&page==='events'&&!dlg.open){
  const count=main.querySelectorAll('article input:checked').length;$('#completed').textContent=count+' / '+main.querySelectorAll('article').length;$('#done').value=count;
  for(const z of main.querySelectorAll('[data-event]')){const a=db.events[z.dataset.event];z.textContent=(marks['ev'+a.name+a.start]?'✓ ':'')+a.name}
@@ -1603,7 +1741,7 @@ fetch('db.json?v='+APP_VER).then(r=>r.json()).then(data=>{
   if(!(key in marks)&&variants().some(x=>marks[k+x.slug])){marks[key]=true;save('marks',marks)}
  }
  if(db.tiers['Общий'])rank='Общий';$('#date').textContent=APP_VER+' · База · '+db.built;
- if(profile?.uid&&!read('migratedWishes',false)){for(const k of ['pity','gems','fates','wish'])if(read(k,null)!==null&&read(wishKey(k),null)===null)save(wishKey(k),read(k,null));if(marks.guarantee){marks[wishKey('guarantee')]=true;save('marks',marks)}save('migratedWishes',true)}
+ if(profile?.uid&&!read('migratedWishes',false)&&String(read('wish',{})?.uid||profile.uid)===String(profile.uid)){for(const k of ['pity','gems','fates','wish'])if(read(k,null)!==null&&read(wishKey(k),null)===null)save(wishKey(k),read(k,null));if(marks.guarantee&&!(wishKey('guarantee') in marks)){marks[wishKey('guarantee')]=true;save('marks',marks)}save('migratedWishes',true)}
  const first=location.hash.slice(1),area=new URLSearchParams(location.search).get('area');
  go(Object.hasOwn(pages,first)?first:'chars',first==='map'&&areas.has(area)?area:'');
 }).catch(e=>{console.error(e);main.innerHTML='<p>Справочник недоступен. Проверь соединение.</p><a href="">Повторить</a>'})
