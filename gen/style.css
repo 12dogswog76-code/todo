@@ -353,3 +353,33 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 .eventCard .prize{display:flex;align-items:center;gap:8px;font-size:13px}
 .eventCard .prize small{display:block}
 .eventCard .prize img{flex:none}
+
+/* Genshin v31 */
+#grid .group{grid-column:1/-1;font-size:15px;display:flex;align-items:center;gap:10px;margin:9px 0 0;color:#d4deea}
+#grid .group:after{content:"";height:1px;flex:1;background:#ffffff25}
+#grid .favMark{background:none;border:none;color:#ffffff69;text-shadow:0 1px 4px #000;width:21px;height:21px;border-radius:0;transition:.12s}
+#grid .favMark:hover,#grid .favMark[aria-pressed=true]{color:var(--gold);text-shadow:0 0 8px #ffd54a80,0 1px 3px #000}
+@media(hover:hover) and (pointer:fine){#grid .charCell:not(:hover) .favMark:not(:focus-visible):not([aria-pressed=true]){opacity:0;pointer-events:none}}
+.eventColumns{columns:310px 3;column-gap:12px}
+.eventColumns .eventCard{display:inline-flex;width:100%;margin-bottom:12px;break-inside:avoid;vertical-align:top;flex-direction:column}
+.damage{font-size:12px;color:#c7d7e5;display:block;line-height:1.55}
+.damage b{color:#8ce5b5}
+.damage[data-base=true] b{color:var(--gold)}
+.dpsTable summary{flex-wrap:wrap}
+.dpsTable .line,.farmTargets{flex-wrap:wrap}
+.dpsTable select,.relics select,.panel select{max-width:100%;min-width:0}
+#sheet .planned .stat{flex-wrap:wrap;min-width:0}
+.planned .simRow{flex:1 0 100%;grid-template-columns:1fr 1fr 1.45fr;padding:0;border:none}
+.planned .simRow output{grid-column:auto}
+.planned .simRow input,.farmBox input{padding:5px 7px;font-size:13px;border-radius:9px}
+.stage,.farmTargets{border-radius:16px;background:#ffffff09;padding:12px 15px;border:1px solid #ffffff0f}
+.stage label{display:flex;align-items:center;gap:9px;font-weight:700;cursor:pointer;font-size:14px}
+.stage label:has(:checked){opacity:.6;text-decoration:line-through}
+.drops{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;margin-top:10px}
+.drops span{background:#ffffff09;padding:6px 3px;display:grid;justify-items:center;align-content:center;border-radius:12px;font-size:12px;overflow-wrap:anywhere;text-align:center;gap:4px}
+.farmBox .resin{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.farmBox .resin>div{flex:1;min-width:86px}
+.farmBox input{width:7em;max-width:30%}
+.farmBox .line{flex-wrap:wrap}
+.farmBox .line span{flex:1}
+.farmTargets{display:flex;gap:12px;justify-content:space-between;font-size:14px}
