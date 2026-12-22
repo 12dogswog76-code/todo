@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v29';
+const APP_VER='v30';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -268,7 +268,7 @@ function scenarioSelect(field,label,items,value){
 }
 dlg.addEventListener('change',e=>{
  const field=e.target.dataset.scenario;
- if(!hero||!['team','buff','cryo'].includes(field))return;
+ if(!hero||!['team','buff','cryo','resonance','rateBuff','damageBuff','cost','particles','flat'].includes(field))return;
  const key=scenarioKey(hero),top=e.target.getBoundingClientRect().top;
  save(key,{...read(key,{}),[field]:e.target.value});
  show(hero);
@@ -285,9 +285,19 @@ dlg.addEventListener('change',e=>{
 function goals(x,b,review=null){
  const a=mine(x),rows=[],notes=[],refs=[],limit=passiveLimit(x);
  const energy=energyGuide(x,a),scenario=read(scenarioKey(x),{})||{};
+ const input=(key,label,max=200)=>{
+  const raw=Number(scenario[key]);
+  const v=Number.isFinite(raw)&&raw>0&&raw<=max?raw:0;
+  return [v,'<label class="line">'+label+'<input style="width:6em" type="number" step="0.1" min="0" max="'+max+'" placeholder="0" data-scenario="'+key+'" value="'+(v||'')+'"></label>']
+ };
+ const [cost,costField]=input('cost','Цена взрыва стихии');
+ const [particles,particleField]=input('particles','От частиц при 100% ВЭ');
+ const [flat,flatField]=input('flat','Прямой возврат энергии');
+ const manual=cost>0&&particles>0;
+ const custom=manual?Math.max(100,Math.ceil(100*(cost-flat)/particles)):0;
  let controls='',excess='';
  function goal(key,title,min,max=min,unit='%',optional=false){
-  if(limit?.key===key&&!optional)return;
+  if(limit?.key===key&&!optional&&!(manual&&key==='Восстановление энергии'))return;
   const current=a?.stats?.find(([n])=>n===key)?.[1];
   const val=parseFloat(String(current).replace(/\s/g,'').replace(',','.'));
   const num=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});
@@ -303,11 +313,10 @@ function goals(x,b,review=null){
   const buffs={'Охотник Сумеречного двора':[36,'при трёх изменениях HP за 5 с'],'Обсидиановый фолиант':[40,'после расхода очков Ночного духа'],'Заблудший в метели':[40,'по замороженной цели'],'Эпохальное пришествие':[20,'для Крио урона со Звёздной искрой']};
   const active=Object.keys(buffs).find(k=>sets.get(k)>=4);
   const proposed=b.sets[0]?.length===1&&buffs[b.sets[0][0]]?b.sets[0][0]:null;
-  let bonus=active?buffs[active][0]:0;
-  if(energy){
+  {
+   let bonus=active?buffs[active][0]:0;
    const moon=sets.get('Ночь открытия неба')>=4;
-   const cryo=['ganyu','kamisato_ayaka'].includes(x.slug);
-   const blizzard=cryo&&active==='Заблудший в метели';
+   const blizzard=active==='Заблудший в метели';
    const modes=blizzard?[]:moon?[['Без бонуса',0],['Зарождающееся сияние',15],['Высшее сияние',30]]:
     active?[['Без бонуса',0],...(active==='Заблудший в метели'?[['Крио на цели',20]]:[]),[buffs[active][1],bonus]]:[];
    bonus=modes.find(([name])=>name===scenario.buff)?.[1]||0;
@@ -315,36 +324,37 @@ function goals(x,b,review=null){
     controls+=scenarioSelect('buff','Бонус сета',modes.map(m=>m[0]),scenario.buff);
     notes.push((moon?'Ночь открытия неба':active)+' · +'+bonus+' п. п. шанса крита в бою. Предел вне боя · '+(100-bonus)+'%.')
    }
-   if(cryo){
+   const resonance=scenario.resonance==="Два Крио";
+   if(resonance||blizzard){
     const choices=['Нет статуса','Крио на цели','Заморозка'];
     const status=Math.max(0,choices.indexOf(scenario.cryo));
     const setBonus=blizzard?status*20:0;
-    bonus+=setBonus+(status?15:0);
+    bonus+=setBonus+(status&&resonance?15:0);
     controls+=scenarioSelect('cryo','Статус цели',choices,scenario.cryo);
-    notes.push('Крио резонанс · +'+(status?15:0)+' п. п.'+(blizzard?' Заблудший в метели · +'+setBonus+' п. п.':'')+' Предел шанса вне боя · '+(100-bonus)+'%.');
+    notes.push('Крио резонанс · +'+(status&&resonance?15:0)+' п. п.'+(blizzard?' Заблудший в метели · +'+setBonus+' п. п.':'')+' Предел шанса вне боя · '+(100-bonus)+'%.');
     refs.push(link('https://library.keqingmains.com/combat-mechanics/elemental-effects/elemental-resonance','KQM · Крио резонанс'))
    }
+   const [rateBuff,rateField]=input('rateBuff','Доп. шанс крита, п. п.',100);
+   const [damageBuff,damageField]=input('damageBuff','Доп. крит. урон, п. п.',300);
+   controls+=fold('Бонусы отряда'+(resonance||rateBuff||damageBuff?' · учтены настройки':''),scenarioSelect('resonance','Резонанс',['Нет','Два Крио'],scenario.resonance)+rateField+damageField+'<small>Только прибавки в бою сверх снимка, выбранного набора и резонанса. Очисти поля для сброса.</small>');
+   bonus+=rateBuff;
    const value=k=>parseFloat(String(a?.stats?.find(([n])=>n===k)?.[1]).replace(',','.'));
    const rate=value('Шанс крит. попадания'),damage=value('Крит. урон');
    const known=Number.isFinite(rate)&&Number.isFinite(damage);
-   const budget=known?Math.max(280,2*(rate+bonus)+damage):280;
+   const budget=known?Math.max(280,2*(rate+bonus)+damage+damageBuff):280;
    const balanced=Math.min(100,budget/4);
-   goal('Шанс крит. попадания','Шанс крита',Math.round((balanced-bonus)*10)/10);
-   goal('Крит. урон','Крит. урон',Math.round((budget-2*balanced)*10)/10);
+   goal('Шанс крит. попадания','Шанс крита',Math.round(Math.max(5,balanced-bonus)*10)/10);
+   goal('Крит. урон','Крит. урон',Math.round(Math.max(50,budget-2*balanced-damageBuff)*10)/10);
    notes.push('Расчёт AlexTask · баланс 1 к 2 в бою, старт 70% / 140%.'+(known?' Учтены криты снимка, включая статы оружия.':' Без полных статов показан стартовый ориентир.')+' Остальные боевые бонусы не включены.');
    if(known&&rate+bonus>100)excess='<small class="gold">Сверх 100% шанса в бою · '+fmtGen(rate+bonus-100)+' п. п. Можно перенести в крит. урон.</small>'
-  }else{
-   goal('Шанс крит. попадания','Шанс крита',Math.min(70,100-bonus));
-   goal('Крит. урон','Крит. урон',140);
-   notes.push('Стартовый ориентир для крит-сборки · 70% / 140%. Бонусы оружия и команды в бою не учтены.');
   }
-  if((active&&!energy)||(!active&&proposed&&!(energy&&['ganyu','kamisato_ayaka'].includes(x.slug)))){
-   const set=active||proposed,[extra,when]=buffs[set];
-   notes.push(set+' · '+(sets.get(set)||0)+'/4. '+(active?'Прибавка ':'При четырёх предметах прибавка ')+extra+'% к шансу крита '+when+'. Для 100% в бою хватит '+(100-extra)+'% вне боя.')
+  if(!active&&proposed){
+   const set=proposed,[extra,when]=buffs[set];
+   notes.push(set+' · '+(sets.get(set)||0)+'/4. '+'При четырёх предметах прибавка '+extra+'% к шансу крита '+when+'. Для 100% в бою хватит '+(100-extra)+'% вне боя.')
   }
   refs.push(link('https://www.hoyolab.com/article/3387747','Ориентир по критам'))
  }
- if(energy){
+ if(energy&&!manual){
   const {rows:cases,note,adjust,url}=energy;
   const selected=cases.find(t=>t[0]===scenario.team)||cases[x.slug==='neuvillette'?4:x.slug==='flins'?2:0];
   const [name,lo,hi=lo]=selected;
@@ -387,7 +397,7 @@ function goals(x,b,review=null){
   if(n('HP%'))target('Макс. HP','HP',base.hp*(1+bonus('HP_PERCENT')+(.466*n('HP%'))+extra('HP')/100)+4780);
   if(n('Сила атаки%')&&top)target('Сила атаки','Сила атаки',(base.attack+top[1])*(1+bonus('ATTACK_PERCENT')+.466*n('Сила атаки%')+extra('Сила атаки')/100)+311);
   if(n('Мастерство стихий'))target('Мастерство стихий','Мастерство стихий',bonus('ELEMENT_MASTERY')+187*n('Мастерство стихий')+extra('Мастерство стихий'));
-  if(!energy&&n('Восст. энергии'))target('Восстановление энергии','Восст. энергии',100+bonus('CHARGE_EFFICIENCY')*100+51.8+extra('Восст. энергии'),'%');
+  if(!manual&&!energy&&n('Восст. энергии'))target('Восстановление энергии','Восст. энергии',100+bonus('CHARGE_EFFICIENCY')*100+51.8+extra('Восст. энергии'),'%');
   if(n('Шанс крита')||n('Шанс крит. попадания'))goal('Шанс крит. попадания','Шанс крита',Math.round((5+bonus('CRITICAL')*100+31.1+extra('Шанс крит. попадания'))*10)/10);
   if(n('Бонус лечения'))goal('Бонус лечения','Бонус лечения',35.9,35.9);
   if(rows.length>before){
@@ -403,9 +413,12 @@ function goals(x,b,review=null){
   notes.unshift('«'+name+'». '+effect+'.'+extra+' Учти усиления в бою. Достигать предела за счёт других статов необязательно.');
   refs.push(button('sub','Таланты и созвездия','К талантам'))
  }
+ const formula=manual?'Цель ВЭ · '+custom+'%. Расчёт заменяет ориентир гайда.':cost||particles||flat?'Заполни цену и энергию от частиц. Пока действует гайд.':'Укажи цену и приход за одну ротацию, чтобы заменить ориентир гайда.';
+ controls+=fold('Своя ротация ВЭ'+(manual?' · '+custom+'%':''),costField+particleField+flatField+'<small>'+formula+' Вводи единицы энергии, не число частиц. Прямой возврат не умножается на ВЭ. Очисти цену для сброса.</small>'+link('https://library.keqingmains.com/combat-mechanics/energy','KQM · энергия'));
+ if(manual)goal('Восстановление энергии','Восст. энергии',custom);
  const explanation=notes.map(t=>'<small>'+esc(t)+'</small>').join('');
  const details=energy?fold('Как рассчитано · источники',explanation+refs.join(' ')):explanation+fold('Источники',refs.join(' '));
- return rows.length?'<section class="panel goals"><h2>Ориентиры вне боя · ур. 90</h2>'+controls+'<div class="goalGrid">'+rows.join('')+'</div>'+excess+details+'</section>':''
+ return controls?'<section class="panel goals"><h2>Ориентиры вне боя · ур. 90</h2>'+controls+'<div class="goalGrid">'+rows.join('')+'</div>'+excess+details+'</section>':''
 }
 
 function effectiveBuild(x,b){
