@@ -143,10 +143,14 @@ if(panel){
      changed=true
    }
    if(data.schema===3&&data.archive&&data.at>(d.archiveAt||0)){
-     d.archive={};d.archiveAt=data.at;
+     d.archive??={};d.archiveAt=data.at;
      for(const k of ['1001','5001','special','sound']){
-       const list=data.archive[k];
-       if(Array.isArray(list))d.archive[k]=list.filter(x=>x&&Number.isInteger(x.count)&&x.count>0&&x.count<=90&&typeof x.name==='string'&&x.name.length<=70).slice(0,500)
+       const list=data.archive[k],cap=k==='5001'||k==='sound'?80:90;
+       if(!Array.isArray(list))continue;
+       const next=list.filter(x=>x&&Number.isInteger(x.count)&&x.count>0&&x.count<=cap&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=70).slice(0,500).map(({name,count,up})=>({name,count,up:up===true}));
+       const old=d.archive[k]||[];
+       d['partial'+k]=data.incomplete?.includes(k)===true||next.length<old.length||next.length<list.length;
+       if(next.length>=old.length)d.archive[k]=next;
      }
      changed=true
    }
@@ -232,9 +236,11 @@ if(panel){
    const url=pick?.source||(slug==='kafka'?'https://www.youtube.com/watch?v=uQ6MKtC9evs':hand?'https://www.tldrgacha.com/zzz/characters/'+slug:'https://www.prydwen.gg/zenless/characters/'+encodeURIComponent(slug));
    const best=g?.engines?.find(v=>v.r==='S1'&&engByName(v.n)?.id===w?.id),alt=g?.engines?.find(v=>v.r==='S1'&&engByName(v.n)?.id!==w?.id&&v.pct>0);
    const gap=best?.pct&&alt?.pct?Math.round((best.pct/alt.pct-1)*100):null;
+   const lineup=squadIds(),wearer=Object.keys(prog).find(id=>+id!==+b.id&&w&&+prog[id]?.w?.id===+w.id&&prog[id]?.have);
+   const shared=wearer&&DB.byId[wearer],teammate=shared&&lineup.some(id=>+id===+wearer)&&lineup.some(id=>+id===+b.id);
    const m1=sig||(!mind&&pick?.first==='m1');
-   const head=sig&&mind?'Обе цели закрыты':m1?'Сначала M1':mind||hand||pick||gap>=10?'Сначала сигнатурное оружие':'Сохрани крутки до сравнения';
-   const why=sig?(mind?'Копи на следующего агента.':'Сигнатурное оружие уже экипировано. Повтор пока не нужен.'):mind?'M1 уже открыта. Следующее улучшение — оружие.':m1?'Гайд ставит первое усиление агента выше покупки оружия.':hand?.[1]||(pick?'В гайде оружие приоритетнее первой копии.':gap>=10?'Оценка по гайду. Прирост к альтернативе S1 около '+gap+'%. Прямого сравнения с M1 нет.':'Пока нет подтверждённого сравнения M1 с оружием.');
+   const head=shared&&!sig?(teammate?'Сигнатура занята в отряде':'Проверь имеющуюся сигнатуру'):sig&&mind?'Обе цели закрыты':m1?'Сначала M1':mind||hand||pick||gap>=10?'Сначала сигнатурное оружие':'Сохрани крутки до сравнения';
+   const why=shared&&!sig?'Оружие экипировано у '+shared.ru+'. '+(teammate?'Для одновременной игры нужен второй амплификатор.':'Перед крутками проверь возможность перестановки.')+(mind?' M1 уже открыта.':''):sig?(mind?'Копи на следующего агента.':'Сигнатурное оружие уже экипировано. Повтор пока не нужен.'):mind?'M1 уже открыта. Следующее улучшение — оружие.':m1?'Гайд ставит первое усиление агента выше покупки оружия.':hand?.[1]||(pick?'В гайде оружие приоритетнее первой копии.':gap>=10?'Оценка по гайду. Прирост к альтернативе S1 около '+gap+'%. Прямого сравнения с M1 нет.':'Пока нет подтверждённого сравнения M1 с оружием.');
    return '<div class="priorityArt"><div><small>'+e(a.ru)+' · после M0</small><h3>'+head+'</h3><p>'+e(why)+'</p><a target="_blank" rel="noopener" href="'+e(url)+'">Открыть разбор ↗</a></div><aside><img src="'+e(imgUrl('agents',a.icon))+'" alt="'+e(a.ru)+'">'+(w?.icon?'<img src="'+e(imgUrl('engines',w.icon))+'" alt="'+e(w.ru)+'">':'')+'</aside></div>'
  }
  function receipt(){
@@ -249,7 +255,7 @@ if(panel){
    const series=[...channels,'1001','5001','special','sound'].map((k,i)=>{
      const items=i<2?d['series'+k]||[]:d.archive?.[k]||[];
      if(!items.length)return '';
-     return '<section><b>'+seriesNames[k]+' · '+items.length+'</b>'+items.map(x=>'<div class="rowx"><span class="fillx">'+e(x.name||'Выпадение S')+'</span><strong>'+e(x.count)+'</strong><small>'+(i<2?(x.up?'Лимитный':'Стандартный'):'')+'</small></div>').join('')+'</section>';
+     return '<section><b>'+seriesNames[k]+' · '+items.length+(d['partial'+k]?' · неполный архив':'')+'</b>'+items.map(x=>'<div class="rowx"><span class="fillx">'+e(x.name||'Выпадение S')+'</span><strong>'+e(x.count)+'</strong><small>'+(i<2?(x.up?'Лимитный':'Стандартный'):'')+'</small></div>').join('')+'</section>';
    }).join('');
    const previous=!!by('axReceipt').querySelector('details[open]');
    by('axReceipt').innerHTML=html?'<div class="rowx"><strong>'+(stamp?'Получено из HoYoLAB':'Остаток до S')+'</strong></div><div class="gridx">'+html+'</div><p class="subx">При выпадении стандартного S следующий S этого канала гарантированно лимитный. При смене баннера счётчик сохраняется.</p>'+(series?'<details '+(previous?'open':'')+'><summary>История S из HoYoLAB</summary><small>'+(channels.some(k=>d['partial'+k])?'История загрузилась частично. ':'')+'Сначала новые. Число справа — сколько круток ушло на выпадение S. Отдельные A и B в этот список не входят.</small><div class="gridx">'+series+'</div></details>':''):'';
@@ -275,6 +281,7 @@ if(panel){
  Object.assign(d,{name:by('axName').value,until:by('axUntil').value,poly:n('axPoly'),tapes:n('axTapes')});
  const deadline=new Date(d.until+'T23:59:59').getTime()/1000;
  save(fk,d);receipt();by('tapeSrc').textContent=d.tapeSource?'· HoYoLAB':'';
+ by('axPriority').innerHTML=recommend();
  if(!(deadline>now())){by('axTotal').textContent='Выбери будущую дату';return}
  const c=planCalc(deadline),total=Math.floor((d.poly+c.poly)/160)+d.tapes;
  const options=channels.map((k,i)=>{
@@ -287,7 +294,6 @@ if(panel){
    const split=i?'75/25':'50/50';
    return '<section><small>'+(i?'Оружие':'Агент · одна копия')+' · '+(guar?'гарант':split+(d['g'+k]==null?' по умолчанию':''))+'</small><strong>'+stats.chance.toLocaleString('ru')+'% <small>шанс получить</small></strong><div>50% за '+stats.median+' · 90% за '+stats.p90+'</div><small>'+(cap-rem>=st.kind.soft-1?'Шанс S уже повышен':'Рост шанса S через '+(st.kind.soft-(cap-rem))+' '+plural(st.kind.soft-(cap-rem),'крутку','крутки','круток'))+'</small>'+hist+'</section>'
  });
- by('axPriority').innerHTML=recommend();
  by('axTotal').innerHTML='<div class="budgetLine"><strong>К '+e(new Date(deadline*1000).toLocaleDateString('ru'))+' ≈ '+total+' '+plural(total,'крутка','крутки','круток')+'</strong><span>Сейчас '+(Math.floor(d.poly/160)+d.tapes)+' · заработаешь ещё ≈ '+c.pulls+'</span></div><div class="signalOdds">'+options.join('')+'</div>'
  };by('forecast').oninput=calc;calc();
  };

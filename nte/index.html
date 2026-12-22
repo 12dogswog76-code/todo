@@ -1003,7 +1003,7 @@
   .mcat input{width:13px;height:13px;flex:none;accent-color:var(--acc)}
   .mcat img{width:18px;height:18px;object-fit:contain;flex:none}
   .mcat i{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none;margin:0 4px}
-  .mcat span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mcat span{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
   .mcat em{font-style:normal;font-size:10px;color:var(--tx3);font-family:var(--mono),monospace}
   .mapbar{display:flex;gap:7px;align-items:flex-end;flex-wrap:wrap;margin-top:10px}
   .mapbar button{padding:6px 10px;border-radius:9px;background:var(--pan2);
@@ -1521,14 +1521,14 @@ html[data-sec="nte"][data-tab="map"] .mapside{max-height:calc(100dvh - 168px);ov
 .mapside .ax{margin:0 0 10px}.mapside .ax button{font-size:12px;padding:6px}.mapside #routeGo{color:var(--acc);font-weight:700;width:100%}.mapside .ax select{font-size:13px}
 @media(min-width:1000px){html[data-sec="nte"][data-tab="map"] .maprow{display:grid;grid-template-columns:296px minmax(0,1fr)}html[data-sec="nte"][data-tab="map"] .mapside{position:static;width:auto;max-height:calc(100dvh - 124px)}}
 @media(max-width:999px){html[data-sec="nte"][data-tab="map"] .maprow{display:flex;flex-direction:column}html[data-sec="nte"][data-tab="map"] .mapside{position:static;width:100%;max-height:35dvh}html[data-sec="nte"][data-tab="map"] .mapwrap:not(:fullscreen){order:-1;height:52dvh}}
-</style><link rel="preload" as="fetch" href="start.json?v=v141" crossorigin="anonymous" fetchpriority="high"><style>
+</style><link rel="preload" as="fetch" href="start.json?v=v142" crossorigin="anonymous" fetchpriority="high"><style>
 @media(min-width:1000px){
 html[data-sec=nte][data-tab=map],body.mapmode{overflow:hidden!important;height:100dvh}body.mapmode{zoom:1!important}
 body.mapmode #foot,body.mapmode .maprow~*:not(dialog){display:none}
 html[data-sec=nte][data-tab=map] .maprow{height:var(--mapRoom);min-height:0;align-items:stretch;margin-bottom:0}
 html[data-sec=nte][data-tab=map] .maprow .mapside,html[data-sec=nte][data-tab=map] .maprow .mapwrap:not(:fullscreen){min-height:0!important;height:var(--mapRoom)!important;max-height:var(--mapRoom)!important;box-sizing:border-box;position:relative;top:0;margin:0}
 }
-</style><link rel="stylesheet" href="../weather.css?v=4">
+</style><link rel="stylesheet" href="../weather.css?v=5">
 <link rel="stylesheet" href="../disclosure.css?v=2">
 <style>@media(max-width:999px){html[data-tab="map"],html[data-tab="map"] body{overflow-x:clip}}.mapSeparate{display:none!important}html[data-tab="map"] .mapSeparate{display:inline-flex!important;align-items:center;gap:6px;white-space:nowrap;text-decoration:none;color:inherit}@media(max-width:1100px){.mapSeparate span{display:none}html[data-tab="map"] .mapSeparate{font-size:18px;padding:6px 10px}}</style></head>
 <body>
@@ -1563,11 +1563,11 @@ html[data-sec=nte][data-tab=map] .maprow .mapside,html[data-sec=nte][data-tab=ma
 
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 
-<script src="app.js?v=141" defer></script>
-<script src="bid.js?v=141" defer></script>
+<script src="app.js?v=142" defer></script>
+<script src="bid.js?v=142" defer></script>
 <script src="../menu.js?v=7" defer></script>
 <script src="../install.js?v=3" defer></script>
 <script src="../states.js?v=1" defer></script>
-<script src="../home.js?v=11" defer></script>
+<script src="../home.js?v=12" defer></script>
 </body>
 </html>

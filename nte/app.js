@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v141';
+const APP_VER = 'v142';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -94,6 +94,11 @@ const RATE_RU = { Damage:'Урон', Support:'Поддержка', Hybrid:'Ги�
 // Часть предметов в игровых таблицах не находится — это мелочь вроде еды и
 // кубиков, значка у них нет, но название всё равно должно быть по-русски.
 const REW_RU = {
+  'elite hunter guide':'Справочник элитного охотника',
+  'floe cinema ticket':'Билет в кинотеатр «Флоу»',
+  'double character pixel rewards':'Двойная награда пикселями персонажа',
+  'chaotic dye':'Хаотичный краситель',
+  'dice':'Кубики',
   'blue dice': 'Синий кубик',
   'clicky fries': 'Хрустящая картошка',
   'dynamik': 'Треугольник DynamiK',
@@ -127,7 +132,8 @@ function rewHtml(s) {
   const parts = String(s || '').split(/\s*[+·•]\s*|\s*·\s*/).filter(Boolean);
   if (!parts.length) return '';
   return parts.map(p => {
-    const t = p.trim();
+    const suffix=p.endsWith(' за прохождение')?' за прохождение':'';
+    const t = p.trim().slice(0,suffix?-suffix.length:undefined);
     let name = t, cnt = '';
     let m = /^(.*?)\s*[x×]\s*([\d,\s]+)$/i.exec(t);          // «Annulith x100»
     if (m) { name = m[1]; cnt = m[2]; }
@@ -141,9 +147,9 @@ function rewHtml(s) {
     // количество показываем так же, как у остальных: иначе в карточке
     // посреди русского списка торчало «1 Blue Dice».
     if (!it || !it.icon) return '<span class="rw">' + esc(rewName(rewRu(name))) +
-      (cnt ? '<b>×' + esc(num(+cnt)) + '</b>' : '') + '</span>';
+      (cnt ? '<b>×' + esc(num(+cnt)) + suffix + '</b>' : '') + '</span>';
     return '<span class="rw"><img src="img/items/' + esc(it.icon) + '" alt="" loading="lazy">' +
-      esc(it.ru || name) + (cnt ? '<b>×' + esc(num(+cnt)) + '</b>' : '') + '</span>';
+      esc(it.ru || name) + (cnt ? '<b>×' + esc(num(+cnt)) + suffix + '</b>' : '') + '</span>';
   }).join('');
 }
 const state = { tab: 'espers', q: '', el: '', role: '', tier: '', rar: '', plan: 'mint', tview: 'cars' };
@@ -1351,6 +1357,7 @@ function bindPlan() {
 // найдётся, поэтому подставляем имя эспера и пишем, что это его оружие.
 function patchRu(s){return String(s||'').replace(/Patch\s+([\d.]+)\s+Phase\s+(\d+)/gi,'Версия $1 · фаза $2')}
 function banName(b) {
+  if(b.name==='The Flower Theater'&&!arcOf(b.name))return 'Цветочный театр';
   const ru = GEAR.arcs.find(a=>a.en===b.name)?.ru || ruName('arcs', b.name);
   if (ru && ru !== b.name) return ru;
   const who = (DB.agents || []).filter(x =>
@@ -1463,7 +1470,7 @@ function drawBanners() {
     if(!archive.open)return;
     try{
       const data=await (await fetch('banner-history.json?v='+APP_VER)).json();
-      archive.lastChild.innerHTML=data.rows.filter(x=>x.to<new Date().toLocaleDateString('sv-SE')).map(x=>'<p>'+esc(x.from)+' — '+esc(x.to)+' · '+esc(agentBy(x.slug)?.ru||banName(x))+'</p>').join('')||'Пока нет завершённых баннеров'
+      archive.lastChild.innerHTML=data.rows.filter(x=>x.to<new Date().toLocaleDateString('sv-SE')).map(x=>'<p>'+esc(ruDate(x.from))+' — '+esc(ruDate(x.to))+' · '+esc(agentBy(x.slug)?.ru||banName(x))+'</p>').join('')||'Пока нет завершённых баннеров'
     }catch{archive.lastChild.textContent='Архив не загрузился'}
   };
   $('body').querySelectorAll('[data-ban-slug]').forEach(c =>
@@ -1521,7 +1528,7 @@ function evName(e) {
   return ru || unent(e && e.name);
 }
 function evRew(s) {
-  return rewHtml(unent(s).replace(/\s{2,}/g, ' · '));
+  return rewHtml(unent(s).replace(/(×[0-9]+)\s*\/\s*clear/gi,'$1 за прохождение').replace(/\s{2,}/g, ' · '));
 }
 // Сколько осталось — единственная формула на всю страницу. Раньше их было
 // две: одна считала до полуночи, другая до конца последнего дня, и на плашке
@@ -1629,6 +1636,11 @@ async function evRefresh(force) {
     .then(j => (j && j.list && j.list.length) ? j : Promise.reject(new Error('пусто')));
   try {
     evLive = await Promise.any(EV_API.map(one));
+    for(const ev of evLive.list){
+      // Не переносим награды с прошлых повторов на новый патч.
+      if(ev.slug==='city-logistics'&&ev.from==='2026-11-11'&&ev.to==='2026-12-23'&&!ev.rew)
+        ev.rew='Жетоны Кул · Визитка «Большие мечты»';
+    }
     if (state.tab === 'ban') evDraw();
     // на главной события идут в блок «что горит» — там нужна полная перерисовка
     if (state.tab === 'espers') draw();
@@ -2221,8 +2233,194 @@ function mapMineSave(v) {
   try { localStorage.setItem('nte-map-mine', JSON.stringify(v)); } catch (e) {}
 }
 // какие категории скрыты
+// Редакторские переводы категорий StarDB. Исходные имена остаются в поиске.
+const pointNamesRu = {
+  "\"Change Your Perspective?\"": "«Сменить ракурс?»",
+  "\"This is not a painting\"": "«Это не картина»",
+  "21's Gift": "Подарок 21",
+  "7-Oceans Seafood Voucher": "Купон «Семь морей»",
+  "9Â°C Coffee Discount Voucher": "Скидка на кофе «9 °C»",
+  "A Good Student's Triumph": "Триумф отличника",
+  "A New Citizen ID!": "Новое удостоверение горожанина!",
+  "A Retrograde Poem for You": "Стихотворение для тебя в обратном порядке",
+  "A Sad Bear Cries Not": "Печальный мишка не плачет",
+  "After School": "После уроков",
+  "Anomaly Coffee Time": "Время аномального кофе",
+  "Another Art on the Wall": "Ещё один рисунок на стене",
+  "Another Worldâ¦": "Другой мир…",
+  "Backstreet Boxer": "Уличный боксёр",
+  "Bamboo Pharmacy Voucher": "Купон аптеки «Бамбук»",
+  "Barracuda's Enthusiastic Sharing": "Щедрость Барракуды",
+  "Be Like Water": "Будь как вода",
+  "Beat King": "Король ритма",
+  "Black Tome": "Чёрный фолиант",
+  "Books Are Like Old Friends": "Книги как старые друзья",
+  "Bopp": "Бопп",
+  "Brand Anniversary": "Годовщина бренда",
+  "Buckle Up": "Пристегнись",
+  "Buddy!": "Дружище!",
+  "Budoriya Yakitori Exchange Voucher": "Купон на якитори «Будория»",
+  "Business Comes": "Дела зовут",
+  "C's Cube": "Куб Си",
+  "C's Tower": "Башня Си",
+  "Call of the Lost": "Зов заблудших",
+  "Cardboard Castle": "Картонный замок",
+  "Case of Serial Explosion": "Дело о серии взрывов",
+  "Cheat Death": "Обмануть смерть",
+  "Check-In Point": "Точка регистрации",
+  "Citizen ID": "Удостоверение горожанина",
+  "Clearing After Snowfall": "Прояснение после снегопада",
+  "Clicky \"Wing It Wild\" Exchange Voucher": "Купон «Клики» на крылышки",
+  "Court Boxer": "Боксёр на площадке",
+  "Cursed Blade": "Проклятый клинок",
+  "Decomposer": "Разлагатель",
+  "Deep Blue Sorrow": "Глубокая синяя печаль",
+  "Deep in the Otherworld": "В глубинах потустороннего мира",
+  "Dragon Gate Substitute": "Замена у Драконьих врат",
+  "Dream Spawn": "Порождение сна",
+  "Drift Away, Legend!": "Уплывай, легенда!",
+  "Eibon Now Open": "Открытие Эйбона",
+  "Empty Shell": "Пустая оболочка",
+  "Eternal Lamp": "Вечная лампа",
+  "Extreme Sports": "Экстремальный спорт",
+  "Fawn Alone": "Одинокий оленёнок",
+  "Feather Puppet": "Перьевая кукла",
+  "Field Test": "Полевое испытание",
+  "Finale: Da Capo": "Финал с самого начала",
+  "Find Miss Levi Again to Take the Exam": "Снова найди госпожу Леви для экзамена",
+  "First Step to Getting a Train Ticket": "Первый шаг к билету на поезд",
+  "Fluffed Away?!": "Унесённые пухом?!",
+  "Fluffy": "Пушистик",
+  "Form a Line, Everyone!": "Все в очередь!",
+  "Ghost Boulevard Wild Rally": "Дикое ралли на Призрачном бульваре",
+  "Ghost Train Entry Ticket": "Билет на призрачный поезд",
+  "Ghostly Kite": "Призрачный воздушный змей",
+  "Go to Anomaly Station Again": "Вернись на станцию аномалий",
+  "Go to the Meeting Room": "Отправляйся в переговорную",
+  "Goodbye, Yellow Flag Stage!": "Прощай, сцена Жёлтого флага!",
+  "Haunted Record Player": "Проклятый проигрыватель",
+  "Haunted Vending Machine": "Проклятый торговый автомат",
+  "Hawker Harassment": "Назойливый торговец",
+  "Headless Rider": "Всадник без головы",
+  "Heaven's Forsaken": "Отверженный небесами",
+  "Heroes don't always arrive in moments of glory.": "Герои не всегда появляются в лучах славы",
+  "Hethereau's Rising Star - Taygedo in Big Trouble!": "Восходящая звезда Хетеро. Тайгедо в беде!",
+  "Huggy Vines": "Цепкие лозы",
+  "Hunter Guide": "Справочник охотника",
+  "In the Reflection": "В отражении",
+  "Into the Chaos": "В пучине хаоса",
+  "Invasion! Octopus Trailer!": "Вторжение прицепа-осьминога!",
+  "Jade Star": "Нефритовая звезда",
+  "Kindness Hard to Refuse": "Доброта, от которой трудно отказаться",
+  "Kokoro Rider Figurine Box": "Коробка с фигуркой всадника Кокоро",
+  "Lantern Parade": "Парад фонарей",
+  "Last Bus Out": "Последний автобус",
+  "Leech Spawn": "Порождение пиявки",
+  "Let's Go See a Movie": "Пойдём в кино",
+  "Let's Go, Delicious Investigators!": "Вперёд, кулинарные детективы!",
+  "Lightspeed Tagger": "Молниеносный граффитист",
+  "Lilliput in the Looking Glass": "Лилипут в Зазеркалье",
+  "Lonely Player": "Одинокий игрок",
+  "Lost Spawn": "Потерянное порождение",
+  "Lost Wallet": "Потерянный кошелёк",
+  "Lv1 Safe": "Сейф ур. 1",
+  "Lv2 Safe": "Сейф ур. 2",
+  "Magician's Gift": "Подарок фокусника",
+  "Miles Apart": "За много миль",
+  "Mr. Bag's Mailroom": "Почта господина Сумки",
+  "Nearby Scenery": "Окрестности",
+  "Nestbound Bird": "Птица в гнезде",
+  "New Passenger of the Ghost Train": "Новый пассажир призрачного поезда",
+  "Nightmare-Bound": "В плену кошмара",
+  "No Rest for the Cookies": "Печенью нет покоя",
+  "Noros": "Норос",
+  "Octowpus": "Осьминожка",
+  "Old School Days": "Школьные годы",
+  "Paper Squadron": "Бумажная эскадрилья",
+  "Party Boxer": "Боксёр на вечеринке",
+  "Perfectly Common Dreams": "Самые обычные сны",
+  "Plot Hole Repair Project": "Устранение сюжетных дыр",
+  "Pouch Mosquito": "Сумчатый комар",
+  "Power Saver": "Экономия энергии",
+  "Prayers for Clear Skies": "Молитвы о ясном небе",
+  "Prepare for Rain": "Готовься к дождю",
+  "Prop Boxes": "Ящики с реквизитом",
+  "Prop Items": "Реквизит",
+  "Pulse of the City": "Пульс города",
+  "Rain-sweeping Maid": "Горничная, сметающая дождь",
+  "Rainman": "Человек дождя",
+  "Reckless Chase": "Безрассудная погоня",
+  "Reclaim Inspiration": "Вернуть вдохновение",
+  "ReroRero Phone Booth": "Телефонная будка «Реро-Реро»",
+  "Return to Eibon": "Возвращение в Эйбон",
+  "Rhythm Master": "Мастер ритма",
+  "Ride Assault": "Нападение на ходу",
+  "Rooftop Boxer": "Боксёр на крыше",
+  "Rookie Photographer": "Начинающий фотограф",
+  "Saddy Teddy": "Грустный мишка",
+  "Safety Assessment Room": "Зал проверки безопасности",
+  "Sea Prisoner": "Морской пленник",
+  "Seeing and Believing": "Увидеть и поверить",
+  "Self-Introduction": "Знакомство",
+  "Serenetti": "Серенетти",
+  "Shadow of Whitetail Tree Circle Mountain Highway": "Тень горной объездной дороги Белохвостого дерева",
+  "Skyfish Banner": "Знамя небесной рыбы",
+  "Store Harassment": "Беспорядки в магазине",
+  "Storybook Skirmish": "Схватка в книге сказок",
+  "Strange Tales": "Странные истории",
+  "Sunken Door": "Затонувшая дверь",
+  "Swallowtail": "Махаон",
+  "Sweet Cakes, Bitter Cakesâ¦": "Сладкие пирожные, горькие пирожные…",
+  "Tamamochi Street Exclusive Voucher": "Особый купон улицы Тамамоти",
+  "Taygedo Completes His Evaluation": "Тайгедо завершает проверку",
+  "Taygedo's Citizen ID": "Удостоверение Тайгедо",
+  "Taygedo's Moment of Pride": "Минута славы Тайгедо",
+  "Taygedo's Sudden Inspiration": "Внезапное вдохновение Тайгедо",
+  "The Book of Post-Adolescence": "Книга о взрослении",
+  "The Records Collector": "Коллекционер пластинок",
+  "The Vishnus": "Вишну",
+  "Threaten NPC": "Угроза персонажу",
+  "Time to Test Your Progress": "Время проверить прогресс",
+  "Transform! Huhehaha!": "Превращение! Хухехаха!",
+  "Twin Blooms": "Цветы-близнецы",
+  "Urgent Business First": "Сначала срочные дела",
+  "Vehicle Plunder": "Ограбление автомобиля",
+  "Vehicle Theft": "Угон автомобиля",
+  "Video Cemetery": "Видеокладбище",
+  "Wait Up, Buddy!": "Подожди, дружище!",
+  "We! Are! One!": "Мы едины!",
+  "Weather Watch": "Наблюдение за погодой",
+  "Wertheimer Tower": "Башня Вертхаймера",
+  "What a Generous New Friend!": "Какой щедрый новый друг!",
+  "Where Is Home": "Где дом?",
+  "Whisper Spawn": "Порождение шёпота",
+  "Whose Leak Is This?": "Чья это утечка?",
+  "Wind Spawn": "Порождение ветра",
+  "Yarn Ball or Fons?": "Клубок пряжи или фонсы?",
+  "Shop Steal: 2-Four 001": "Кража · 2-Фор 001",
+  "Shop Steal: 2-Four 003": "Кража · 2-Фор 003",
+  "Shop Steal: 2-Four 004": "Кража · 2-Фор 004",
+  "Shop Steal: 2-Four 005": "Кража · 2-Фор 005",
+  "Shop Steal: Bakery 001": "Кража · Пекарня 001",
+  "Shop Steal: Bakery 003": "Кража · Пекарня 003",
+  "Shop Steal: Bakery 004": "Кража · Пекарня 004",
+  "Shop Steal: Bakery 005": "Кража · Пекарня 005",
+  "Shop Steal: Coffee Bean 003": "Кража · Кофейня 003",
+  "Shop Steal: Coffee Bean 004": "Кража · Кофейня 004",
+  "Shop Steal: Coffee Bean 005": "Кража · Кофейня 005",
+  "Shop Steal: DSD 001": "Кража · ДСД 001",
+  "Shop Steal: DSD 004": "Кража · ДСД 004",
+  "Shop Steal: DSD 005": "Кража · ДСД 005",
+  "Shop Steal: Medicine 001": "Кража · Аптека 001",
+  "Shop Steal: Medicine 003": "Кража · Аптека 003",
+  "Shop Steal: Medicine 004": "Кража · Аптека 004",
+  "Shop Steal: Medicine 005": "Кража · Аптека 005",
+  "Shop Steal: Puka 001": "Кража · Пука 001",
+  "Shop Steal: Puka 004": "Кража · Пука 004"
+};
 function mapOff() {
-  try { return JSON.parse(localStorage.getItem('nte-map-off')) || {}; }
+  try { const off=JSON.parse(localStorage.getItem('nte-map-off'))||{};
+    return Object.fromEntries(Object.entries(off).map(([k,v])=>[pointNamesRu[k]||k,v])); }
   catch (e) { return {}; }
 }
 function mapOffSave(v) {
@@ -2989,7 +3187,7 @@ function sdbPts() {
   const fb = sdbFallback();
   return SDB.pts.map(p => ({
     id: 'sd-' + p.id, x: p.x, y: p.y, g: 'sd:' + p.g,
-    t: p.t || p.en || 'точка', ru: p.en || '', ic: p.ic || fb[p.g] || '', sd: 1
+    t: pointNamesRu[p.t] || p.t || p.en || 'точка', original:p.t, ru: p.en || '', ic: p.ic || fb[p.g] || '', sd: 1
   }));
 }
 function drawMap() {
@@ -3017,7 +3215,7 @@ function drawMap() {
   const oldView=$('mapWrap')?{...mapView}:null;
   route=[];
   const shown = all.filter(p => (onlyPins?!!pinNotes[p.id]:q||!off[p.t || 'без названия']) &&
-    (!q || ((p.t || '') + ' ' + (p.ru || '')).toLowerCase().indexOf(q) >= 0));
+    (!q || ((p.t || '') + ' ' + (p.original||'') + ' ' + (p.ru || '')).toLowerCase().indexOf(q) >= 0));
   const box = mapBox(all);
 
   $('filters').innerHTML = '';
@@ -3041,7 +3239,7 @@ function drawMap() {
       id: p.id, fx: fx, fy: fy, bx: fx0, by: fy0,
       col: p.sd ? (SDB_COL[String(p.g).slice(3)] || '#fff') : (MAP_COL[p.g] || '#fff'),
       ic: p.ic ? (p.sd ? 'img/mapicon/sd/' : 'img/mapicon/') + p.ic : '',
-      t: (pinNotes[p.id]?'★ '+pinNotes[p.id]+' · ':'')+(p.t || '') + (p.ru && p.ru !== p.t ? ' — ' + p.ru : ''),
+      t: (pinNotes[p.id]?'★ '+pinNotes[p.id]+' · ':'')+(p.t || '') + (p.ru && p.ru !== p.t && p.ru !== p.original ? ' — ' + p.ru : ''),
       on: !!found[p.id]
     });
   }

@@ -560,6 +560,16 @@ function drawDir() {
   q.oninput = () => { ui.dq = q.value; saveUi(); dirList(); };
   dirList();
 }
+function priceHistory(item){
+  const rows=(BD.history||[]).filter(s=>Number.isFinite(s.prices?.[item.id])).slice().sort((a,b)=>a.date.localeCompare(b.date));
+  if(!rows.length)return '';
+  const html=rows.map((s,i)=>{
+    const price=s.prices[item.id],prev=rows[i-1]?.prices[item.id];
+    const change=prev>0?(price/prev-1)*100:0;
+    return esc(s.date.split('-').reverse().join('.'))+' · '+fmt(price)+(change?' ('+(change>0?'+':'')+change.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%)':'')
+  });
+  return '<details><summary>История · '+rows.length+'</summary>'+html.reverse().join('<br>')+'</details>'
+}
 function dirList() {
   const s = (ui.dq || '').trim().toLowerCase();
   const key = { price: i => -i.price, cell: i => -i.price / i.a, shells: i => -i.shellsH, fons: i => -i.fonsH, size: i => -i.a }[ui.dsort] || (i => -i.price);
@@ -572,7 +582,7 @@ function dirList() {
     list.map(i => '<tr><td class="bk-dic"><div class="bk-' + i.q + '">' + icon(i, 'bk-ic') + '</div></td>' +
       '<td>' + qdot(i.q) + '<b>' + esc(i.ru) + '</b><br><span class="bk-dim">' + esc(i.en) + ' · ступень ' + i.tier + '</span></td>' +
       '<td>' + esc(TYPE_RU[i.type] || i.type) + '</td><td class="bk-dsize">' + sizeGrid(i) + '</td>' +
-      '<td class="num">' + fmt(i.price) + (BD.history?.length?'<details><summary>История</summary>'+BD.history.filter(s=>s.prices[i.id]!=null).map(s=>esc(s.date)+' · '+fmt(s.prices[i.id])).join('<br>')+'</details>':'') + '</td><td class="num">' + fmt(i.price / i.a) + '</td>' +
+      '<td class="num">' + fmt(i.price) + priceHistory(i) + '</td><td class="num">' + fmt(i.price / i.a) + '</td>' +
       '<td class="num">' + (i.shellsH ? fmt(i.shellsH) : '—') + '</td><td class="num">' + (i.fonsH || '—') + '</td></tr>').join('') +
     '</tbody></table></div><div class="hint">Показано ' + list.length + '. История — цены из таблиц игры на дату сборки. Ракушки и фонсы в час — доход на витрине, есть только у красных.</div>';
 }

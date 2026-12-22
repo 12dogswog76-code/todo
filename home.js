@@ -143,24 +143,49 @@
   winterBase=Math.min(440,box.width*box.height/9500+(art?10:30))*(home?2.4:1.6);
   canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);restart()
  }
+ // Блики и след на стекле рисуются один раз. В кадре меняются только координаты.
+ let bead;
+ function rainLayer(count){
+  ctx.strokeStyle='#c0e0fc';
+  for(let layer=0;layer<6;layer++){
+   const depth=(layer+.5)/6;
+   ctx.globalAlpha=.16+depth*.37;ctx.lineWidth=.65+depth*.7;
+   ctx.beginPath();
+   for(let i=layer;i<count;i+=6){
+    const {x,y,z}=flakes[i],fall=time*(320+(layer+z)*380/6);
+    const rx=((x*(width+80)-fall*.17)%(width+80)+width+80)%(width+80)-40;
+    const ry=(y*(height+60)+fall)%(height+60)-30,length=8+depth*15;
+    ctx.moveTo(rx,ry);ctx.lineTo(rx-length*.17,ry+length)
+   }
+   ctx.stroke()
+  }
+  if(!bead){
+   bead=document.createElement('canvas');bead.width=32;bead.height=256;
+   const b=bead.getContext('2d'),trail=b.createLinearGradient(0,0,0,231);
+   trail.addColorStop(0,'#def7ff00');trail.addColorStop(1,'#c7e9ff48');
+   b.strokeStyle=trail;b.lineWidth=3;b.beginPath();b.moveTo(16,0);b.bezierCurveTo(10,95,21,128,16,231);b.stroke();
+   const g=b.createRadialGradient(13,232,1,16,237,15);
+   g.addColorStop(0,'#efffffda');g.addColorStop(.3,'#aecce938');g.addColorStop(.68,'#091f4066');g.addColorStop(1,'#d7f6ffba');
+   b.fillStyle=g;b.beginPath();b.ellipse(16,237,11,15,0,0,Math.PI*2);b.fill()
+  }
+  for(let i=0;i<Math.floor(count/11);i++){
+   const {x,y,z,a}=flakes[800+i],phase=(y+time/(10+z*17))%1;
+   const slide=phase-Math.sin(phase*Math.PI*6)/(6*Math.PI);
+   const r=4+z*9,px=x*width+Math.sin(a+slide*18)*1.4;
+   ctx.globalAlpha=(.35+z*.44)*Math.min(1,phase*9,(1-phase)*9);
+   ctx.drawImage(bead,px,(height+10)*y+slide*100-50-r*8,r,r*8)
+  }
+  ctx.globalAlpha=1
+ }
  function paint(){
   ctx.clearRect(0,0,width,height);
   const k=current(),winter=k==='winter',leaf=k==='autumn',summer=k==='summer',rain=k==='rain';
   if(k==='off'||!w.density)return;
   const count=winter ? Math.round(winterBase*w.density/55)
     : Math.round(Math.min(360,Math.round((width*height/9500+30)*100/55*(rain?1.55:.32)))*w.density/50);
+  if(rain)return rainLayer(count);
   for(let i=0;i<count;i++){
    const {x,y,z,a}=flakes[i],t=time*(.55+z*.75);
-   if(rain){
-    const speed=320+z*380,fall=time*speed,drift=.17;
-    const rx=((x*(width+80)-fall*drift)%(width+80)+width+80)%(width+80)-40;
-    const ry=(y*(height+60)+fall)%(height+60)-30;
-    const length=8+z*15;
-    ctx.globalAlpha=.16+z*.37;ctx.lineWidth=.65+z*.7;ctx.strokeStyle='#c0e0fc';
-    ctx.beginPath();ctx.moveTo(rx,ry);ctx.lineTo(rx-length*drift,ry+length);ctx.stroke();
-    ctx.globalAlpha=1;
-    continue
-   }
    const px=((x*(width+80)+t*(winter?8:18)+Math.sin(a+t*.8)*(winter?13:32)+width+80)%(width+80))-40;
    const py=((y*(height+60)+t*(summer?12:winter?26:42))%(height+60))-30;
    ctx.save();ctx.translate(px,summer?height-py:py);ctx.globalAlpha=(.28+z*.55)*(summer?.55:1);
@@ -294,6 +319,7 @@
   if(!animated())resetTilt();
   $('#motionMode').value=motion();
   updateDrifts();
+  doc.style.setProperty('--wet',k==='rain'?Math.min(1,w.density/100):0);
   doc.style.setProperty('--cap',w.density?Math.min(.95,w.density/85):0);
   doc.toggleAttribute('data-lit',w.density>0);
   $('#sunControls').hidden=k!=='summer';

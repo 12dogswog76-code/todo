@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v336';
+const APP_VER = 'v337';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -6152,9 +6152,9 @@ function mergeProg(remote) {
     const have = {};
     PULLS.list.forEach(x => { have[x.id] = 1; });
     let add = 0;
-    remote.pulls.forEach(x => { if (x && x.id && !have[x.id]) { PULLS.list.push(x); add++; } });
+    remote.pulls.forEach(x => { if (x && x.id && !have[x.id]) { have[x.id]=1; PULLS.list.push(x); add++; } });
     if (add) {
-      PULLS.list.sort((a, b) => String(b.id).localeCompare(String(a.id)));
+      PULLS.list.sort((a, b) => String(b.id).localeCompare(String(a.id),'en',{numeric:true}));
       PULLS.at = Math.max(PULLS.at || 0, remote.pullsT || 0);
       if (remote.pullsFull) PULLS.full = true;
       try { localStorage.setItem(LS_PULLS, JSON.stringify(PULLS)); } catch (e) {}
@@ -8341,7 +8341,7 @@ async function pullsImport() {
   if (PULLS.full) {
     PULLS.list.forEach(x => {
       if (!x || !x.g) return;
-      if (!since[x.g] || String(x.id) > String(since[x.g])) since[x.g] = String(x.id);
+      if (!since[x.g] || String(x.id).localeCompare(String(since[x.g]),'en',{numeric:true})>0) since[x.g] = String(x.id);
     });
   }
   msg(PULLS.list.length ? 'Догружаю новые крутки…'
@@ -8381,11 +8381,11 @@ async function pullsImport() {
     const have = {};
     PULLS.list.forEach(x => { have[x.id] = 1; });
     let add = 0;
-    got.forEach(x => { if (!have[x.id]) { PULLS.list.push(x); add++; } });
-    PULLS.list.sort((a, b) => String(b.id).localeCompare(String(a.id)));
+    got.forEach(x => { if (!have[x.id]) { have[x.id]=1; PULLS.list.push(x); add++; } });
+    PULLS.list.sort((a, b) => String(b.id).localeCompare(String(a.id),'en',{numeric:true}));
     // История считается полной, когда прогон дошёл до конца: не упёрся в предел
     // страниц. С этого момента следующие импорты можно обрывать по since.
-    if (!capped) PULLS.full = true;
+    PULLS.full = !capped;
     pullsSave();
     drawPulls();
     const m = $('pullMsg');
@@ -9270,6 +9270,12 @@ function drawPulls() {
       '</div>';
   }).join('') + '</div>';
 
+  h += '<details class="pull-log"><summary>Все выпадения · '+PULLS.list.length+'</summary>'+
+    '<div class="cmp-top"><select aria-label="Канал" id="pullKind"><option value="">Все каналы</option>'+
+    PULL_KINDS.map(k=>'<option value="'+k.k+'">'+esc(k.n)+'</option>').join('')+'</select>'+
+    '<select aria-label="Ранг" id="pullGrade"><option value="">Все ранги</option><option value="4">S</option><option value="3">A</option><option value="2">B</option></select>'+
+    '<input type="search" id="pullQuery" aria-label="Поиск выпадения" placeholder="По названию"></div>'+
+    '<div id="pullRows"></div><div class="cmp-top"><button id="pullPrev">Назад</button><span id="pullPages" aria-live="polite"></span><button id="pullNext">Далее</button></div></details>';
   h += pullHowto(false);
   h += '<div class="hint">Крупное число на полосе — сколько круток подряд прошло ' +
     'без S-ранга; на гаранте S выпадет обязательно. Полоса желтеет там, где шанс ' +
@@ -9284,6 +9290,29 @@ function drawPulls() {
   pullBind();
 }
 function pullBind() {
+  const log=$('pullRows');
+  if(log){
+    let page=0,rows=[];
+    const limit=30,labels=Object.fromEntries(PULL_KINDS.map(k=>[k.k,k.n]));
+    function render(){
+      const pages=Math.ceil(rows.length/limit);
+      $('pullPages').textContent=pages?(page+1)+' / '+pages+' · '+rows.length:'Нет совпадений';
+      $('pullPrev').disabled=!page;$('pullNext').disabled=page+1>=pages;
+      log.innerHTML=rows.slice(page*limit,(page+1)*limit).map(x=>{
+        const pic=pullPic(x.n,x.iid);
+        return '<div class="pull-entry"><b class="grade-'+Number(x.r)+'">'+({4:'S',3:'A',2:'B'}[x.r]||'—')+'</b>'+
+          (pic?img(pic.src,'pl-pic',x.n,true):'<span></span>')+'<span>'+esc(x.n)+'<small>'+esc(labels[x.g]||x.g)+'</small></span><time>'+esc(x.t)+'</time></div>'
+      }).join('');
+    }
+    function filter(){
+      const kind=$('pullKind').value,grade=$('pullGrade').value,q=$('pullQuery').value.trim().toLowerCase();
+      rows=PULLS.list.filter(x=>(!kind||String(x.g)===kind)&&(!grade||+x.r===+grade)&&String(x.n).toLowerCase().includes(q));
+      page=0;render()
+    }
+    for(const id of ['pullKind','pullGrade','pullQuery'])$(id).oninput=filter;
+    for(const id of ['pullPrev','pullNext'])$(id).onclick=()=>{page+=id==='pullPrev'?-1:1;render();log.parentElement.scrollIntoView({block:'start'})};
+    log.parentElement.ontoggle=()=>{if(log.parentElement.open)filter()};
+  }
   window.drawForecast?.();
   // Поля пропуска. При включении подставляем сегодняшний день: чаще всего его
   // и покупают в день, когда вспомнили про галочку.

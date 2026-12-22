@@ -1316,6 +1316,11 @@
   /* align-items:stretch, чтобы соседние карточки были одной высоты, а внутри
      карточки блоки шли колонкой — тогда ряды значков внизу встают на одной
      линии в обеих колонках. */
+  .pull-log{margin:14px 0}
+  .pull-entry{display:grid;grid-template-columns:16px 36px minmax(0,1fr) minmax(75px,auto);align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #ffffff15;overflow-wrap:anywhere}
+  .pull-entry small{display:block;opacity:.7}.pull-entry time{font-size:12px;max-width:9em;text-align:right;opacity:.75}
+  .pull-entry .pl-pic{width:36px;height:36px;object-fit:contain}
+  .grade-4{color:var(--gold)}.grade-3{color:#c6a9ff}
   .pl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));
     gap:10px;align-items:stretch}
   .pl-card{display:flex;flex-direction:column;padding:12px 14px 13px;border-radius:14px;
@@ -2519,7 +2524,7 @@ html:has(#modal.open),body:has(#modal.open){overflow:hidden;overscroll-behavior:
 <!-- новый облик (редизайн 28.10.2026): последним, перекрывает стили выше -->
 <link rel="stylesheet" href="design.css?v=29">
 <link rel="stylesheet" href="focus.css?v=6">
-<link rel="stylesheet" href="weather.css?v=4">
+<link rel="stylesheet" href="weather.css?v=5">
 <style>
 #adviceBox .adv-card{padding:10px}
 #adviceBox .adv-changes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:7px;align-items:start}
@@ -2928,9 +2933,9 @@ html:has(#modal.open),body:has(#modal.open){overflow:hidden;overscroll-behavior:
   </div>
 </div></div>
 
-<script src="zzz-app.js?v=336" defer></script>
-<script src="home.js?v=11" defer></script>
-<script src="focus.js?v=14" defer></script>
+<script src="zzz-app.js?v=337" defer></script>
+<script src="home.js?v=12" defer></script>
+<script src="focus.js?v=18" defer></script>
 <script src="menu.js?v=7" defer></script>
 <script src="install.js?v=3" defer></script>
 <script src="states.js?v=1" defer></script>
