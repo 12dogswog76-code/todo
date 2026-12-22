@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v32';
+const APP_VER='v33';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -777,7 +777,7 @@ $('#retryMap').onclick=()=>{mountMap(mapRegion||stage.querySelector('iframe')?.d
 addEventListener('offline',()=>{if(page==='map')mapNotice(true)});
 addEventListener('online',()=>{if(page==='map'){mountMap(mapRegion);mapNotice(false)}});
 
-function go(k,region=''){if(!Object.hasOwn(pages,k))return;mapRegion=region;discardFile();dlg.close();menu(false);page=k;selection.clear();q='';filter='Все';history.replaceState(null,'','#'+k);render();scrollTo(0,0)}
+function go(k,region=''){if(!Object.hasOwn(pages,k))return;mapRegion=region;discardFile();dlg.close();menu(false);page=k;selection.clear();farmFocus.clear();farmAnchor='';q='';filter='Все';history.replaceState(null,'','#'+k);render();scrollTo(0,0)}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!db||b.closest('#weather'))return;
  const d=b.dataset;
@@ -1190,14 +1190,14 @@ function compareGuide(x,a,b,weapon,gear){
   });
   actions.push('<div class="auditLine"><span>Персонаж: ур. '+Number(a.level)+' → 90 · база <strong>'+values.join(' · ')+'</strong>'+(bases.length>1?'<small>Диапазон зависит от возвышения.</small>':'')+'</span></div>')
  }
- const note=(title,value,pic='')=>'<div class="auditLine">'+pic+'<span>'+esc(title)+': <strong>'+esc(value)+'</strong></span></div>';
+ const note=(title,value,pic='',suffix='')=>'<div class="auditLine"><span>'+esc(title)+': '+pic+esc(suffix)+'<strong>'+esc(value)+'</strong></span></div>';
  goals(x,b,goalsNow);
  const gaps=goalsNow.filter(t=>!t.optional&&t.gap>.04);
  const w=db.weapons.find(t=>t.name===weapon);
  const top=w?.levels?.at(-1),now=w?.levels?.find(t=>t[0]===+a.weaponLevel);
  if(top&&a.weaponLevel&&a.weaponLevel<top[0]){
   const msg=now?'Базовая атака оружия '+now[1]+' → '+top[1]+' (+'+(top[1]-now[1])+', +'+fmtGen(100*(top[1]/now[1]-1))+'%)':'Базовая атака оружия до '+top[1];
-  actions.push(note(weapon+': ур. '+a.weaponLevel+' → '+top[0],msg+(top[2]&&w.stat?' · '+w.stat+' '+(now?.[2]?now[2]+' → ':'')+top[2]:'') ,icon(weapon,28)))
+  actions.push(note(weapon,msg+(top[2]&&w.stat?' · '+w.stat+' '+(now?.[2]?now[2]+' → ':'')+top[2]:'') ,icon(weapon,28),' ур. '+a.weaponLevel+' → '+top[0]+' · '))
  }
 
  for(const g of gear){
@@ -1207,13 +1207,13 @@ function compareGuide(x,a,b,weapon,gear){
   const key=main.endsWith('%')?({'HP':'Процент от HP','Сила атаки':'Процент от силы атаки','Защита':'Процент от защиты','Восст. энергии':'Восстановление энергии','Шанс крита':'Шанс крит. попадания','Лечение':'Бонус лечения'})[label]||label:label;
   const end=({'HP':'4 780','Сила атаки':'311','Крит. урон':'62,2%','Шанс крит. попадания':'31,1%','Мастерство стихий':'187','Восстановление энергии':'51,8%','Процент от силы атаки':'46,6%','Процент от HP':'46,6%','Процент от защиты':'58,3%','Бонус лечения':'35,9%','Физ. урон':'58,3%','Бонус физического урона':'58,3%'})[key]||
     (Object.keys(tones).some(el=>key===el||key==='Бонус '+el+' урона')?'46,6%':null);
-  if(end&&Number.isFinite(+g.level))actions.push(note(g.name+' (артефакт 5★, +'+g.level+' → +20)',main+' → '+end,icon(g.name,28)))
+  if(end&&Number.isFinite(+g.level))actions.push(note(g.name+' (артефакт 5★)',main+' → '+end,icon(g.name,28),' +'+g.level+' → +20 · '))
  }
  const issues=gaps.map(t=>'<div class="auditLine"><span>'+esc(t.key)+': <b>'+fmtGen(t.val)+t.unit+'</b> из <strong>'+fmtGen(t.min)+t.unit+'</strong> — не хватает <em>'+fmtGen(t.gap)+t.unit+'</em></span></div>');
  if(b.weapons?.length&&weapon&&!b.weapons.includes(weapon))issues.unshift(note('Оружие вне гайда. Рекомендация',b.weapons[0],icon(b.weapons[0],28)));
  if(gear.length<5)issues.push(note('Артефакты',gear.length+' из 5'));
  const worn=gear.map(g=>relicSet(g)?.name).filter(Boolean);
- if(worn.length&&b.sets?.length&&!b.sets.some(ss=>ss.filter(n=>worn.filter(k=>k===n).length>=(ss.length===1?4:2)).length>=Math.min(2,ss.length)))issues.push(note('Рекомендуемый набор',b.sets[0].join(' + '),b.sets[0].map(n=>icon(n,28)).join('')));
+ if(worn.length&&b.sets?.length&&!b.sets.some(ss=>ss.filter(n=>worn.filter(k=>k===n).length>=(ss.length===1?4:2)).length>=Math.min(2,ss.length)))issues.push('<div class="auditLine"><span>Рекомендуемый набор: '+b.sets[0].map(n=>icon(n,28)+' <strong>'+esc(n)+'</strong>').join(' + ')+'</span></div>');
 
  return fold('Сверка с гайдом · '+issues.length,issues.join('')||'<small>'+(a.stats?.length?'По доступным данным замечаний нет':'Нет характеристик в снимке')+'</small>')+
   (actions.length?fold('Что даст апгрейд · '+actions.length,actions.join('')):'')
@@ -1260,15 +1260,20 @@ function elementIcon(k){
 }
 
 function planRows(x){
- const list=[],b=effectiveBuild(x,x.builds.find(t=>t.pryd)||x.builds[0]);
- if(b)goals(x,b,list);
  const stats=mine(x)?.stats||[];
- for(const key of new Set(['Макс. HP','Сила атаки','Защита','Мастерство стихий','Шанс крит. попадания','Крит. урон','Восстановление энергии',...stats.map(t=>t[0])])){
-  if(list.some(t=>t.key===key))continue;
-  const raw=String(stats.find(t=>t[0]===key)?.[1]??'');
-  list.push({key,title:key,val:parseFloat(raw.replace(/\s/g,'').replace(',','.')),unit:/%/.test(raw)||/Шанс|Крит|энергии|Бонус/.test(key)?'%':''})
- }
- return list
+ const keys=stats.length?stats.map(t=>t[0]):['Макс. HP','Сила атаки','Защита','Мастерство стихий','Шанс крит. попадания','Крит. урон','Восстановление энергии'];
+ return keys.map((key,i)=>{
+  const raw=String(stats[i]?.[1]??'');
+  return {key,title:key,val:parseFloat(raw.replace(/\s/g,'').replace(',','.')),unit:/%/.test(raw)||!raw&&/Шанс|Крит|энергии|Бонус/.test(key)?'%':''}
+ })
+
+
+
+
+
+
+
+
 }
 function modelKey(x){return wishKey('model-'+x.slug)}
 function weaponChange(x,choice){
@@ -1622,7 +1627,12 @@ function farm(chars,personal=true){
  if(stockItems[ore])Object.assign(stockItems,{'Превосходная руда усиления':0,'Руда усиления':0});
  const stockRows=Object.entries(stockItems).map(([k,v])=>'<label class="line">'+icon(k,28)+'<span>'+esc(k)+'</span><input type="number" min="0" placeholder="Есть" data-stock="'+esc(k)+'" data-total="'+v+'" value="'+esc(have[k]??'')+'"><small>'+(v?'Нужно '+fmtGen(Math.max(0,v-(have[k]||0))):'')+'</small></label>').join('');
  const stage=r=>'<div class="stage"><label><input type="checkbox" data-stage="'+esc(r.key)+'" '+(r.done?'checked':'')+'>'+esc(r.label)+'</label>'+(r.done?'':items(r.cost))+'</div>';
- const details=personal?rows.map(stage).join(''):'<div class="farmRoster">'+chars.map((x,i)=>(!i||farmGroup(x)!==farmGroup(chars[i-1])?'<h3 class="group">'+farmGroup(x)+'</h3>':'')+'<button data-farmhero="'+x.slug+'" aria-pressed="'+(x.slug===farmFocus)+'" title="'+esc(x.name)+'">'+img(x)+esc(x.name)+'</button>').join('')+'</div><div id="farmSteps">'+chars.filter(x=>x.slug===farmFocus).map(x=>'<h2>'+esc(x.name)+'</h2>'+rows.filter(r=>r.x===x).map(stage).join('')).join('')+'</div>';
+ const active=chars.filter(x=>farmFocus.has(x.slug));
+ const groups=active.map(x=>rows.filter(r=>r.x===x));
+ const costs=groups.map(stepSum);
+ const shared=Object.fromEntries(Object.entries(stepSum(groups.flat())).filter(([n])=>costs.filter(c=>c[n]>0).length>1));
+ const compare=active.length?'<div id="farmSteps">'+(Object.keys(shared).length?'<div class="sharedCost"><b>Общие материалы · всего на выбранных</b>'+items(shared)+'</div>':'')+'<div class="compareHeroes">'+active.map((x,i)=>'<section><h3>'+img(x)+esc(x.name)+'<button data-farmhero="'+x.slug+'" aria-label="Убрать из сравнения · '+esc(x.name)+'">×</button></h3>'+(groups[i].map(stage).join('')||'<small>Цели достигнуты</small>')+'</section>').join('')+'</div></div>':'';
+ const details=personal?rows.map(stage).join(''):'<div class="farmRoster">'+chars.map((x,i)=>(!i||farmGroup(x)!==farmGroup(chars[i-1])?'<h3 class="group">'+farmGroup(x)+'</h3>':'')+'<button data-farmhero="'+x.slug+'" aria-pressed="'+farmFocus.has(x.slug)+'" title="'+esc(x.name)+'">'+img(x)+esc(x.name)+'</button>').join('')+compare+'</div>';
  const totalsView=personal?items(sum,true):'<div class="cropDrops">'+items(sum,true)+'</div><button class="moreDrops" data-drops aria-expanded="false">Все ресурсы</button>';
  return (personal?farmControls(chars[0]):'')+'<section class="panel farmBox" data-sum="'+esc(JSON.stringify(sum))+'"><h2>Всего до целей</h2>'+(stockRows?totalsView+'<div class="resin">'+resin(sum,have)+'</div>'+fold('Запасы',stockRows):'Цели достигнуты')+'</section>'+details
 }
@@ -1637,7 +1647,19 @@ document.addEventListener('change',e=>{
 });
 
 let selection=new Set();
-let farmFocus='';
+const farmFocus=new Set();
+let farmAnchor='';
+function placeCompare(){
+ const panel=$('#farmSteps');
+ if(!panel)return;
+ const list=[...panel.parentNode.querySelectorAll(':scope > button')];
+ const anchor=list.find(t=>t.dataset.farmhero===farmAnchor)||list.find(t=>farmFocus.has(t.dataset.farmhero));
+ if(!anchor)return;
+ const top=anchor.offsetTop;
+ let last=anchor;
+ while(last.nextElementSibling?.matches('button')&&last.nextElementSibling.offsetTop===top)last=last.nextElementSibling;
+ if(last.nextElementSibling!==panel)last.after(panel)
+}
 function farmGroup(x){return profile&&!mine(x)?(profile.partial?'Вне витрины':'Не получены'):marks['fav'+farmId(x)]?'Избранные':profile?'Мои персонажи':'Персонажи'}
 function farmOrder(){
  const rank=x=>profile&&!mine(x)?2:marks['fav'+farmId(x)]?0:1;
@@ -1654,7 +1676,12 @@ function farmPage(){
 function updatePool(){
  for(const el of document.querySelectorAll('[data-choose]'))el.setAttribute('aria-pressed',String(selection.has(el.dataset.choose)));
  $('.pickCount').textContent=selection.size||'Все';
- if(page==='farm')$('#farmResult').innerHTML=farmPage();else if(page==='teams')teams();else catalog()
+ if(page==='farm'){
+  const box=$('#farmResult'),expanded=box.querySelector('.cropDrops.all'),stockOpen=box.querySelector('.farmBox details[open]');
+  box.innerHTML=farmPage();placeCompare();
+  if(expanded)box.querySelector('[data-drops]')?.click();
+  if(stockOpen)box.querySelector('.farmBox details')?.setAttribute('open','')
+ }else if(page==='teams')teams();else catalog()
 }
 function catalog(){
  const a=db[page].filter(x=>matches([x.name,x.weapon,x.stat,x.effect2Pc,x.effect4Pc].join(' ')));
@@ -1778,7 +1805,15 @@ async function loadUID(){
 function interact(b,d){
  if(d.equip){equipPlan(d.equip,d.value);return true}
  if('drops'in d){const expanded=b.previousElementSibling.classList.toggle('all');b.setAttribute('aria-expanded',expanded);b.textContent=expanded?'Свернуть':'Все ресурсы';return true}
- if(d.farmhero){farmFocus=farmFocus===d.farmhero?'':d.farmhero;updatePool();if(farmFocus)$('#farmSteps').scrollIntoView({block:'nearest'});return true}
+ if(d.farmhero){
+  const y=b.getBoundingClientRect().top,remove=farmFocus.delete(d.farmhero);
+  if(!remove)farmFocus.add(d.farmhero);
+  if(!b.closest('#farmSteps'))farmAnchor=d.farmhero;
+  updatePool();
+  const next=main.querySelector('.farmRoster > [data-farmhero="'+CSS.escape(d.farmhero)+'"]');
+  if(next&&!remove){next.focus({preventScroll:true});window.scrollBy(0,next.getBoundingClientRect().top-y)}
+  return true
+ }
  if(d.choose||d.pool){
   if(d.pool)selection=new Set(d.pool==='mine'?roster().filter(mine).map(x=>x.slug):[]);
   else if(!selection.delete(d.choose))selection.add(d.choose);

@@ -189,9 +189,9 @@
 .im.fallback:before{content:attr(data-game);font-size:16px;letter-spacing:.04em;font-weight:800;color:var(--c)}
 .nc .who .av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--c);background:#292c35;font-weight:750}
 .nc .who .av img{width:100%;height:100%;object-fit:cover}
-#tgPlayer{width:min(540px,94vw);padding:0;border:1px solid #ffffff24;background:#17191e;border-radius:18px;color:white}
+#tgPlayer{width:min(720px,96vw);max-height:96dvh;overflow:hidden;padding:0;border:1px solid #ffffff24;background:#17191e;border-radius:18px;color:white}
 #tgPlayer::backdrop{background:#040509cf}
-#tgPlayer iframe{display:block;width:100%;height:min(68vh,620px);border:0}
+#tgPlayer iframe{display:block;width:100%;height:clamp(120px,var(--post-height,90dvh),max(120px,96dvh - 68px));border:0}
 #tgPlayer header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;font-size:14px}
 #tgPlayer a{color:#92cef9}
 #tgPlayer button{font:inherit;background:transparent;color:inherit;border:0;cursor:pointer;padding:7px}
@@ -316,7 +316,7 @@
   </details>
 </div>
 <script src="app-shell.js?v=4" defer></script>
-<script src="app-news.js?v=12" defer></script>
+<script src="app-news.js?v=13" defer></script>
 <script src="home.js?v=10" defer></script>
 <script src="focus.js?v=17" defer></script>
 <!-- menu.js здесь ничего не рисует, только запоминает «вошли через оболочку» -

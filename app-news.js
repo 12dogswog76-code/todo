@@ -255,7 +255,20 @@
     frame.allow = 'fullscreen; picture-in-picture';
     frame.src = url + '?embed=1&mode=tme&dark=1';
     dlg.append(bar, frame); document.body.appendChild(dlg);
-    dlg.onclose = () => dlg.remove();
+    const resizePost = e => {
+      if (e.source !== frame.contentWindow || e.origin !== 'https://t.me') return;
+      let data = e.data;
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch { return; }
+      }
+      if (data?.event !== 'resize' || !Number.isFinite(data.height) || data.height <= 0) return;
+      frame.style.setProperty('--post-height', Math.ceil(data.height) + 'px');
+    };
+    window.addEventListener('message', resizePost);
+    dlg.onclose = () => {
+      window.removeEventListener('message', resizePost);
+      dlg.remove();
+    };
     dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
     dlg.showModal();
   }

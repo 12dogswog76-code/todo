@@ -1183,7 +1183,7 @@ html[data-sec="zzz"] #sheet .drow{display:grid !important;grid-template-columns:
 html[data-sec="zzz"] #sheet .dcard{border-radius:18px !important;border:0 !important;background:rgb(255 255 255 / .06) !important;
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .2),inset 0 0 0 1px rgb(255 255 255 / .06) !important}
 html[data-sec="zzz"] #sheet .dcard:hover{background:rgb(255 255 255 / .09) !important}
-html[data-sec="zzz"] #sheet :is(.d5,.d5fight){border-radius:18px !important;border:0 !important;background:rgb(0 0 0 / .18) !important;box-shadow:none !important}
+html[data-sec="zzz"] #sheet .d5{border-radius:18px !important;border:0 !important;background:rgb(0 0 0 / .18) !important;box-shadow:none !important}
 /* ядро и навыки — плитки навыков */
 html[data-sec="zzz"] #sheet .skl{display:grid !important;grid-template-columns:repeat(6,1fr) !important;gap:8px !important}
 html[data-sec="zzz"] #sheet .skl > :is(.skb,.mind){display:grid;justify-items:center;gap:2px;padding:10px 4px !important;border-radius:16px !important;
@@ -1802,3 +1802,6 @@ html[data-sec="nte"] .bk-vmeta .bk-lv b{color:var(--tx);font-size:12px;font-weig
 html[data-sec="nte"] .bk-vmeta .bk-lv i{color:var(--gold);font-size:10px;font-style:normal;line-height:1.2;white-space:nowrap}
 
 
+
+html[data-sec="zzz"] #sheet details.d5fight{background:transparent!important;box-shadow:none!important;border:0!important;padding:0}
+html[data-sec="zzz"] #sheet details.d5fight>summary{display:flex;width:fit-content;max-width:100%;border-radius:16px;background:#0003;letter-spacing:normal;text-transform:none}
