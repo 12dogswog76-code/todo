@@ -49,6 +49,15 @@ const GenSnapshot=(()=>{
   if(p.damage)out.damage=fields(p.damage,'avatar_id value');
   if(p.world!=null)out.world=list(p.world,r=>({name:text(r.name),percent:number(+r.percent),icon:image(r.icon)}));
   if(p.fights!=null)out.fights=list(p.fights,b=>({...fields(b,'floor chamber side stars'),ids:list(b.ids,number)}));
+  for(const mode of ['theater','onslaught'])if(p[mode]!=null){
+   const uint=v=>Number.isSafeInteger(v)&&v>=0?v:bad();
+   out[mode]=list(p[mode],r=>{
+    const result={start:uint(r.start),ids:list(r.ids,uint)};
+    if(mode==='theater')return {...result,act:uint(r.act),medal:uint(r.medal)};
+    if(r.difficulty!=null)result.difficulty=uint(r.difficulty);
+    return {...result,seconds:uint(r.seconds),coop:uint(r.coop),enemy:text(r.enemy)};
+   });
+  }
   out.list=list(p.list,character);
   const ids=out.list.filter(h=>h.id>0).map(h=>h.id);
   if(new Set(ids).size!==ids.length)throw Error('В снимке повторяются ID персонажей. Повтори экспорт из хроники.');
@@ -80,7 +89,9 @@ const GenSnapshot=(()=>{
    ['С данными о созвездиях',count(a=>a.rank!=null)],
    ['Регионы',p.world?.length||'Нет данных'],
    ['Смола на момент снимка',p.resin==null?'Нет данных':p.resin+' / 200'],
-   ['Бои Витой Бездны',p.fights?.length??'Нет данных']
+   ['Бои Витой Бездны',p.fights?.length??'Нет данных'],
+   ['Акты театра',p.theater?.length??'Нет данных'],
+   ['Бои Мрачного натиска',p.onslaught?.length??'Нет данных']
   ]
  }
  function download(p){

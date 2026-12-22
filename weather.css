@@ -1,6 +1,8 @@
 #sky,#air,#sun{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #sky{background:linear-gradient(158deg,#103936,#101d39);z-index:-3}#air{z-index:-1}
-#sun{opacity:0;z-index:-2;background:radial-gradient(circle at 68% 4%,#fff7ca 0 17px,#ffda8880 19px,transparent 11%),radial-gradient(ellipse at 68% 0%,#ffd67755,transparent 48%)}
+#sun{opacity:0;z-index:-2;--origin:var(--sunX) var(--sunY);
+ background:radial-gradient(circle at var(--origin),#fff 0 5px,#ffffef 10px,#fff7d4ee 14px,#ffecac88 21px,#ffcc6538 47px,#ffaf3512 100px,transparent 190px),
+ radial-gradient(ellipse 42vmax 30vmax at var(--origin),#ffe79d77,#ffcb7230 46%,transparent 100%)}
 #weatherBtn{color:#d7eaf7;gap:8px}#weatherBtn svg{color:#b6defb}
 #weather{border-radius:22px;border:1px solid #ffffff27;background:#101e30;color:#e8f4ff;box-shadow:0 12px 55px #04091177;position:fixed;inset:78px max(3vw,calc((100vw - 1320px) / 2)) auto auto;margin:0;padding:21px;width:min(392px,94vw);max-height:calc(100dvh - 94px);overflow:auto;scrollbar-width:thin}
 #weather::backdrop{background:none}
@@ -26,12 +28,12 @@
 #weatherInfo{display:block;margin-top:7px}
 @media(max-width:760px){#weatherBtn span{display:none}#weatherBtn{padding:10px}#weather{inset:auto 3% 10px;margin:auto;width:94%;padding:15px;max-height:72dvh}#weather h3{margin:12px 0 6px}#weather button{padding:6px}#weather #presets button{padding:4px}#weather #seasons button{gap:2px}#weather .control{margin-top:7px}#mix label{font-size:12px}}
 @media(max-width:370px){#mix small{display:none}}
-@media(max-width:760px){#sun{background:radial-gradient(circle at 79% 11%,#fff7ca 0 12px,#ffda8880 14px,transparent 11%),radial-gradient(ellipse at 75% 0%,#ffd67755,transparent 48%)}}#seasons{grid-template-columns:repeat(6,1fr)}
+#seasons{grid-template-columns:repeat(6,1fr)}
 #seasons button{grid-column:span 2}
 #seasons button:nth-last-child(-n+2){grid-column:span 3}
 #sun{overflow:hidden}
-html[data-weather=summer] #sun::before{content:"";position:absolute;left:68%;top:4%;height:145vmax;width:145vmax;transform:translate(-50%,-50%);background:repeating-conic-gradient(from 6deg,transparent 0deg 7deg,#fff1ad44 11deg,transparent 15deg 23deg,#ffefab28 29deg,transparent 34deg 40deg);mask-image:radial-gradient(circle,#fff 0%,#fff9 23%,transparent 66%)}
-@media(max-width:760px){html[data-weather=summer] #sun::before{left:79%;top:11%}}
+html[data-weather=summer] #sun::before{content:"";position:absolute;left:var(--sunX);top:var(--sunY);height:92vmax;width:92vmax;transform:translate(-50%,-50%);background:repeating-conic-gradient(from 6deg,transparent 0deg 5deg,#fff5c94a 7deg,transparent 9deg 17deg,#ffefab28 24deg,transparent 33deg 40deg),repeating-conic-gradient(transparent 0deg 11deg,#fffbe433 12deg,transparent 13deg 31deg);mask-image:radial-gradient(circle,#fff 0%,#fff9 23%,transparent 66%)}
+
 @keyframes sunlight{0%{transform:translate(-50%,-50%) rotate(-7deg);opacity:.44}50%{opacity:1}100%{transform:translate(-50%,-50%) rotate(9deg);opacity:.72}}
 @keyframes glow{from{filter:brightness(.95)}to{filter:brightness(1.24)}}
 
@@ -98,10 +100,8 @@ html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art)::before{
 html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art) :is(#sun,#air){
   position:absolute;inset:0;z-index:0;pointer-events:none;
 }
-html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art) #sun{
-  background:radial-gradient(circle at 79% 11%,#fff7ca 0 11px,#ffda8880 13px,transparent 16%),radial-gradient(ellipse at 75% 0%,#ffd67755,transparent 54%);
-}
-html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art) #sun::before{left:79%;top:11%;width:180%;height:auto;aspect-ratio:1}
+
+html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art) #sun::before{width:180%;height:auto;aspect-ratio:1}
 html[data-portrait] #sheet :is(.hart,.sh-art,.card-l .art) .who{background:#0b172b99!important}
 html[data-portrait][data-weather=winter] #sheet .hart .who::before{
   content:"";position:absolute;inset:0 0 auto;height:9px;pointer-events:none;

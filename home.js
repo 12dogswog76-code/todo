@@ -14,6 +14,7 @@
 <h3>Сезон</h3><div id="seasons"></div><small id="weatherInfo"></small>
 <label class="motionRow">Анимации и 3D<select id="motionMode"><option value="on">Вкл.</option><option value="system">Как в системе</option><option value="off">Выкл.</option></select></label>
 <div class="control"><label for="density">Эффекты</label><input id="density" type="range" min="0" max="100" step="5"><output for="density"></output></div>
+<div id="sunControls" hidden><div class="control"><label for="sunX">Солнце X</label><input id="sunX" type="range" min="0" max="100" step="1"><output for="sunX"></output></div><div class="control"><label for="sunY">Солнце Y</label><input id="sunY" type="range" min="0" max="100" step="1"><output for="sunY"></output></div></div>
 <div class="motionRow"><span>Звуки погоды<br><small id="wxHint"></small></span><button type="button" id="wxAudio" aria-label="Звуки погоды" aria-pressed="false"></button></div>
 <div class="control"><label for="wxVolume">Громкость</label><input id="wxVolume" type="range" min="0" max="100" step="1"><output for="wxVolume"></output></div>
 <h3>Градиент</h3><div id="presets"></div>
@@ -27,7 +28,7 @@
   anchor.insertAdjacentHTML(section==='todo'?'beforeend':'beforebegin','<button type="button" id="weatherBtn" aria-label="Погода и фон" title="Погода и фон" popovertarget="weather"></button>');
   $('#weather .motionRow').firstChild.textContent='Анимации';
  }
- const defaults={sound:false,wxVolume:25,season:'auto',palette:'season',density:60,angle:155,light:85,topColor:'#14423e',endColor:'#142441'};
+ const defaults={sound:false,wxVolume:25,season:'auto',palette:'season',density:60,sunX:68,sunY:10,angle:155,light:85,topColor:'#14423e',endColor:'#142441'};
  let w={...defaults};try{Object.assign(w,JSON.parse(localStorage.getItem(storeKey)))}catch{}
  const seasons={auto:'Авто',winter:'Зима',spring:'Весна',summer:'Лето',autumn:'Осень',rain:'Дождь',off:'Без погоды'};
  const paths={
@@ -147,7 +148,7 @@
   const k=current(),winter=k==='winter',leaf=k==='autumn',summer=k==='summer',rain=k==='rain';
   if(k==='off'||!w.density)return;
   const count=winter ? Math.round(winterBase*w.density/55)
-    : Math.min(360,Math.round((width*height/9500+30)*w.density/55*(rain?1.55:.32)));
+    : Math.round(Math.min(360,Math.round((width*height/9500+30)*100/55*(rain?1.55:.32)))*w.density/50);
   for(let i=0;i<count;i++){
    const {x,y,z,a}=flakes[i],t=time*(.55+z*.75);
    if(rain){
@@ -295,7 +296,9 @@
   updateDrifts();
   doc.style.setProperty('--cap',w.density?Math.min(.95,w.density/85):0);
   doc.toggleAttribute('data-lit',w.density>0);
-  sun.style.opacity=k==='summer'?w.density/100:0;
+  $('#sunControls').hidden=k!=='summer';
+  for(const axis of ['X','Y'])sun.style.setProperty('--sun'+axis,Math.min(100,Math.max(0,+w['sun'+axis]))+'%');
+  sun.style.opacity=k==='summer'?Math.min(1,w.density/50):0;
   $('#weatherBtn').innerHTML=icon(k)+'<span>'+seasons[k]+'</span>';
   $('#weatherInfo').textContent=(w.season==='auto'?'По календарю · ':'Вручную · ')+seasons[k]+(animated()?'':' · Без движения');
   $('#density').disabled=k==='off';
@@ -303,7 +306,7 @@
    b.setAttribute('aria-pressed',String(b.dataset[name]===w[name]));
    if(name==='palette')b.firstChild.style.background=gradient(b.dataset.palette)
   });
-  for(const id of ['light','angle','density']){
+  for(const id of ['light','angle','density','sunX','sunY']){
    const input=$('#'+id);input.value=w[id];input.nextElementSibling.textContent=w[id]+(id==='angle'?'°':'%')
   }
   ;['topColor','endColor'].forEach((id,i)=>{const input=$('#'+id);input.value=colors(w.palette)[i];input.nextElementSibling.textContent=input.value.toUpperCase()});

@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v33';
+const APP_VER='v34';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -137,6 +137,45 @@ function passiveLimit(x){
  return {key,min,name,effect,unit:key===er?'%':''}
 }
 // Сценарии KQM. Профиль сообщает оружие и созвездия, но не ротацию.
+const energyTables={
+ yae_miko:["yae", "", [["Райдэн · C0", 140, 150], ["Райдэн · C1+", 100, 100], ["Фишль · Яэ вне поля · C0", 130, 130], ["Фишль · Яэ вне поля · C1+", 100, 100], ["Фишль · Яэ на поле · C0", 100, 110], ["Фишль · Яэ на поле · C1+", 100, 100], ["Инеффа · Яэ на поле · C0", 160, 160], ["Инеффа · Яэ на поле · C1+", 120, 120]]],
+ sangonomiya_kokomi:["kokomi", "Кокоми на поле.", [["1 Гидро · Без возврата", 195, 245], ["1 Гидро · Янтарь R1", 160, 205], ["1 Гидро · Янтарь R5", 145, 180], ["2 Гидро · Без возврата", 185, 220], ["2 Гидро · Янтарь R1", 150, 170], ["2 Гидро · Янтарь R5", 135, 150], ["2 Гидро с Фуриной · Без возврата", 135, 175], ["2 Гидро с Фуриной · Янтарь R1", 110, 145], ["2 Гидро с Фуриной · Янтарь R5", 100, 130]]],
+ xiao:["xiao", "Фарузан с Фавонием.", [["Сахароза или Сянь Юнь C1+ · Фарузан C6", 100, 100], ["Сахароза или Сянь Юнь C1+ · Фарузан до C6", 120, 130], ["Сахароза или Сянь Юнь C1+ · Без Фарузан", 130, 140]]],
+ venti:["venti", "Поддержка вне поля.", [["1 Анемо · 1 навык", 175, 210], ["1 Анемо · 2 навыка · короткая ротация", 145, 165], ["3 Анемо · 1 навык", 125, 160], ["3 Анемо · 2 навыка · короткая ротация", 110, 135]]],
+ layla:["layla", "Взрыв раз в 20 секунд или реже.", [["1 Крио · До C2", 220, null], ["1 Крио · C2+", 150, 200], ["2 Крио · До C2", 120, 140], ["2 Крио · C2+", 100, 100]]],
+ shenhe:["shenhe", "", [["2 Крио · Фавоний", 165, 175], ["2 Крио · Прочее", 180, 200], ["3 Крио · Фавоний", 145, 155], ["3 Крио · Прочее", 160, 175]]],
+ jean:["jean", "", [["1 Анемо", 160, 200], ["2 Анемо или Райдэн", 140, 160]]],
+ qiqi:["qiqi", "Вблизи вестник стужи регулярно попадает по цели.", [["Сандроне · C0", 240, 285], ["Сандроне · C1+ вблизи", 150, 170], ["Сандроне · C1+ издалека", 190, 220], ["Сандроне и ещё один Крио · C0", 220, 245], ["Сандроне и ещё один Крио · C1+ вблизи", 135, 155], ["Сандроне и ещё один Крио · C1+ издалека", 170, 190]]],
+ thoma:["thoma", "Китаин R3. Один Пиро и два союзника с Фавонием.", [["До C4 · 1 навык", 240, 240], ["До C4 · 2 навыка", 210, 210], ["C4+ · 1 навык", 190, 190], ["C4+ · 2 навыка", 165, 165]]],
+ charlotte:["charlotte", "", [["1 Крио · Янтарь R5", 185, 185], ["1 Крио · Прочее", 230, null], ["2 Крио · Янтарь R5", 160, 160], ["2 Крио · Прочее", 200, 200], ["3 Крио · Янтарь R5", 150, 150], ["3 Крио · Прочее", 180, 180]]],
+ wanderer:["wanderer", "", [["1 Анемо · Каждая ротация", 210, 230], ["1 Анемо · Через одну", 105, 115], ["2 Электро с Фишль · Каждая ротация", 170, 190], ["2 Электро с Фишль · Через одну", 100, 110], ["Фарузан до C6 · Каждая ротация", 180, 220], ["Фарузан до C6 · Через одну", 100, 110], ["Фарузан C6 · Каждая ротация", 115, 135], ["Фарузан C6 · Через одну", 100, 100]]],
+ arataki_itto:["itto", "Одно срабатывание Фавония.", [["2 Гео · Шилонен 2 навыка", 120, 130], ["2 Гео · Шилонен 1 навык", 140, 150], ["2 Гео · Альбедо или Тиори", 135, 145], ["2 Гео · Другие Гео", 150, 160], ["3 Гео · Шилонен 2 навыка", 100, 120], ["3 Гео · Шилонен 1 навык", 120, 130], ["3 Гео · Альбедо или Тиори", 120, 140], ["3 Гео · Другие Гео", 135, 145], ["4 Гео · Альбедо или Тиори", 115, 125], ["4 Гео · Другие Гео", 120, 130]]],
+ chevreuse:["chevreuse", "", [["По готовности", 100, 100], ["Каждая ротация", 175, 205], ["Каждая ротация с Райдэн на поле", 105, 135]]],
+ collei:["collei", "Ротация 20 секунд.", [["Стандарт", 200, 200], ["2 Дендро", 180, 180], ["Лук Фавония", 170, 170]]],
+ emilie:["emilie", "Один Дендро.", [["Каждая ротация · Без возврата", 180, 255], ["Каждая ротация · Элегия Люмидус", 135, 195], ["Через одну · Без возврата", 100, 120], ["Через одну · Элегия Люмидус", 100, 100]]],
+ beidou:["beidou", "", [["1 Электро · Идеальная контратака и нажатие", 185, 250], ["1 Электро · Два нажатия", 220, null], ["Фишль C6 · один Оз · Идеальная контратака и нажатие", 140, 160], ["Фишль C6 · один Оз · Два нажатия", 155, 185], ["Фишль C6 · два Оза · Идеальная контратака и нажатие", 110, 130], ["Фишль C6 · два Оза · Два нажатия", 120, 145]]],
+ diluc:["diluc", "", [["Без Беннета", 120, 130], ["С Беннетом", 100, 115]]],
+ klee:["klee", "", [["2 Пиро · Без Фавония", 125, 140], ["2 Пиро · Фавоний союзника", 110, 130], ["3 Пиро · Без Фавония", 115, 130], ["3 Пиро · Фавоний союзника", 100, 120], ["1 Пиро · Без Фавония", 140, 160], ["1 Пиро · Фавоний союзника", 115, 130]]],
+ clorinde:["clorinde", "Частота взрыва относительно серий навыка.", [["1 Электро · Каждая серия", 200, null], ["1 Электро · Через одну", 110, 130], ["2 Электро · Каждая серия", 120, 140], ["2 Электро · Через одну", 100, 100]]],
+ albedo:["albedo", "", [["2 и более Гео · C0", 120, 140], ["2 и более Гео · C1+", 100, 100], ["1 Гео · C0", 130, 150], ["1 Гео · C1+", 100, 110]]],
+ tighnari:["tighnari", "Одно срабатывание Фавония.", [["2 навыка на взрыв", 100, 110], ["1 навык · один Дендро", 150, 160], ["1 навык · два Дендро", 130, 140]]],
+ kaveh:["kaveh", "Союзник активирует Фавоний один раз.", [["1 Дендро · Прочее", 210, 285], ["1 Дендро · Фавоний", 160, 200], ["2 Дендро · Прочее", 210, 245], ["2 Дендро · Фавоний", 160, 180]]],
+ dori:["dori", "Дори C6 на поле.", [["1 Электро · Фавоний", 160, 180], ["1 Электро · Без Фавония", 190, 220], ["2 Электро · Фавоний", 120, 140], ["2 Электро · Без Фавония", 140, 160]]],
+ arlecchino:["arlecchino", "Для взрыва каждую ротацию. KQM не рекомендует эту цель по умолчанию.", [["1 Пиро", 150, null], ["2 Пиро", 140, 150], ["3 Пиро", 120, 120]]],
+ wriothesley:["wriothesley", "", [["Через одну · 1 Крио", 100, 125], ["Через одну · 2 Крио", 100, 115], ["Через одну · 3 Крио", 100, 100], ["Каждая ротация · 1 Крио", 220, null], ["Каждая ротация · 2 Крио", 150, 180], ["Каждая ротация · 3 Крио", 130, 150]]],
+ ororon:["ororon", "Навыки за один взрыв.", [["1 Электро · 1 навык", 160, 195], ["1 Электро · 2 навыка", 100, 120], ["2 Электро · 1 навык", 100, 120], ["2 Электро · 2 навыка", 100, 100], ["Нёвиллет · 1 навык", 130, 145]]],
+ sigewinne:["sigewinne", "С Фавонием Сиджвин ловит частицы одного срабатывания.", [["3 Гидро · Без возврата", 115, 160], ["3 Гидро · Фавоний", 105, 140], ["2 Гидро · Без возврата", 155, 190], ["2 Гидро · Фавоний", 135, 160], ["1 Гидро и 2 Электро · Без возврата", 145, 195], ["1 Гидро и 2 Электро · Фавоний", 130, 160]]],
+ shikanoin_heizou:["heizou", "Поддержка с быстрым переключением.", [["1 навык · До C4", 200, null], ["1 навык · C4+", 160, 170], ["2 навыка · До C4", 120, 130], ["2 навыка · C4+", 100, 100]]],
+ yanfei:["yanfei", "Пиро ДД.", [["Через одну ротацию · 1 Пиро", 120, 130], ["Через одну ротацию · С Беннетом", 100, 120]]],
+ kujou_sara:["sara", "Взрыв каждую ротацию.", [["3 Электро", 140, 160], ["С Райдэн", 180, 180], ["Заряжен", 200, 200], ["1 Электро", 230, 230]]],
+ razor:["razor", "", [["2 Электро с Фишль", 100, 100], ["2 Электро", 100, 130], ["1 Электро", 140, 180]]],
+ cyno:["cyno", "", [["1 Электро · Громогласный рёв ярости ×4", 140, 160], ["1 Электро · Другой набор", 180, 200], ["Фишль · Громогласный рёв ярости ×4", 100, 110], ["Фишль · Другой набор", 115, 130], ["Куки Синобу · Громогласный рёв ярости ×4", 110, 120], ["Куки Синобу · Другой набор", 125, 140], ["Другой Электро · Громогласный рёв ярости ×4", 120, 140], ["Другой Электро · Другой набор", 140, 160]]],
+ noelle:["noelle", "", [["Без Гео или с Альбедо или Тиори", 200, null], ["Шилонен или Гео Итэр", 115, 135], ["Линнея или Иллуги", 165, 185]]],
+ yun_jin:["yunjin", "", [["Частицы Шилонен · Без Фавония", 160, 200], ["Частицы Шилонен · Фавоний", 135, 165], ["Чжун Ли · 75% попаданий · Без Фавония", 210, 265], ["Чжун Ли · 75% попаданий · Фавоний", 170, 210], ["Другой Гео · Без Фавония", 180, 225], ["Другой Гео · Фавоний", 155, 185], ["1 Гео · Без Фавония", 240, 270], ["1 Гео · Фавоний", 195, 210]]],
+ mika:["mika", "До C4.", [["Диалоги пустынных мудрецов R5", 105, 140], ["Справедливая награда R3", 160, 210], ["Фавоний · 1 срабатывание", 175, 230], ["Другое оружие", 190, 250]]],
+ aloy:["aloy", "", [["1 Крио", 140, 165], ["2 Крио или Венти или Фавоний или Церемониальный лук", 100, 125]]],
+ gaming:["gaming", "Таяние.", [["Николь · До C4", 150, 165], ["Николь · C4+", 115, 130], ["Беннет · До C4", 170, 180], ["Беннет · C4+", 130, 135]]],
+};
 function energyGuide(x,a){
  const slug=x.slug,w=a?.weapon||db.weaponIds?.[a?.weaponId],r=Number(a?.refine),c=a?.rank==null?NaN:Number(a.rank);
  const rows=[];
@@ -287,7 +326,12 @@ function energyGuide(x,a){
    note=['Великолепие лазурного свода R1.','Янтарь R5.','Кодекс Фавония R5 срабатывает на каждом навыке.','Без возврата от оружия.'][i]+' Укажи число навыков Бай Чжу. В соответствующих отрядах учтены Фишль C6 или возврат 22 ед. энергии от Райдэн.';
    break
   }
-  default:return null
+  default:{
+   const preset=energyTables[slug];
+   if(!preset)return null;
+   const [id,note,rows]=preset;
+   return {rows,note,adjust,url:'https://keqingmains.com/q/'+id+'-quickguide/'}
+  }
  }
  const id=({kamisato_ayaka:'ayaka',kaedehara_kazuha:'kazuha',raiden_shogun:'raiden'})[slug]||slug;
  return {rows,note,adjust,url:'https://keqingmains.com/q/'+id+'-quickguide/'}
@@ -672,7 +716,7 @@ function filePanel(){
 function fileInstructions(){
  return '<section class="panel instructions"><h2>Как получить genshin.json</h2>'+
  '<p>Если файл уже есть, сразу выбери его на этом устройстве. Для нового экспорта нужен Chrome или Edge на ПК.</p>'+
- '<div class="row"><a class="btn" href="genshin-export.zip?v=1.1.0" download>Скачать ZIP · 1.1.0</a>'+link(hoyo,'Открыть HoYoLAB')+'</div>'+
+ '<div class="row"><a class="btn" href="genshin-export.zip?v=1.2.0" download>Скачать ZIP · 1.2.0</a>'+link(hoyo,'Открыть HoYoLAB')+'</div>'+
  fold('Установка · один раз','<ol><li>Распакуй ZIP. В адресной строке Chrome открой <code>chrome://extensions</code>, в Edge — <code>edge://extensions</code>.</li><li>Включи режим разработчика → «Загрузить распакованное расширение». Выбери папку с manifest.json.</li></ol>')+
  '<ol><li>Войди в хронику Genshin в HoYoLAB. На этой вкладке открой расширение «AlexTask · Экспорт Genshin».</li>'+
  '<li>Нажми «Получить данные». При нескольких профилях выбери сервер и проверь UID.</li>'+
@@ -1725,6 +1769,37 @@ function events(){
  const done=a.filter(x=>marks['ev'+x.name+x.start]).length;
  return '<div class="line"><b>Календарь · 7 недель</b>'+link('https://gachafans.com/ru/genshin/events','Календарь EU')+'</div>'+tl+'<div class="row">'+['Сейчас','Скоро'].map(k=>button('mode',k,k,k===mode)).join('')+'<span id="completed">'+done+' / '+a.length+'</span><progress id="done" value="'+done+'" max="'+Math.max(1,a.length)+'"></progress></div><div class="eventColumns">'+(a.map(eventCard).join('')||empty)+'</div>'
 }
+function battleRoster(ids){return '<div class="team">'+ids.map(id=>{
+  const x=db.agents.find(t=>t.id===id)||([10000005,10000007].includes(id)?activeForm():null);
+  return x?'<button data-hero="'+esc(x.slug)+'">'+img(x)+esc(x.name)+'</button>':'<small>Герой '+esc(id)+'</small>'
+ }).join('')+'</div>';}
+function battleSeasons(entries,theater){
+ if(!entries?.length)return '<p>'+(!profile?'Подключи профиль.':entries==null?'В снимке нет данных режима.':'Нет записанных боёв за доступные периоды.')+'</p>';
+ const groups=new Map();
+ for(const r of entries){
+  if(!groups.has(r.start))groups.set(r.start,[]);
+  groups.get(r.start).push(r)
+ }
+ return [...groups].sort(([a],[b])=>b-a).map(([start,rows],i)=>{
+  const heading='С '+esc(fmt(start*1000))+' · '+(theater?rows.filter(r=>r.medal).length+' ★ из '+rows.length:'Боёв '+rows.length);
+  return '<details class="item" '+(i?'':'open')+'><summary>'+heading+'</summary><div class="items">'+rows.map(r=>{
+   const name=theater?'Акт '+r.act+(r.medal?' ★':''):esc(r.enemy)+' · '+r.seconds+' с';
+   const mode=theater?'':'<p>'+(r.coop?'Совместно':'Соло')+(r.difficulty?' · Сложность '+r.difficulty:'')+'</p>';
+   return '<article class="item"><b>'+name+'</b>'+mode+battleRoster(r.ids)+'</article>'
+  }).join('')+'</div></details>'
+ }).join('')
+}
+function recurringTeams(){
+ const teams=new Map();
+ for(const a of db.agents)for(const t of a.teams||[]){
+  if(t.length!==4||!t.every(by))continue;
+  const key=t.slice().sort().join(',');
+  if(!teams.has(key))teams.set(key,{t,heroes:new Set()});
+  teams.get(key).heroes.add(a.slug)
+ }
+ const top=[...teams.values()].filter(x=>x.heroes.size>1).sort((a,b)=>b.heroes.size-a.heroes.size).slice(0,6);
+ return top.length?'<h2>Частые отряды в гайдах</h2><div class="items">'+top.map((x,i)=>'<div>'+team(x.t,i)+'<small>В гайдах персонажей · '+x.heroes.size+'</small></div>').join('')+'</div>':''
+}
 function abyssReport(p){
  if(!p?.fights?.length)return '<p>'+(!p?'Для личных боёв подключи профиль.':p.missing?.includes('abyss')||p.fights==null?'В этом импорте нет данных о боях.':'В снимке за этот период нет записанных боёв.')+'</p>';
  const rooms=new Map(),teams=new Map();
@@ -1735,26 +1810,24 @@ function abyssReport(p){
   if(b.stars!=null&&Number.isInteger(+b.stars)&&+b.stars>=0&&+b.stars<=3)room.stars=Math.max(room.stars??0,+b.stars);
   room.sides.set(+b.side,b.ids)
  }
- const roster=ids=>'<div class="team">'+ids.map(id=>{
-  const x=db.agents.find(t=>t.id===id)||([10000005,10000007].includes(id)?activeForm():null);
-  return x?'<button data-hero="'+esc(x.slug)+'">'+img(x)+esc(x.name)+'</button>':'<small>Герой '+esc(id)+'</small>'
- }).join('')+'</div>';
  const blocks=[...rooms.values()].sort((a,b)=>b.floor-a.floor||a.chamber-b.chamber).map(r=>{
   const halves=[...r.sides].sort(([a],[b])=>a-b).map(([side,ids])=>{
    const key=[...ids].sort().join(',');
    if(key){const t=teams.get(key)||{ids,n:0};t.n++;teams.set(key,t)}
-   return '<small>Половина '+side+'</small>'+roster(ids)
+   return '<small>Половина '+side+'</small>'+battleRoster(ids)
   }).join('');
   return '<article class="item"><b>Этаж '+r.floor+' · Зал '+r.chamber+(r.stars==null?'':' · '+r.stars+' ★')+'</b>'+halves+'</article>'
  }).join('');
- return fold('Мои отряды · '+teams.size,[...teams.values()].sort((a,b)=>b.n-a.n).map(t=>'<div class="item"><small>Половин пройдено · '+t.n+'</small>'+roster(t.ids)+'</div>').join(''))+'<div class="items">'+blocks+'</div>'
+ return fold('Мои отряды · '+teams.size,[...teams.values()].sort((a,b)=>b.n-a.n).map(t=>'<div class="item"><small>Половин пройдено · '+t.n+'</small>'+battleRoster(t.ids)+'</div>').join(''))+'<div class="items">'+blocks+'</div>'
 }
 function endgame(){
  const p=profile;
  return '<div class="items">'+['Витая Бездна','Мрачный натиск','Театр'].map(n=>{
   const e=db.events.find(e=>(n==='Театр'?e.name.startsWith('Театр'):e.name===n)&&Date.parse(e.start)<=Date.now()&&Date.parse(e.end)>Date.now());
   return '<article class="item"><h2>'+n+'</h2>'+(e?'<p>До '+fmt(e.end)+'</p>'+(e.gem?row('Камни Истока','до '+e.gem):'')+check(n+e.start,'Пройдено'):'Нет данных о текущем периоде')+'</article>'
- }).join('')+'</div><h2>Мои бои · Витая Бездна</h2>'+(p?.at?'<small>Снимок от '+esc(fmt(p.at))+'</small>':'')+(p?.abyss?row('Этаж',p.abyss):'')+(p?.stars!=null?row('Звёзды',p.stars):'')+(p?.damage?row('Максимальный урон · '+(db.heroIds[p.damage.avatar_id]||''),p.damage.value):'')+abyssReport(p)
+ }).join('')+'</div><h2>Мои бои · Витая Бездна</h2>'+(p?.at?'<small>Снимок от '+esc(fmt(p.at))+'</small>':'')+(p?.abyss?row('Этаж',p.abyss):'')+(p?.stars!=null?row('Звёзды',p.stars):'')+(p?.damage?row('Максимальный урон · '+(db.heroIds[p.damage.avatar_id]||''),p.damage.value):'')+abyssReport(p)+
+ '<h2>Театр воображариум</h2>'+battleSeasons(p?.theater,true)+
+ '<h2>Мрачный натиск</h2>'+battleSeasons(p?.onslaught,false)+recurringTeams()
 }
 function statusText(t){
  if($('#syncStatus'))$('#syncStatus').textContent=t;
