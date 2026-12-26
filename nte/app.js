@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v142';
+const APP_VER = 'v143';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -264,6 +264,7 @@ async function load() {
     .then(x=>{if(x.length!==parts.length||!x[0]?.agents||!x[5]?.map)throw Error('pack');return x})
     .catch(()=>Promise.all(parts.map((part,i)=>grab('nte-'+part+'.json',10000).catch(e=>{if(i<2)throw e;return null}))));
   DB = db; GUIDE = guide;
+  prepareBanDates(GUIDE.banners || []);
   for(const b of GUIDE.banners||[])b.name=unent(b.name); RU = dict; GEAR = gear; I18N = i18n; CITY = city;
   AWK = (awk && awk.awaken) || {};
   SDB = sdb || null;
@@ -282,6 +283,9 @@ async function load() {
   $('ver').textContent = APP_VER;
   $('ver').onclick = showFresh;
   bindTools();
+  const header = document.querySelector('body > .top');
+  const fitTools = () => $('sheet').style.setProperty('--nte-header',Math.ceil(header.getBoundingClientRect().bottom+10)+'px');
+  if (header && window.ResizeObserver) new ResizeObserver(fitTools).observe(header);
   instBind();
   $('cloudBtn').classList.toggle('on', !!syncCfg().np);
   $('toolsBtn').classList.toggle('on', !!syncCfg().np);
@@ -508,8 +512,8 @@ function todayHtml() {
 
   // баннеры, которые вот-вот кончатся
   ((GUIDE && GUIDE.banners) || []).forEach(b => {
-    if (!b.to || !/current|сейчас/i.test(b.key + ' ' + b.group)) return;
-    const д = дней(b.to);
+    if (!b.to || bannerPhase(b) !== 'live') return;
+    const д = Math.floor((b.ends-Date.now())/86400000);
     if (!isFinite(д) || д < 0 || д > 10) return;
     const кто = b.slug ? (agentBy(b.slug) || {}).ru : banName(b);
     пункты.push({ д: д, html: карточка(д <= 3 ? 'hot' : '',
@@ -572,21 +576,21 @@ function drawEspers() {
   const roles = [...new Set(DB.agents.map(a => a.role).filter(Boolean))];
   const tiers = TIERS.filter(t => DB.agents.some(a => a.tier === t));
   const list = espersShown();
+  $('esperCount').textContent = list.length === DB.agents.length ? list.length : list.length + ' из ' + DB.agents.length;
   $('filters').innerHTML =
     fgroup('стихия', 'el', els, elIcon, EL_RU) +
     fgroup('роль', 'role', roles, roleIcon, ROLE_RU) +
-    fgroup('тир', 'tier', tiers, null, null) +
-    '<span class="fcnt">' + list.length + ' из ' + DB.agents.length + '</span>';
+    fgroup('тир', 'tier', tiers, null, null);
   bindFilters();
   const сегодня = todayHtml();
   $('body').innerHTML = (сегодня || '') + (list.length ?
-    '<div class="cap"><b>Эсперы</b><span></span><em>' + list.length + '</em></div>' +
-    '<div class="grid">' + list.map(a =>
+    '<div class="grid">' + list.map((a,i) =>
     '<div class="card" data-slug="' + a.slug + '" style="' + elStyle(a.el) + ';' +
       tierStyle(a.tier) + '">' +
       '<div class="card-p">' +
         // плитка F — арт в полный рост (img/art), как в черновике; портрет остаётся в карточке
-        '<img src="' + artOf(a) + '" alt="' + esc(a.ru) + '" loading="lazy">' +
+        '<img src="' + artOf(a) + '" alt="' + esc(a.ru) + '" decoding="async" ' +
+          (i < 4 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"') + '>' +
         (a.tier ? '<span class="card-t">' + esc(a.tier) + '</span>' : '') +
         '<span class="card-e">' +
           (a.el ? '<img src="' + elIcon(a.el) + '" title="' + esc(EL_RU[a.el] || a.el) + '" alt="">' : '') +
@@ -1392,7 +1396,25 @@ function bannerArt(a) {
   }
   return artOf(a);
 }
+// В файле сохранены подписи на дату сборки. Границы и для таймеров, и для групп — UTC.
+function prepareBanDates(list) {
+  for (const b of list) {
+    b.starts = Date.parse(b.from) || 0;
+    b.ends = Date.parse(b.to) || 0;
+    // Дата окончания включительна, кроме стыка двух фаз в один день.
+    if (b.ends && /^\d{4}-\d{2}-\d{2}$/.test(b.to) &&
+        !list.some(x => x.kind === b.kind && x.from === b.to && b.from !== b.to)) b.ends += 86400000;
+  }
+}
+function bannerPhase(b, now = Date.now()) {
+  if (b.ends && now >= b.ends) return 'past';
+  if (b.starts && now < b.starts) return 'next';
+  return b.starts && b.ends ? 'live' : 'unknown';
+}
+let nextBanChange = Infinity;
 function drawBanners() {
+  const now = Date.now();
+  nextBanChange = Math.min(Infinity, ...(GUIDE.banners || []).flatMap(b => [b.starts,b.ends]).filter(t => t > now));
   const list = (GUIDE.banners || []).filter(b => {
     const q = state.q.trim().toLowerCase();
     return !q || (b.name + ' ' + b.patch).toLowerCase().indexOf(q) >= 0;
@@ -1423,11 +1445,21 @@ function drawBanners() {
   }
   const groups = [];
   list.forEach(b => {
-    let g = groups.filter(x => x.name === b.group)[0];
-    if (!g) { g = { name: b.group, items: [] }; groups.push(g); }
+    const phase = bannerPhase(b,now);
+    const weapon = b.kind === 'arc';
+    const name = {
+      live: weapon ? 'Оружие — идёт сейчас' : 'Идут сейчас',
+      next: weapon ? 'Следующее оружие' : 'Следующие эсперы',
+      unknown: 'Объявленные', past: 'Завершённые'
+    }[phase];
+    let g = groups.find(x => x.name === name);
+    if (!g) {
+      g = { name, items: [], rank:['live','next','unknown','past'].indexOf(phase)*2+Number(weapon) };
+      groups.push(g);
+    }
     g.items.push(b);
   });
-  // «идёт сейчас» — если в подборке так и написано; красим зелёным
+  groups.sort((a,b) => a.rank-b.rank);
   const isLive = g => /current|ид[уё]т сейчас/i.test(g.name || '');
   $('body').innerHTML = groups.map(g =>
     '<div class="bgrp">' +
@@ -1437,7 +1469,7 @@ function drawBanners() {
         const a = DB.agents.filter(x => x.slug === b.slug)[0];
         // плашка красится цветом стихии: у эспера своей, у оружия — того,
         // с кем оно выходит
-        const own = a || banOwner(b, list);
+        const own = a || banOwner(b, GUIDE.banners);
         // у оружия своего слага нет — ищем иконку по названию в игровой базе
         const pic = a ? portrait(a) : arcPic(b.name);
         const go = a ? ' data-ban-slug="' + esc(a.slug) + '"'
@@ -1652,7 +1684,7 @@ async function evRefresh(force) {
 // уже нарисованных карточек, чтобы не перерисовывать вкладку.
 let banTimer = null;
 function banClock(b) {
-  const st = Date.parse(b.from), en = Date.parse(b.to);
+  const st = b.starts, en = b.ends;
   if (!st && !en) return '';
   return '<i class="bc-t" data-st="' + (st || 0) + '" data-en="' + (en || 0) + '"></i>';
 }
@@ -1664,14 +1696,13 @@ function hms(ms) {
   return (d ? d + ' ' + plural(d, 'день', 'дня', 'дней') + ' ' : '') + p(h) + ':' + p(m) + ':' + p(ss);
 }
 function banTick() {
+  if (state.tab === 'ban' && Date.now() >= nextBanChange) return drawBanners();
   const els = document.querySelectorAll('.bc-t');
   if (!els.length) { clearInterval(banTimer); banTimer = null; return; }
   const now = Date.now();
   els.forEach(el => {
     const st = +el.dataset.st, en = +el.dataset.en;
-    // Конец дан датой без времени — это полночь, то есть баннер живёт
-    // весь последний день; поэтому к нему прибавляем сутки.
-    const end = en ? en + 86400000 : 0;
+    const end = en;
     if (st && now < st) { el.className = 'bc-t soon'; el.textContent = 'старт через ' + hms(st - now); }
     else if (end && now < end) { el.className = 'bc-t'; el.textContent = 'осталось ' + hms(end - now); }
     else if (end) { el.className = 'bc-t done'; el.textContent = 'завершён'; }
@@ -1711,7 +1742,7 @@ function banDates(b) {
 // Сколько осталось — словами. Нужно там, где нет бегущего отсчёта: в карточке
 // эспера на вкладке «Сейчас».
 function banLeft(b) {
-  const end = Date.parse(b && b.to), now = Date.now();
+  const end = b && b.ends, now = Date.now();
   if (!end || end <= now) return '';
   const days = Math.ceil((end - now) / 86400000);
   if (days > 60) return '';
@@ -3212,6 +3243,7 @@ function drawMap() {
   if(!localStorage.getItem('nte-map-off')){
     cats.forEach(c=>{if(c.g!=='tp')off[c.name]=1});mapOffSave(off)
   }
+  const filterOpen=$('toggleMapFilters')?.getAttribute('aria-expanded') === 'true';
   const oldView=$('mapWrap')?{...mapView}:null;
   route=[];
   const shown = all.filter(p => (onlyPins?!!pinNotes[p.id]:q||!off[p.t || 'без названия']) &&
@@ -3259,7 +3291,8 @@ function drawMap() {
   // подложку рисует mapTilesSwap: уровень зависит от текущего масштаба
   $('body').innerHTML =
     '<div class="maprow">' +
-      '<aside class="mapside"><div class="ax"><div class="rowx"><select id="resourcePick" style="width:100%" aria-label="Ресурс для маршрута"><option value="">По отмеченным категориям</option>'+cats.filter(c=>c.n>1).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'ru')).map(c=>'<option value="'+esc(c.name)+'">'+esc(c.name)+' · '+c.n+'</option>').join('')+'</select><button id="routeGo">Построить маршрут</button><button id="pinGo">'+(editPin?'Выбери точку':'Заметка')+'</button><button id="pinOnly">'+(onlyPins?'Все точки':'Избранное · '+Object.keys(pinNotes).length)+'</button></div><small>Выбери ресурс и нажми «Построить маршрут». До 12 точек по прямой от центра.</small><details><summary>Прогресс зон StarDB</summary><div id="regStats">'+regionStats()+'</div></details></div>' + mapSideHtml(cats, off, cal) + '</aside>' +
+      '<button class="cloudb" id="toggleMapFilters" aria-controls="mapFilters" aria-expanded="false">Фильтр меток</button>' +
+      '<aside class="mapside" id="mapFilters"><div class="ax"><div class="rowx"><select id="resourcePick" style="width:100%" aria-label="Ресурс для маршрута"><option value="">По отмеченным категориям</option>'+cats.filter(c=>c.n>1).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'ru')).map(c=>'<option value="'+esc(c.name)+'">'+esc(c.name)+' · '+c.n+'</option>').join('')+'</select><button id="routeGo">Построить маршрут</button><button id="pinGo">'+(editPin?'Выбери точку':'Заметка')+'</button><button id="pinOnly">'+(onlyPins?'Все точки':'Избранное · '+Object.keys(pinNotes).length)+'</button></div><small>Выбери ресурс и нажми «Построить маршрут». До 12 точек по прямой от центра.</small><details><summary>Прогресс зон StarDB</summary><div id="regStats">'+regionStats()+'</div></details></div>' + mapSideHtml(cats, off, cal) + '</aside>' +
       '<div class="mapwrap" id="mapWrap"><div class="mapin" id="mapIn">' +
         '<div class="maptiles" id="mapTiles" data-lay="0"></div>' +
       '</div>' +
@@ -3274,6 +3307,19 @@ function drawMap() {
     '</div>';
 
   const sidebar=document.querySelector('.mapside');
+  const toggle = $('toggleMapFilters');
+  function setFilters(open) {
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.textContent=open?'Вернуться к карте':'Фильтр меток';
+    sidebar.parentNode.classList.toggle('showFilters',open);
+    if (open) sidebar.scrollTop=mapScroll;
+  }
+  toggle.onclick=()=>{
+    const open=toggle.getAttribute('aria-expanded')==='true';
+    if(open) mapScroll=sidebar.scrollTop;
+    setFilters(!open);
+  };
+  setFilters(filterOpen);
   sidebar.scrollTop=mapScroll;
   $('resourcePick').onchange=e=>{
    const name=e.target.value;if(!name)return;
@@ -3720,13 +3766,12 @@ async function workerVer() {
       const r = await fetch(b + '/api/zzz/ping', { cache: 'no-store' });
       const j = await r.json();
       if (j && j.v) {
-        $('ver').textContent = APP_VER + ' · воркер ' + j.v;
-        $('ver').title = 'версия страницы и версия Cloudflare Worker';
+        $('ver').title = APP_VER + ' · воркер ' + j.v;
         return;
       }
     } catch (e) {}
   }
-  $('ver').textContent = APP_VER + ' · воркер не отвечает';
+  $('ver').title = APP_VER + ' · воркер не отвечает';
 }
 
 // force — обойти кэш воркера. Он держит снимок двенадцать часов, и после
@@ -4346,13 +4391,6 @@ function open(slug) {
           '<h2>' + esc(a.ru) + '<i>' + esc(a.en) + '</i>' +
             '<div class="sh-tags">' + tags + '</div>' +
           '</h2>' +
-          '<div style="margin-left:auto;display:flex;gap:7px;align-items:center">' +
-            '<a class="x" href="https://www.prydwen.gg/neverness-to-everness/characters/' +
-              esc(slug) + '" target="_blank" rel="noopener" ' +
-              'title="Полный гайд по эсперу на prydwen.gg: разбор кита, ротации, расчёты" ' +
-              'style="text-decoration:none">prydwen ↗</a>' +
-            '<button class="x" id="close">✕ закрыть</button>' +
-          '</div>' +
           facts +
         '</div>' +
         '<div class="htabs">' + shown.map(t =>
@@ -4360,12 +4398,19 @@ function open(slug) {
           esc(t[1]) + '</button>').join('') + '</div>' +
         '<div id="shBody">' + shBody(slug, g, a) + '</div>' +
       '</div>' +
-    '</div>';
+    '</div>' +
+    '<div class="esperActions">' +
+            '<a class="x" href="https://www.prydwen.gg/neverness-to-everness/characters/' +
+              esc(slug) + '" target="_blank" rel="noopener" ' +
+              'title="Полный гайд по эсперу на prydwen.gg: разбор кита, ротации, расчёты" ' +
+              'style="text-decoration:none">prydwen ↗</a>' +
+            '<button class="x" id="close">✕ закрыть</button>' +
+          '</div>';
 
   $('sheet').classList.add('on');
   $('sheet').scrollTop = 0;
   document.body.style.overflow = 'hidden';
-  if ($('close')) $('close').onclick = close;
+  $('close').onclick = close;
   bindLooks(a);
   $('sheetIn').querySelectorAll('.htab').forEach(b => b.onclick = () => {
     shTab = b.dataset.h;
@@ -5271,8 +5316,8 @@ function buildHtml(slug, g) {
 }
 function nowHtml(slug, g, a, cap) {
   const bans = (GUIDE.banners || []).filter(b => b.slug === slug);
-  const live = bans.filter(b => /current|сейчас/i.test(b.key + ' ' + b.group))[0];
-  const next = bans.filter(b => b !== live)[0];
+  const live = bans.find(b => bannerPhase(b) === 'live');
+  const next = bans.filter(b => bannerPhase(b) === 'next').sort((a,b) => a.starts-b.starts)[0];
   const inTeams = (GUIDE.teams || []).filter(t => t.slots.some(x => x.indexOf(slug) >= 0));
   const asCore = inTeams.filter(t => (t.slots[0] || []).indexOf(slug) >= 0).length;
   const rat = g.ratings || {};
@@ -5736,6 +5781,8 @@ function колонкаИнструментов(активный) {
   in_.classList.add('tm');
   $('sheet').classList.add('tpage');
   document.body.classList.add('ntepage');
+  const current=nav.querySelector('.on');
+  if(current) nav.scrollLeft=Math.max(0,current.offsetLeft-nav.offsetLeft-16);
   document.body.style.overflow = 'hidden';
   const слот = тело.querySelector('.tmslot');
   if (слот) слот.scrollTop = 0;
@@ -5848,9 +5895,10 @@ function remPlan() {
   const now = Date.now(), out = [];
   const по = {};
   (GUIDE.banners || []).forEach(b => {
-    if (!b.to || !/current|сейчас/i.test(b.key + ' ' + b.group)) return;
+    if (!b.to || bannerPhase(b) !== 'live') return;
     const кто = b.slug ? (agentBy(b.slug) || {}).ru : banName(b);
-    (по[b.to] || (по[b.to] = [])).push(кто || b.name);
+    const lastDay = new Date(b.ends-1).toISOString().slice(0,10);
+    (по[lastDay] || (по[lastDay] = [])).push(кто || b.name);
   });
   Object.keys(по).forEach(to => {
     const конец = Date.parse(to + 'T23:59:59Z');
@@ -6169,8 +6217,8 @@ function pullsHtml() {
   const хватает = есть >= доГаранта;
   // Ближайший срок: до конца текущего баннера эспера
   const live = (GUIDE.banners || []).filter(b =>
-    b.slug && b.to && /current|сейчас/i.test(b.key + ' ' + b.group))[0];
-  const дней = live ? Math.ceil((Date.parse(live.to + 'T23:59:59Z') - Date.now()) / 86400000) : null;
+    b.slug && b.to && (bannerPhase(b) === 'live'))[0];
+  const дней = live ? Math.ceil((live.ends - Date.now()) / 86400000) : null;
   const поле = (k, n, подпись) => '<div><label>' + esc(n) + '</label>' +
     '<input type="number" min="0" step="1" data-pull="' + k + '" value="' + (+c[k] || 0) + '">' +
     (подпись ? '<div class="hint" style="margin:3px 0 0">' + подпись + '</div>' : '') + '</div>';

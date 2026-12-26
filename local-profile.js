@@ -113,11 +113,20 @@
       };
       root.querySelector('h1').append(exit);
     }
-    const files=money ? ['money-app.js?v=10','finance.js?v=2'] : ['todo-app.js?v=11','work.js?v=1'];
-    for (const file of [...files,'menu.js?v=7','install.js?v=3','states.js?v=1','home.js?v=12']) {
+    const files=money ? ['money-app.js?v=10','finance.js?v=3'] : ['todo-app.js?v=12','work.js?v=1'];
+    for (const file of [...files,'menu.js?v=7','install.js?v=3','states.js?v=1','home.js?v=13']) {
       const script=document.createElement('script');
       script.async=false;
       script.src=file;
+      // menu.js создаёт ссылку в приложении. Прямому входу из браузера тоже нужен возврат.
+      if (file.startsWith('menu.js')) script.onload=script.onerror=()=>{
+        if(window.alextaskTitlebar===true) return;
+        const header=root.querySelector(money?'h1':'.topbar');
+        if(!header || header.querySelector('.dz-back')) return;
+        const home=document.createElement('a');
+        home.className='dz-back'; home.href='app.html'; home.textContent='← К разделам';
+        header.prepend(home);
+      };
       if (file===files[0]) script.onerror=()=>notice('Не удалось загрузить раздел. Обнови страницу после восстановления сети.');
       document.body.append(script);
     }

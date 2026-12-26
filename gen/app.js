@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v34';
+const APP_VER='v35';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -710,13 +710,13 @@ function fileWarnings(p){
 }
 function filePanel(){
  return '<section class="panel transfer"><div class="line"><h2>Снимок аккаунта</h2>'+(profile?'<button id="exportFile">Сохранить JSON</button>':'')+'</div>'+
- '<div id="dropArea"><b>Перетащи genshin.json сюда</b><small>Файл с устройства · до 2 МБ</small><button id="import">Выбрать файл</button><input id="file" type="file" accept=".json,application/json" hidden></div>'+
+ '<div id="dropArea"><b>Снимок genshin.json</b><small>Файл с устройства · до 2 МБ</small><button id="import">Выбрать файл</button><input id="file" type="file" accept=".json,application/json" hidden></div>'+
  '<div id="preview"></div><small>Файл обрабатывается на устройстве. Снимок содержит UID и игровой прогресс. Для обновления нужен новый экспорт. Молитвы импортируются отдельно.</small></section>'
 }
 function fileInstructions(){
  return '<section class="panel instructions"><h2>Как получить genshin.json</h2>'+
  '<p>Если файл уже есть, сразу выбери его на этом устройстве. Для нового экспорта нужен Chrome или Edge на ПК.</p>'+
- '<div class="row"><a class="btn" href="genshin-export.zip?v=1.2.0" download>Скачать ZIP · 1.2.0</a>'+link(hoyo,'Открыть HoYoLAB')+'</div>'+
+ '<div class="row"><a class="btn" href="genshin-export.zip?v=1.2.0" download>ZIP для ПК · 1.2.0</a>'+link(hoyo,'Открыть HoYoLAB')+'</div>'+
  fold('Установка · один раз','<ol><li>Распакуй ZIP. В адресной строке Chrome открой <code>chrome://extensions</code>, в Edge — <code>edge://extensions</code>.</li><li>Включи режим разработчика → «Загрузить распакованное расширение». Выбери папку с manifest.json.</li></ol>')+
  '<ol><li>Войди в хронику Genshin в HoYoLAB. На этой вкладке открой расширение «AlexTask · Экспорт Genshin».</li>'+
  '<li>Нажми «Получить данные». При нескольких профилях выбери сервер и проверь UID.</li>'+
@@ -762,9 +762,9 @@ function account(){
  const connected=local||ext;
  const snapshot=p?'<section class="panel"><div class="line"><h2>UID '+esc(p.uid)+'</h2>'+pageBtn('chars')+'</div><p class="dim">'+(p.partial?'Витрина':p.source?'Открытый профиль':'Личный снимок')+' · '+esc(new Date(p.at).toLocaleString('ru-RU'))+'</p>'+coverage(p)+
  row('Ранг приключений',p.level??'—')+row('Достижения',p.achievements??'—')+row('Витая Бездна',p.abyss||'—')+'<button id="forget">Отвязать</button></section>':'';
- const uid='<section class="panel"><h2>Загрузка по UID</h2><p>UID показывает только открытые данные. Enka возвращает персонажей витрины. Для полного состава используй JSON из HoYoLAB. Для витрины добавь героев в профиль игры и включи показ характеристик.</p><div class="row"><input id="uid" aria-label="UID" inputmode="numeric" placeholder="UID" maxlength="10" value="'+esc(p?.uid)+'"><button id="byUid">Открытый профиль</button>'+(connected?'<button id="personalUid">Мой UID</button>':'')+'</div>'+
- (connected?'<p><small>'+(local?'«Мой UID» проверяет локальный файл Загрузки / alextask-collect / genshin.json.':'«Мой UID» запрашивает личный профиль через расширение синхронизации.')+'</small></p><button id="sync">Синхронизировать</button>'+(local?'':'<p><label><input id="genAuto" type="checkbox" '+(read('auto',false)?'checked':'')+'> Повторять каждые 6 часов в Chrome</label></p>'):'<small>Закрытые данные доступны через импорт личного файла.</small>')+'</section>';
- return '<p id="syncStatus" role="status"></p><div class="transferGrid"><div class="stack">'+filePanel()+snapshot+'</div><div class="stack">'+uid+fileInstructions()+'</div></div>'
+ const uid='<section class="panel"><h2>Загрузка по UID</h2><p>Введи UID, чтобы загрузить доступных персонажей. Если хроника недоступна, проверим витрину игры.</p><div class="row"><input id="uid" aria-label="UID" inputmode="numeric" placeholder="UID" maxlength="10" value="'+esc(p?.uid)+'"><button id="byUid">Импортировать</button>'+(connected?'<button id="personalUid">Мой UID</button>':'')+'</div>'+
+ (connected?'<p><small>'+(local?'«Мой UID» проверяет локальный файл Загрузки / alextask-collect / genshin.json.':'«Мой UID» запрашивает личный профиль через расширение синхронизации.')+'</small></p><button id="sync">Синхронизировать</button>'+(local?'':'<p><label><input id="genAuto" type="checkbox" '+(read('auto',false)?'checked':'')+'> Повторять каждые 6 часов в Chrome</label></p>'):'<small>Для полного состава можно выбрать genshin.json с устройства. ZIP нужен только для экспорта на ПК.</small>')+'</section>';
+ return '<p id="syncStatus" role="status"></p><div class="transferGrid"><div class="stack">'+uid+snapshot+'</div><div class="stack">'+filePanel()+fileInstructions()+'</div></div>'
 }
 
 let mapRegion='',forgetMap,warmTimer;
@@ -821,6 +821,13 @@ $('#retryMap').onclick=()=>{mountMap(mapRegion||stage.querySelector('iframe')?.d
 addEventListener('offline',()=>{if(page==='map')mapNotice(true)});
 addEventListener('online',()=>{if(page==='map'){mountMap(mapRegion);mapNotice(false)}});
 
+$('.brand').addEventListener('click',e=>{
+ if(!db||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+ e.preventDefault();go('chars')
+});
+document.addEventListener('keydown',e=>{
+ if(e.target.id==='uid'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();loadUID()}
+});
 function go(k,region=''){if(!Object.hasOwn(pages,k))return;mapRegion=region;discardFile();dlg.close();menu(false);page=k;selection.clear();farmFocus.clear();farmAnchor='';q='';filter='Все';history.replaceState(null,'','#'+k);render();scrollTo(0,0)}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!db||b.closest('#weather'))return;
@@ -992,7 +999,7 @@ function receive(p,manual=false){
  try{save('account',p)}catch{return statusText('Недостаточно места в браузере. Текущий профиль сохранён.')}
  profile=p;
  discardFile();
- let message='Снимок обновлён · Персонажей '+p.list.length;
+ let message=(p.partial?'Загружена только часть персонажей · ':'Снимок обновлён · Персонажей ')+p.list.length;
  const log=[...updates,...hist.filter(h=>!updates.some(r=>r.at===h.at&&r.name===h.name))].slice(0,400);
  try{save('history',log);if(updates.length)message+=' · Изменений у героев '+updates.length}
  catch{message+=' · История не сохранилась'}
@@ -1824,7 +1831,7 @@ function endgame(){
  const p=profile;
  return '<div class="items">'+['Витая Бездна','Мрачный натиск','Театр'].map(n=>{
   const e=db.events.find(e=>(n==='Театр'?e.name.startsWith('Театр'):e.name===n)&&Date.parse(e.start)<=Date.now()&&Date.parse(e.end)>Date.now());
-  return '<article class="item"><h2>'+n+'</h2>'+(e?'<p>До '+fmt(e.end)+'</p>'+(e.gem?row('Камни Истока','до '+e.gem):'')+check(n+e.start,'Пройдено'):'Нет данных о текущем периоде')+'</article>'
+  return '<article class="item"><h2>'+n+'</h2>'+(e?'<p>До '+fmt(e.end)+'</p>'+(e.gem?'<div class="line"><span role="img" aria-label="Камни Истока" title="Камни Истока">'+(icon('Камень Истока',25)||'Камни Истока')+'</span><b>до '+esc(e.gem)+'</b></div>':'')+check(n+e.start,'Пройдено'):'Нет данных о текущем периоде')+'</article>'
  }).join('')+'</div><h2>Мои бои · Витая Бездна</h2>'+(p?.at?'<small>Снимок от '+esc(fmt(p.at))+'</small>':'')+(p?.abyss?row('Этаж',p.abyss):'')+(p?.stars!=null?row('Звёзды',p.stars):'')+(p?.damage?row('Максимальный урон · '+(db.heroIds[p.damage.avatar_id]||''),p.damage.value):'')+abyssReport(p)+
  '<h2>Театр воображариум</h2>'+battleSeasons(p?.theater,true)+
  '<h2>Мрачный натиск</h2>'+battleSeasons(p?.onslaught,false)+recurringTeams()
@@ -1867,9 +1874,14 @@ async function loadUID(){
  if(busy)return;busy=true;updateBar();$('#syncStatus').textContent='Запрашиваю открытую хронику…';
  try{
  const p=await (await fetch(apiRoot+'gen/uid/'+uid,{signal:AbortSignal.timeout(32000)})).json();
- if(p.error)return localUID(uid,p.error+' Для своего аккаунта нажми «Мой UID».');
+ if(p.error||!Array.isArray(p.list)||!p.list.length){
+  const reason=!p.error||/нет открытых героев|закрыт|витрина Enka · 404/i.test(p.error)
+   ? 'Персонажи недоступны. В самой игре открой профиль → редактирование → витрина персонажей. Добавь героев и включи показ характеристик. Настройки HoYoLAB относятся к хронике.'
+   : 'Не удалось получить данные. '+String(p.error).slice(0,120);
+  return localUID(uid,reason+($('#personalUid')?' Для своего профиля попробуй «Мой UID».':' Можно выбрать готовый JSON.'))
+ }
  if(p.uid!==uid)return statusText('Ответ не соответствует UID');
- if(profile?.uid===uid&&!profile.source)return statusText('Доступна личная хроника. Для обновления нажми «Мой UID».');
+ if(profile?.uid===uid&&!profile.source)return statusText('Личный снимок сохранён. '+($('#personalUid')?'Для обновления нажми «Мой UID».':'Для обновления выбери новый JSON.'));
  if(profile?.uid===uid&&!profile.partial&&p.partial)return statusText('Получена только витрина. Полный профиль сохранён.');
  for(const h of p.list)if(!h.name)h.name=db.heroIds[h.id]||'Герой '+h.id;
  receive(p,true)

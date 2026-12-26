@@ -1006,6 +1006,7 @@
 .branchEditor button{border:0;border-radius:10px;background:#8882;color:inherit;padding:10px 14px;cursor:pointer}
 .branchEditor button[type=submit]{background:#71e1a3;color:#0c2419;font-weight:650}
 body.light .branchEditor{background:white;color:#1b2233}
+.tree .branch-actions{display:contents}
 .tree .citem{gap:3px;min-height:30px}
 .tree button:not(.cbox){border:0;background:transparent;color:inherit;opacity:.72;font-size:16px;min-width:26px;min-height:30px;cursor:pointer}
 .tree button:not(.cbox):hover{opacity:1;color:var(--acc,#49bb84);background:#8882;border-radius:6px}
@@ -1014,8 +1015,36 @@ body.light .branchEditor{background:white;color:#1b2233}
 .tree .cbox{padding:0;cursor:pointer}
 .tree button.addSection{font-size:13px;margin-top:3px}
 @media(max-width:600px){.tree .citem{flex-wrap:wrap}.tree button:not(.cbox){min-width:24px}.tree .ctext{min-width:70px}}
+#aiModal .aihint { opacity:.84; padding:6px 12px; line-height:1.45 }
+#aiModal .aihint a { display:block; color:inherit; padding:6px }
+#aiModal .ai-source { display:block; margin-top:6px; font-size:11px; opacity:.72 }
+html[data-sec="todo"] .footer .dz-life { justify-content:center; margin-bottom:8px; line-height:1.45 }
+@media (max-width:680px) {
+  html[data-sec="todo"] .topbar {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; width:100%;
+    padding:0; border:0; border-radius:0; background:none; box-shadow:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none; overflow:visible
+  }
+  html[data-sec="todo"] .topbar > .dz-back {
+    position:static !important; grid-column:1/-1; justify-self:start;
+    margin:0 !important; min-height:40px
+  }
+  html[data-sec="todo"] .topbar button { width:100%; min-height:42px; margin:0; white-space:normal }
+  .task { flex-wrap:wrap; gap:4px; padding:12px; justify-content:space-between }
+  .task > .body { flex:0 0 100%; order:-1; overflow-wrap:anywhere; margin-bottom:4px }
+  .task > .body .title { line-height:1.45 }
+  .task:not(.editing) > .moves { flex-direction:row; gap:0 }
+  .task > :is(.pin,.arcb,.clr,.del), .task .mv { min-height:36px; min-width:30px; padding:4px }
+  .tree .citem { flex-wrap:wrap; padding:6px 0; gap:4px; border-bottom:1px solid #8883 }
+  .tree .citem .ctext { flex:1 1 calc(100% - 70px); min-width:0; line-height:1.45 }
+  .tree .branch-actions { display:flex; flex-basis:100%; align-items:center; justify-content:flex-end; gap:4px }
+  .tree .branch-actions small { margin-right:auto }
+  .tree .citem button:not(.cbox) { min-width:32px; min-height:34px }
+  .tree .citem .cbox { flex:none; width:23px; height:23px }
+  .task .palette { left:8px; right:auto; max-width:calc(100% - 16px); flex-wrap:wrap }
+}
 </style><link rel="stylesheet" href="focus.css?v=5">
-<link rel="stylesheet" href="weather.css?v=5">
+<link rel="stylesheet" href="weather.css?v=6">
 <link rel="stylesheet" href="disclosure.css?v=2">
 </head>
 <body>
@@ -1161,9 +1190,6 @@ body.light .branchEditor{background:white;color:#1b2233}
 
 
   <div class="footer">
-    <a href="money.html" title="Учёт денег — отдельная страница">💰 деньги</a> ·
-    <a href="zzz.html" title="ZZZ — отдельная страница">⚔️ ZZZ</a> ·
-    <a href="nte/" title="Neverness to Everness — справочник по эсперам">🎴 NTE</a> ·
     <a href="https://t.me/zerowpoint" target="_blank" rel="noopener">автор — @zerowpoint</a>
   </div>
 </div>
@@ -1173,7 +1199,7 @@ body.light .branchEditor{background:white;color:#1b2233}
     <div class="aihead">
       <button id="aiMenu" title="Список чатов">☰</button>
       <span class="aititle"><span class="aittl" id="aiTitle">✨ Новый чат</span></span>
-      <select id="aiModel" title="Модель"></select>
+
       <button id="aiNew" title="Новый чат">＋</button>
       <button id="aiClose" title="Закрыть">✕</button>
     </div>
@@ -1181,13 +1207,16 @@ body.light .branchEditor{background:white;color:#1b2233}
       <div class="aclhead"><b>Чаты</b><span class="sp"></span><button id="aclNew">➕ Новый</button><button id="aclClose">Готово</button></div>
       <div id="aclItems"></div>
     </div>
+    <div id="aiModel" class="aihint">Встроенная модель</div>
     <div id="aiLog" class="ailog"></div>
     <div class="aifoot">
       <button id="aiMic" title="Голосовой ввод">🎤</button>
       <textarea id="aiInput" rows="1" placeholder="Спроси что-нибудь…"></textarea>
       <button id="aiSend" title="Отправить">▶</button>
     </div>
-    <div class="aihint">Бесплатно через Puter.js · текст запроса уходит на серверы Puter</div>
+    <div class="aihint"><span id="aiHint" role="status">Ответы локальной модели. История на этом устройстве.</span>
+      <a href="https://puter.com/" target="_blank" rel="noopener noreferrer">Открыть Puter без передачи переписки ↗</a>
+    </div>
   </div>
 </div>
 
@@ -1311,8 +1340,8 @@ body.light .branchEditor{background:white;color:#1b2233}
 
 <div class="subg" id="sg-ai"><div class="subgcard">
   <h2>✨ ИИ-помощник</h2>
-  <p>Кнопка <b>«✨ ИИ»</b> вверху открывает чат с нейросетью прямо на сайте — спросить, объяснить, написать текст. Бесплатно (через Puter.js); при первом запросе может попросить вход в бесплатный аккаунт Puter.</p>
-  <p>Можно вести <b>несколько чатов</b> (☰ — список, ＋ — новый), у каждого своя тема. Название придумывается само, можно переименовать (✎). Есть выбор модели, голосовой ввод 🎤 и копирование ответов. Чаты синхронизируются между устройствами под одним аккаунтом Puter.</p>
+  <p>Кнопка <b>«✨ ИИ»</b> открывает чат с локальной моделью, если она установлена и доступна в браузере. История хранится на этом устройстве. Ссылка на Puter открывается отдельно без передачи переписки.</p>
+  <p>Можно вести <b>несколько чатов</b> (☰ — список, ＋ — новый). Название можно изменить вручную (✎). Есть голосовой ввод и копирование ответов.</p>
   <button class="subgback">← Назад к разделам</button>
 </div></div>
 
@@ -1340,6 +1369,6 @@ body.light .branchEditor{background:white;color:#1b2233}
 
 <script src="sync-storage.js?v=1" defer></script>
 <script src="inbox-binding.js?v=3" defer></script>
-<script src="local-profile.js?v=2" defer></script>
+<script src="local-profile.js?v=3" defer></script>
 </body>
 </html>

@@ -81,7 +81,7 @@ html[data-sec="zzz"][data-weather=winter] .top :is(.logo,#menuBtn)::after{
 }
 @media(max-width:760px){
  #weather{max-height:calc(100dvh - 30px)}
- html[data-sec="zzz"][data-weather] .top .logo{flex-basis:0!important}
+ html[data-sec="zzz"][data-weather] .top .logo{flex-basis:100%!important}
 }
 @media(max-width:380px){
  html[data-sec="zzz"][data-weather] .top .logo #appVer{display:none}
@@ -166,3 +166,16 @@ html[data-weather=rain][data-lit] :is(#weatherBtn,#toolsBtn){
  background-image:linear-gradient(166deg,#c1edff29,transparent 48%,#94d9ff14);
  border-top-color:#caefff63
 }
+
+html[data-sec] nav.ax-game-links{display:flex;flex-flow:row wrap;justify-content:center;align-items:center;gap:4px 20px;position:static;background:none;padding:14px 0 calc(12px + env(safe-area-inset-bottom));width:100%;margin:0 auto}
+html[data-sec] nav.ax-game-links a{display:inline-flex;align-items:center;color:#a6afbf;font:500 13px/1.3 var(--dz-sys,system-ui);min-height:44px;text-decoration:none}
+html[data-sec] nav.ax-game-links a:is(:hover,:focus-visible){color:white;text-decoration:underline}
+html[data-sec=gen] body[data-page=map] nav.ax-game-links{display:none}
+#sheet-in .ax-card-actions{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:10px;z-index:5;background:#141914f5;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-radius:16px}
+#sheet-in .ax-card-actions .hint{margin:0;overflow-wrap:anywhere}
+#sheet-in .ax-card-actions .x{position:static;flex:none;min-height:44px}
+
+html[data-sec=ef] #sheet #sheet-in:has(>.ax-card-actions){display:flex;flex-direction:column;max-height:100%;overflow:hidden;padding-bottom:0}
+#sheet #sheet-in:has(>.ax-card-actions)>.card{min-height:0;overflow:auto;overscroll-behavior:contain}
+#sheet-in .ax-card-actions{flex:none}
+

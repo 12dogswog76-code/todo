@@ -400,9 +400,11 @@ function branchList(t) {
     if(c.note){const n=document.createElement('small');n.textContent=c.note;text.appendChild(n)}
     text.onclick=e=>{if(!e.target.closest('a'))branchEditor(t,i,true)};
     row.appendChild(text);
-    if(has){const count=document.createElement('small');count.textContent=a.slice(i+1,end).filter(x=>x.d).length+'/'+(end-i-1);row.appendChild(count)}
-    button(row,'+','Добавить подпункты',()=>branchEditor(t,i));
-    button(row,'✎','Изменить пункт',()=>branchEditor(t,i,true));
+    const actions = document.createElement('span');
+    actions.className='branch-actions'; row.appendChild(actions);
+    if(has){const count=document.createElement('small');count.textContent=a.slice(i+1,end).filter(x=>x.d).length+'/'+(end-i-1);actions.appendChild(count)}
+    button(actions,'+','Добавить подпункты',()=>branchEditor(t,i));
+    button(actions,'✎','Изменить пункт',()=>branchEditor(t,i,true));
     function remove(promote){
       if(!promote && has && !confirm('Удалить «'+c.t+'» вместе с подпунктами ('+(end-i-1)+')?'))return;
       if(promote) tasks.push({id:Date.now(),title:c.t,note:c.note,checks:a.slice(i+1,end).map(x=>({...x,depth:x.depth-level-1})),cat:t.cat,sub:t.sub,done:false,created:Date.now(),mod:Date.now(),pos:Math.min(0,...tasks.map(x=>x.pos||0))-1});
@@ -412,8 +414,8 @@ function branchList(t) {
       commit();
       if(!promote){const stamp=t.mod;showUndo('Удалён пункт',()=>{if(t.mod===stamp){t.checks=old;commit()}})}
     }
-    button(row,'↗','Сделать отдельной задачей',()=>remove(true));
-    button(row,'×','Удалить пункт',()=>remove(false));
+    button(actions,'↗','Сделать отдельной задачей',()=>remove(true));
+    button(actions,'×','Удалить пункт',()=>remove(false));
     wrap.appendChild(row);
     if(has&&c.fold&&!$('searchInput').value.trim())i=end-1;
   }
@@ -2625,15 +2627,8 @@ setInterval(() => {
   if (sync && !document.hidden && !document.querySelector('.editInput')) cloudPull();
 }, 25000);
 
-/* --- ИИ-помощник (Puter.js, без ключа) --- мульти-чаты --- */
+/* ИИ-помощник. Не загружаем внешний SDK в origin с личными данными. */
 (function () {
-  const MODELS = [
-    ['gpt-5-nano', '⚡ Быстрая'],
-    ['gpt-5-mini', '⚖ Сбаланс'],
-    ['gpt-5.4', '🧠 Умная'],
-    ['gpt-4o-mini', '🤖 GPT-4o mini']
-  ];
-  const AI_KV = 'alextask_chat';
   let aiChats = null;
   try { aiChats = JSON.parse(localStorage.getItem(LS + '_aiChats')); } catch (e) {}
   if (!Array.isArray(aiChats)) {
@@ -2644,8 +2639,7 @@ setInterval(() => {
   }
   let aiCur = localStorage.getItem(LS + '_aiCur') || (aiChats[0] && aiChats[0].id) || null;
   let aiTs = parseInt(localStorage.getItem(LS + '_aiTs') || '0', 10);
-  let aiModel = localStorage.getItem(LS + '_aiModel') || 'gpt-5-nano';
-  let puterLoading = null, busy = false;
+  let busy = false;
 
   function newChatObj() { return { id: 'c' + Date.now() + Math.floor(Math.random() * 1000), title: '', msgs: [], ts: Date.now() }; }
   function curChat() {
@@ -2654,24 +2648,45 @@ setInterval(() => {
     return c;
   }
 
-  function loadPuter() {
-    if (window.puter) return Promise.resolve();
-    if (puterLoading) return puterLoading;
-    puterLoading = new Promise((res, rej) => {
-      const sc = document.createElement('script');
-      sc.src = 'https://js.puter.com/v2/';
-      sc.onload = res;
-      sc.onerror = () => { puterLoading = null; rej(new Error('Не удалось загрузить ИИ-движок (проверь интернет)')); };
-      document.head.appendChild(sc);
-    });
-    return puterLoading;
+  const engine = globalThis.LanguageModel;
+  const modelLabel = $('aiModel'), hint = $('aiHint');
+  function modelInfo(session) {
+    const name = session.modelId || session.model?.id || session.modelName || session.model?.name ||
+      (typeof session.model === 'string' ? session.model : 'Встроенная модель');
+    const version = session.modelVersion || session.model?.version;
+    if (version) return name + ' · ' + version;
+    return name + ' · версия не указана браузером';
   }
-
-  const modelSel = $('aiModel');
-  MODELS.forEach(m => { const o = document.createElement('option'); o.value = m[0]; o.textContent = m[1]; modelSel.appendChild(o); });
-  if (!MODELS.some(m => m[0] === aiModel)) aiModel = 'gpt-5-nano';
-  modelSel.value = aiModel;
-  modelSel.onchange = () => { aiModel = modelSel.value; localStorage.setItem(LS + '_aiModel', aiModel); };
+  async function checkModel() {
+    const state = await engine?.availability?.();
+    if (state === 'available' && typeof engine.create === 'function') return true;
+    modelLabel.textContent = 'Модель недоступна';
+    hint.textContent = state === 'downloadable' || state === 'downloading'
+      ? 'Модель ещё не установлена в браузере. Автозагрузка отключена.'
+      : 'Этот браузер не предоставляет локальную модель. Можно открыть Puter отдельно.';
+    return false;
+  }
+  async function localAnswer(chat, text) {
+    const initialPrompts = [];
+    // Недавние завершённые пары, без отправки других чатов или задач.
+    for (let i=chat.msgs.length-1, budget=6000; i>0 && initialPrompts.length<12; i--) {
+      const a=chat.msgs[i], q=chat.msgs[i-1];
+      if (q.role!=='user' || a.role!=='assistant') continue;
+      budget-=q.content.length+a.content.length;
+      if (budget<0) break;
+      initialPrompts.unshift({role:'user',content:q.content},{role:'assistant',content:a.content});
+      i--;
+    }
+    const signal=AbortSignal.timeout(90000);
+    const session=await engine.create({initialPrompts,signal});
+    try {
+      const model=modelInfo(session);
+      modelLabel.textContent=model;
+      const content=await session.prompt(text,{signal});
+      if(typeof content!=='string' || !content.trim()) throw new Error('Empty answer');
+      return {role:'assistant',content,model};
+    } finally { session.destroy?.(); }
+  }
 
   function saveLocal() {
     try {
@@ -2680,60 +2695,16 @@ setInterval(() => {
       localStorage.setItem(LS + '_aiTs', String(aiTs));
     } catch (e) {}
   }
-  function persist() { aiTs = Date.now(); const c = curChat(); c.ts = aiTs; saveLocal(); aiPush(); }
-  function touch(c) { aiTs = Date.now(); c.ts = aiTs; saveLocal(); aiPush(); }
-  async function genTitle(chat) {
-    try {
-      const first = chat.msgs.find(m => m.role === 'user');
-      if (!first || chat.titleManual) return;
-      const r = await puter.ai.chat(
-        [{ role: 'user', content: 'Придумай очень короткое название (2–4 слова, на языке сообщения, без кавычек и точки в конце) для диалога, который начинается так:\n\n' + first.content.slice(0, 300) }],
-        { model: 'gpt-5-nano' }
-      );
-      let t = (r && r.message && r.message.content) || (r && r.text) || (typeof r === 'string' ? r : '');
-      t = (t || '').trim().replace(/^["'«»\s]+/, '').replace(/["'«».\s]+$/, '').slice(0, 42);
-      if (t && !chat.titleManual) { chat.title = t; touch(chat); renderAi(); renderList(); }
-    } catch (e) {}
-  }
-
-  async function signedIn() {
-    try { if (window.puter && puter.auth && puter.auth.isSignedIn) return await puter.auth.isSignedIn(); } catch (e) {}
-    return false;
-  }
-  async function aiPush() {
-    try {
-      if (!window.puter || !puter.kv) return;
-      if (!(await signedIn())) return;
-      await puter.kv.set(AI_KV, JSON.stringify({ ts: aiTs, chats: aiChats.slice(0, 40).map(c => ({ id: c.id, title: c.title, titleManual: c.titleManual, ts: c.ts, msgs: (c.msgs || []).slice(-60) })) }));
-    } catch (e) {}
-  }
-  function mergeChats(localArr, cloudArr) {
-    const map = {};
-    localArr.forEach(c => { map[c.id] = c; });
-    cloudArr.forEach(c => { const e = map[c.id]; if (!e || (c.ts || 0) > (e.ts || 0)) map[c.id] = c; });
-    return Object.keys(map).map(k => map[k]).sort((a, b) => (b.ts || 0) - (a.ts || 0));
-  }
-  async function aiPull() {
-    try {
-      await loadPuter();
-      if (!(await signedIn())) return;
-      const raw = await puter.kv.get(AI_KV);
-      if (!raw) return;
-      const obj = JSON.parse(raw);
-      if (obj && Array.isArray(obj.chats)) {
-        aiChats = mergeChats(aiChats, obj.chats);
-        if (!aiChats.find(x => x.id === aiCur)) aiCur = (aiChats[0] && aiChats[0].id) || null;
-        aiTs = Math.max(aiTs, obj.ts || 0);
-        saveLocal(); renderAi(); renderList();
-      }
-    } catch (e) {}
-  }
-
+  function touch(c) { aiTs = Date.now(); c.ts = aiTs; saveLocal(); }
   function bubbleEl(m) {
     const b = document.createElement('div');
     b.className = 'aimsg ' + (m.role === 'user' ? 'u' : 'a');
     b.textContent = m.content;
     if (m.role !== 'user') {
+      if (m.model) {
+        const source=document.createElement('small'); source.className='ai-source';
+        source.textContent=m.model; b.appendChild(source);
+      }
       const cp = document.createElement('button'); cp.className = 'aicopy'; cp.textContent = '⧉ копия';
       cp.onclick = () => { if (navigator.clipboard) navigator.clipboard.writeText(m.content); cp.textContent = '✓'; setTimeout(() => cp.textContent = '⧉ копия', 1200); };
       b.appendChild(cp);
@@ -2756,7 +2727,7 @@ setInterval(() => {
     const msgs = curChat().msgs;
     if (!msgs.length) {
       const e = document.createElement('div'); e.className = 'aiempty';
-      e.textContent = 'Задай вопрос ИИ. ☰ — список чатов, ＋ — новый чат. Можно надиктовать голосом 🎤, ответы копируются. Чаты синхронизируются между устройствами (один аккаунт Puter).';
+      e.textContent = 'Задай вопрос ИИ. ☰ — список чатов, ＋ — новый чат. Можно надиктовать голосом 🎤, ответы копируются. История хранится на этом устройстве.';
       log.appendChild(e); return;
     }
     msgs.forEach(m => log.appendChild(bubbleEl(m)));
@@ -2788,17 +2759,17 @@ setInterval(() => {
   function newChat() {
     const c = curChat();
     if (!c.msgs.length && !c.title) { closeList(); renderAi(); return; } // текущий уже пустой
-    const n = newChatObj(); aiChats.unshift(n); aiCur = n.id; aiTs = Date.now(); saveLocal(); aiPush();
+    const n = newChatObj(); aiChats.unshift(n); aiCur = n.id; aiTs = Date.now(); saveLocal();
     renderAi(); closeList(); setTimeout(() => $('aiInput').focus(), 40);
   }
   function deleteChat(id) {
     aiChats = aiChats.filter(x => x.id !== id);
     if (aiCur === id) aiCur = (aiChats[0] && aiChats[0].id) || null;
     if (!aiChats.length) { const n = newChatObj(); aiChats.push(n); aiCur = n.id; }
-    aiTs = Date.now(); saveLocal(); aiPush(); renderAi(); renderList();
+    aiTs = Date.now(); saveLocal(); renderAi(); renderList();
   }
 
-  function openAi() { $('aiModal').classList.add('open'); document.body.classList.add('aiopen'); renderAi(); aiPull(); setTimeout(() => $('aiInput').focus(), 60); }
+  function openAi() { $('aiModal').classList.add('open'); document.body.classList.add('aiopen'); renderAi(); if (!busy) checkModel().catch(()=>{hint.textContent='Не удалось проверить локальную модель.'}); setTimeout(() => $('aiInput').focus(), 60); }
   function closeAi() { $('aiModal').classList.remove('open'); document.body.classList.remove('aiopen'); closeList(); }
   $('aiBtn').onclick = openAi;
   $('aiClose').onclick = closeAi;
@@ -2816,26 +2787,25 @@ setInterval(() => {
   async function send() {
     const inp = $('aiInput'); const text = inp.value.trim();
     if (!text || busy) return;
-    busy = true; $('aiSend').disabled = true; inp.value = ''; inp.style.height = 'auto';
     const chat = curChat();
-    if (!chat.title) chat.title = text.slice(0, 42);
-    chat.msgs.push({ role: 'user', content: text }); persist(); renderAi();
-    const log = $('aiLog');
-    const bubble = document.createElement('div'); bubble.className = 'aimsg a'; bubble.textContent = '…';
-    log.appendChild(bubble); log.scrollTop = log.scrollHeight;
+    busy = true; $('aiSend').disabled = true;
     try {
-      await loadPuter();
-      const resp = await puter.ai.chat(chat.msgs.map(m => ({ role: m.role, content: m.content })), { model: aiModel, stream: true });
-      let acc = '';
-      for await (const part of resp) { const t = (part && part.text) || ''; if (t) { acc += t; bubble.textContent = acc; log.scrollTop = log.scrollHeight; } }
-      if (!acc) acc = '(пустой ответ)';
-      chat.msgs.push({ role: 'assistant', content: acc }); persist(); renderAi();
-      if (!chat.titleManual && chat.msgs.filter(m => m.role === 'user').length === 1) genTitle(chat);
+      if (!await checkModel()) return;
+      hint.textContent = 'Готовлю ответ на устройстве…';
+      const reply = await localAnswer(chat,text);
+      if (!alexLocal.current() || !aiChats.includes(chat)) return;
+      if (!chat.title) chat.title = text.slice(0,42);
+      chat.msgs.push({role:'user', content:text},reply);
+      touch(chat);
+      if (inp.value.trim()===text) { inp.value=''; inp.style.height='auto'; }
+      renderAi(); renderList();
+      hint.textContent='История сохранена на устройстве.';
     } catch (err) {
-      bubble.classList.add('aierr');
-      bubble.textContent = '⚠ ' + ((err && err.message) ? err.message : 'Ошибка запроса. Попробуй ещё раз или смени модель.');
+      hint.textContent = err?.name==='TimeoutError' ? 'Модель не ответила вовремя. Повтори запрос.'
+        : 'Не удалось получить ответ от локальной модели. Попробуй новый чат или открой Puter отдельно.';
+    } finally {
+      busy=false; $('aiSend').disabled=false;
     }
-    busy = false; $('aiSend').disabled = false;
   }
   $('aiSend').onclick = send;
   $('aiInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
@@ -3006,7 +2976,7 @@ function focusClose(t, нач) {
   // строка про жизненный цикл — сам выбор сроков теперь в «Настройках»
   const life = document.createElement('div');
   life.className = 'dz-life';
-  side.appendChild(life);
+  wrap.querySelector('.footer').prepend(life);
   h1.after(side);
   wrap.classList.add('dz-two');
 
@@ -3060,10 +3030,9 @@ function focusClose(t, нач) {
   function строкаЦикла() {
     const d = $('lifeDown'), a = $('lifeArc');
     const т = s => s && s.selectedIndex >= 0 ? s.options[s.selectedIndex].text : '—';
-    life.innerHTML = '<b>Сделанное</b><span></span><button type="button" class="ghost">настроить</button>';
+    life.innerHTML = '<b>Сделанное</b><span></span>';
     life.querySelector('span').textContent = 'вниз списка — ' + т(d) + ', в архив — ' + т(a);
   }
-  life.addEventListener('click', e => { if (e.target.closest('button')) window.dzSettings('life'); });
   ['lifeDown', 'lifeArc'].forEach(id => $(id) && $(id).addEventListener('change', строкаЦикла));
 
   window.dzPage = function () {

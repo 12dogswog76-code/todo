@@ -98,3 +98,6 @@ html[data-motion=off] .game-hit :is(.game,.glint,img){transition:none}
 #agendaStatus{color:#c3d6e5;font-size:13px;margin:0 0 10px}
 #homeEvents .event:focus-visible{outline:2px solid var(--mint);outline-offset:-3px}
 @media(max-width:760px){#homeEvents .filters{flex-wrap:wrap}#homeEvents .agenda.compact{max-height:222px}#homeEvents .cap{gap:7px}}
+
+/* Сохраняем верх рисунка при смене пропорций плитки. */
+.game.g1.gt-nte img.bannerHero{width:100%;height:100%;right:0;top:0;object-fit:contain;object-position:center top}

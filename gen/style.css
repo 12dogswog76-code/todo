@@ -445,3 +445,26 @@ body[data-page=chars] :is(header,#layout){max-width:var(--roster-width);margin-i
 .compareHeroes h3 button{margin-left:auto;font-size:18px;padding:4px 10px}
 .sharedCost{padding-bottom:10px;border-bottom:1px solid #ffffff20;margin-bottom:8px}
 .farmRoster>button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #84ecd1}
+
+.genHome{color:var(--dim);font-size:13px;white-space:nowrap;padding:9px 5px}
+@media(max-width:680px){
+ body>header{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:6px;padding:10px 0}
+ body>header .topbar{width:100%;min-width:0;gap:5px;padding:5px 9px;justify-content:flex-start;flex-wrap:wrap}
+ body>header .brand{margin-right:0}
+ body>header .topbar button{padding:6px;font-size:12px;min-width:0}
+ body>header #ver{margin-left:auto;font-size:11px}
+ body>header #urgent{max-width:100%;white-space:normal}
+ body>header .space{display:none}
+ body>header #menu{margin-left:auto}
+ body>header #weatherBtn span{display:none}
+ body>header :is(#back,#menu,.genHome,#mapHelp){font-size:12px;padding:8px 6px}
+ body>header #back{display:none}
+ #syncStatus{overflow-wrap:anywhere}
+ #uid{flex:1 1 124px;min-width:0;max-width:100%}
+}
+
+@media(max-width:360px){
+ body>header .genHome{font-size:0!important}
+ body>header .genHome::before{content:'←';font-size:16px}
+ body>header #urgent{font-size:10px;padding:6px 4px}
+}

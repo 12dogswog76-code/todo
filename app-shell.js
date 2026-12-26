@@ -192,7 +192,10 @@ function состояние() {
 
 swStart();
 const desktopOffline=window.alextaskTitlebar===true&&location.hostname==='alextask.ru';
-if(desktopOffline){
+const androidOffline=/Android/i.test(navigator.userAgent)&&
+ (matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||
+  document.referrer.startsWith('android-app://')||/; wv\)/.test(navigator.userAgent));
+if(desktopOffline||androidOffline){
  $('off').remove();
  function displaySync(state){
   $('state').textContent=(!navigator.onLine?'Нет сети · ':'')+(state||localStorage.getItem('ax-offline-status')||'Проверка офлайн-копии…')
@@ -204,11 +207,16 @@ if(desktopOffline){
    const label=m.error?'Офлайн-копия · повторим позже':m.done===m.total?'Офлайн-копия готова · '+m.total+' файлов':'Офлайн-копия · '+m.done+' / '+m.total;
    displaySync(label);try{localStorage.setItem('ax-offline-status',label)}catch{}
   });
-  const kick=()=>{if(navigator.onLine)navigator.serviceWorker.ready.then(r=>r.active?.postMessage('ax-sync-offline'))};
+  const kick=()=>{
+   if(androidOffline&&(navigator.connection?.saveData||navigator.connection?.type==='cellular')){
+    displaySync('Автозагрузка при подключении к Wi-Fi');return
+   }
+   if(navigator.onLine)navigator.serviceWorker.ready.then(r=>r.active?.postMessage('ax-sync-offline'))};
   navigator.serviceWorker.addEventListener('controllerchange',kick);
   window.addEventListener('online',()=>{displaySync();kick()});
   window.addEventListener('offline',()=>displaySync());
-  setTimeout(kick,1800);
+  if(androidOffline)navigator.connection?.addEventListener('change',kick);
+  setTimeout(kick,androidOffline?5000:1800);
   setInterval(kick,60000)
  }else displaySync('Офлайн-копия недоступна')
 }else{

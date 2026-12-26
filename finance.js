@@ -1,12 +1,6 @@
 (()=>{
-const shield=alexLocal.key('ax-private'),button=document.createElement('button');
-button.className='axbtn';$('topline').before(button);
-function privacy(){
- const hidden=localStorage.getItem(shield)==='1';
- document.body.classList.toggle('ax-private',hidden);button.textContent=hidden?'Показать суммы':'Скрыть суммы';
- for(const x of document.querySelectorAll('body>.wrap>*'))if(x!==button&&x.tagName!=='H1')x.inert=hidden
-}
-button.onclick=()=>{localStorage.setItem(shield,localStorage.getItem(shield)==='1'?'0':'1');privacy()};
+// Удалённый переключатель не должен блокировать действия и суммы старых профилей.
+try { localStorage.removeItem(alexLocal.key('ax-private')); } catch {}
 const box=document.createElement('section');box.className='ax';$('summary').after(box);
 const sum=(a,f)=>a.reduce((s,x)=>s+(+f(x)||0),0),amt=x=>x.amount,r=n=>fmt(n)+' ₽';
 function draw(){
@@ -34,5 +28,5 @@ function games(){
  donate.innerHTML='<a class="tilex" href="zzz.html#pull"><small>ZZZ · текущий год → прогноз</small><b>'+r(spend)+' · '+(count?count+' лимитных круток':'нет истории за год')+'</b><small>По импортированной истории, включая бесплатные крутки.</small></a>'
 }
 new MutationObserver(games).observe($('gmSum'),{childList:true});
-games();draw();privacy()
+games();draw()
 })();

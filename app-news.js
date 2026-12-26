@@ -172,7 +172,12 @@
       // по 8 каналов за запрос — столько воркер берёт за раз
       const имена = [...new Set(пары.map(p => p[1]))];
       const ответы = [];
-      for (let i = 0; i < имена.length; i += 8) ответы.push(...await запрос(имена.slice(i, i + 8), свежее));
+      // Две порции одновременно. Порядок каналов восстанавливаем по имени.
+      for (let i = 0; i < имена.length; i += 16) {
+        const batch=[запрос(имена.slice(i,i+8),свежее)];
+        if(i+8<имена.length)batch.push(запрос(имена.slice(i+8,i+16),свежее));
+        for(const rows of await Promise.all(batch))ответы.push(...rows);
+      }
       const поИмени = {};
       ответы.forEach(o => { поИмени[String(o.ch).toLowerCase()] = o; });
       кеш = { t: Date.now(), list: пары.map(([g, c]) => ({ g, ...(поИмени[c.toLowerCase()] || { ch: c, error: 'нет ответа', posts: [] }) })) };

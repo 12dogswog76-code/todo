@@ -2524,7 +2524,7 @@ html:has(#modal.open),body:has(#modal.open){overflow:hidden;overscroll-behavior:
 <!-- новый облик (редизайн 28.10.2026): последним, перекрывает стили выше -->
 <link rel="stylesheet" href="design.css?v=29">
 <link rel="stylesheet" href="focus.css?v=6">
-<link rel="stylesheet" href="weather.css?v=5">
+<link rel="stylesheet" href="weather.css?v=6">
 <style>
 #adviceBox .adv-card{padding:10px}
 #adviceBox .adv-changes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:7px;align-items:start}
@@ -2542,6 +2542,102 @@ html:has(#modal.open),body:has(#modal.open){overflow:hidden;overscroll-behavior:
 #grid .card .ph>img[data-pic]{will-change:auto;backface-visibility:visible}
 #grid .card .fav{bottom:auto;width:1em;height:1em;line-height:1;text-align:center;padding:0}
 #grid .card .fav:hover{transform:none}
+
+/* Мобильная ревизия. Прокручивается только содержимое карточки. */
+html[data-sec="zzz"] #modal.open #sheet{display:flex;flex-direction:column;min-width:0}
+html[data-sec="zzz"] #modal.open #sheet>.hero{flex:1 1 auto;min-height:0}
+html[data-sec="zzz"] #modal.open #sheet>.foot2{flex:none;position:relative;z-index:5}
+@media(max-width:860px){
+ html[data-sec="zzz"] #modal.open{padding:6px;align-items:center;overflow:hidden;backdrop-filter:none}
+ html[data-sec="zzz"] #modal.open #sheet{min-height:0;height:100%;max-height:100%;border-radius:20px!important}
+ html[data-sec="zzz"] #modal.open #sheet>.hero{display:block;overflow:auto;overscroll-behavior:contain;overflow-anchor:none}
+ html[data-sec="zzz"] #modal #sheet .hero::before{animation:none;filter:none;inset:0;opacity:.32}
+ html[data-sec="zzz"] #sheet .hbody{overflow:visible;padding:10px!important}
+ html[data-sec="zzz"] #modal #sheet .foot2{flex-wrap:wrap;gap:4px;padding:7px 8px max(7px,env(safe-area-inset-bottom))!important}
+ html[data-sec="zzz"] #modal #sheet .foot2>span{display:none}
+ html[data-sec="zzz"] #modal #sheet .foot2 :is(a,button){padding:6px 8px!important;font-size:12px!important;flex:1 0 auto;min-height:34px;text-align:center;justify-content:center}
+ html[data-sec="zzz"] #modal #sheet .foot2 #haveTog{order:5;flex-basis:100%}
+ html[data-sec="zzz"] #menuWrap.page{top:var(--header-end,110px)!important;padding:0 10px 8px!important}
+ html[data-sec="zzz"] #menuWrap .mmbox.open{flex-direction:column;align-items:stretch;min-width:0;max-height:100%}
+ html[data-sec="zzz"] #menuWrap .mmbox.open #menuNav{display:flex!important;position:static;flex-flow:row nowrap;flex:none;width:100%!important;max-width:100%;align-self:stretch;overflow:auto hidden!important;touch-action:pan-x;gap:4px!important;scrollbar-width:thin;padding:4px!important}
+ #menuWrap .mmbox.open #menuNav .mmi{flex:none;white-space:nowrap;min-height:38px}
+ #menuWrap .mmbox.open #menuNav .mmi i{display:none!important}
+ html[data-sec="zzz"] #menuWrap .mmbox.open .mmbody{width:100%;min-width:0;min-height:0;flex:1;height:auto}
+ #menuWrap :is(.mmslot,.mmmain,.td-head,.mt-top,.mt-find,.boo,.boo-grid,.mt-l,.mt-r){min-width:0;max-width:100%}
+ html[data-sec="zzz"] #menuWrap #modBox .mt-top,#menuWrap .td-head{flex-wrap:wrap}
+ html[data-sec="zzz"] #menuWrap #modBox .mod-table, #menuWrap .mod-table tbody{display:block;min-width:0;width:100%}
+ #menuWrap .mod-table tr:first-child{display:none}
+ #menuWrap .mod-table tr[data-id]{display:grid;grid-template-columns:1fr auto;padding:10px 0}
+ html[data-sec="zzz"] #menuWrap #modBox .mod-table td:nth-child(n){width:auto;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:4px 6px!important}
+ #menuWrap .mod-table td:nth-child(n+3){grid-column:1/-1}
+ #menuWrap .mod-table td:nth-child(3)::before{content:"Рекомендации · ";color:var(--acc)}
+ #menuWrap .mod-table td:nth-child(4)::before{content:"Расчёт · ";color:var(--tx)}
+ html[data-sec="zzz"] #menuWrap #modFind{max-width:100%}
+ html[data-sec="zzz"] #menuWrap .eg-cols{display:block;height:auto}
+ html[data-sec="zzz"] #menuWrap .eg-cols :is(.eg-l,.eg-r){max-height:none;overflow:visible}
+ html[data-sec="zzz"] #menuWrap.page :is(#endPanel,#endBox){height:auto}
+ html[data-sec="zzz"] #menuWrap .mt-cols{display:block}
+ #menuWrap .boo-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+ #menuWrap .boo-hd{gap:6px;flex-wrap:wrap}
+ #menuWrap .boo-t{min-width:min(115px,100%)}
+ #menuWrap .boo-t :is(b,i),#menuWrap .boo{white-space:normal;overflow-wrap:anywhere}
+ html[data-sec="zzz"] #sheet .stg{grid-template-columns:minmax(0,1fr)!important}
+ html[data-sec="zzz"] #sheet .stg .st .lab{white-space:normal;overflow:visible;line-height:1.2}
+ #sheet .stg .st .val{white-space:normal;text-align:right}
+ #sheet .stg .diff2{display:block}
+ html[data-sec="zzz"] #sheet .sect h4{display:flex;flex-wrap:wrap;gap:6px}
+ html[data-sec="zzz"] #sheet .sect h4 .tt{margin-right:auto;min-width:0}
+ html[data-sec="zzz"] #sheet .sect h4 .modbadge{margin-left:0;white-space:normal}
+ html[data-sec="zzz"] #sheet :is(.drow,.skl){grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important}
+ html[data-sec="zzz"] #sheet :is(.skb,.mind,.dcard){min-width:0;overflow-wrap:anywhere}
+ html[data-sec="zzz"] #sheet .dcard{padding:6px 4px!important}
+ #sheet .dcard .st2 span{gap:1px;flex-wrap:wrap}
+ #sheet .dcard .st2 em{white-space:nowrap}
+ html[data-sec="zzz"] #sheet :is(div.gset,details.gset>summary){display:flex!important;flex-wrap:wrap;align-items:center;gap:6px}
+ #sheet .gset b{flex:1 1 124px;white-space:normal;overflow-wrap:normal;word-break:normal}
+ #sheet .gset :is(.gs-rec,.gs-more){white-space:nowrap}
+ html[data-sec="zzz"] :is(#sheet,#menuWrap) table.tbl:has(.farm-route),:is(#sheet,#menuWrap) table.tbl:has(.farm-route) tbody{display:block;width:100%;min-width:0}
+ :is(#sheet,#menuWrap) .farm-route{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(118px,100%),1fr));align-items:center}
+ html[data-sec="zzz"] :is(#sheet,#menuWrap) .tbl tr.farm-route td:nth-child(n){width:auto;padding:5px 0;border:none;text-align:left!important;white-space:normal!important}
+ :is(#sheet,#menuWrap) tr.farm-route td:first-child{grid-column:1/-1}
+ :is(#sheet,#menuWrap) tr.farm-route+tr{border-top:1px solid var(--line)}
+}
+@media(max-width:760px){
+ html[data-sec="zzz"] body .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:5px;top:4px}
+ html[data-sec="zzz"] body .top>.logo{order:-2;width:100%;flex:1 0 100%!important;flex-wrap:nowrap;gap:4px;justify-content:space-between;padding:4px 7px;min-width:0}
+ html[data-sec="zzz"] body .top .logo :is(#whoAmI,#batBox,#appVer){gap:4px;padding:4px 6px!important;white-space:nowrap}
+ #whoAmI[hidden],#batBox[hidden]{display:none!important}
+ #whoAmI{min-width:0}
+ #whoAmI b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ #batBox,#cloudDot,#homeBtn{flex:none}
+ #urgentZ:empty{display:none}
+ html[data-sec="zzz"] body .top #menuBtn{padding:0 10px!important;height:38px;font-size:12px!important}
+ html[data-sec="zzz"] body #filters{justify-content:flex-start;text-align:left;gap:6px}
+ #filters .fsep{display:none!important}
+ html[data-sec="zzz"] #filters .ztitle{justify-content:flex-start;flex-wrap:wrap}
+ html[data-sec="zzz"] #menuWrap .td-r:has(.td-w){display:grid;grid-template-columns:44px auto minmax(0,1fr) auto;gap:4px 6px;align-items:center}
+ #menuWrap .td-r:has(.td-w) .td-ic{grid-column:1;grid-row:1/3}
+ #menuWrap .td-r:has(.td-w) .td-t{grid-column:2;grid-row:1}
+ #menuWrap .td-r:has(.td-w)>b:first-of-type{grid-column:3;grid-row:1;overflow-wrap:anywhere}
+ #menuWrap .td-r:has(.td-w) .td-pc{grid-column:4;grid-row:1}
+ #menuWrap .td-r:has(.td-w) .td-w{grid-column:2/-1;grid-row:2;margin:0;padding:0}
+ #menuWrap .td-r:has(.td-w) .td-h{grid-column:2/-1;justify-self:start}
+ html[data-sec="zzz"] :is(#menuWrap,#sheet) .tm-row{display:flex!important;align-items:center;flex-flow:row nowrap;gap:5px!important;padding:7px 4px}
+ :is(#menuWrap,#sheet) .tm-row .tm-ags{order:1;flex:0 0 auto;gap:4px!important;flex-wrap:nowrap;justify-content:flex-start}
+ :is(#menuWrap,#sheet) .tm-row .tm-a{flex:none;width:auto}
+ :is(#menuWrap,#sheet) .tm-row .tm-a i{display:none}
+ :is(#menuWrap,#sheet) .tm-row .tm-boo{order:2;flex:1 1 auto;min-width:28px;padding:0;border:0;gap:4px}
+ :is(#menuWrap,#sheet) .tm-row .tm-num{order:3;flex:0 0 auto;margin-left:auto}
+ :is(#menuWrap,#sheet) .tm-row :is(.tm-bic,.tm-ic){width:clamp(23px,7vw,32px)!important;height:auto!important;aspect-ratio:1}
+ #menuWrap .tm-row .tm-boo>span{display:none}
+}
+@media(max-width:410px){
+ #sheet .tm-row .tm-boo>span{display:none}
+ html[data-sec="zzz"] body .top .logo #appVer{display:none}
+}
+@media(max-width:350px){
+ html[data-sec="zzz"] #sheet :is(.drow,.skl){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
 </style></head>
 <body class="zzzPage">
 <div class="bgroll" aria-hidden="true"><div class="bgroll-in">
@@ -2856,7 +2952,7 @@ html:has(#modal.open),body:has(#modal.open){overflow:hidden;overscroll-behavior:
 
   <!-- ссылки на соседние разделы — личные, гостям трекера они ни к чему -->
   <div class="foot" id="foot" style="display:none">
-    <a href="./">задачи</a> · <a href="money.html">деньги</a>
+
   </div>
 </div>
 
@@ -2933,8 +3029,8 @@ html:has(#modal.open),body:has(#modal.open){overflow:hidden;overscroll-behavior:
   </div>
 </div></div>
 
-<script src="zzz-app.js?v=339" defer></script>
-<script src="home.js?v=12" defer></script>
+<script src="zzz-app.js?v=340" defer></script>
+<script src="home.js?v=13" defer></script>
 <script src="focus.js?v=18" defer></script>
 <script src="menu.js?v=7" defer></script>
 <script src="install.js?v=3" defer></script>

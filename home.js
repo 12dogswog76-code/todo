@@ -2,6 +2,31 @@
  const $=s=>document.querySelector(s);
  const doc=document.documentElement,storeKey='ax-weather';
  const section=doc.dataset.sec,home=section==='app';
+ // Общая навигация вне карточек и служебных ссылок.
+ const games={zzz:['Zenless','zzz.html'],nte:['NTE','nte/'],gen:['Genshin','gen/'],ef:['Endfield','ef/']};
+ if(Object.hasOwn(games,section)){
+  const anchor=$(section==='gen'?'#layout':section==='ef'?'#src':'#foot');
+  if(anchor){
+   const links=document.createElement('nav');
+   links.className='ax-game-links';links.setAttribute('aria-label','Другие игры');
+   for(const [id,[name,url]] of Object.entries(games)){
+    if(id===section)continue;
+    const link=document.createElement('a');
+    link.href=(section==='zzz'?'':'../')+url;link.textContent=name;links.append(link)
+   }
+   anchor.after(links)
+  }
+ }
+ if(section==='ef'&&$('#sheet-in')){
+  const sheet=$('#sheet-in');
+  const dock=()=>{
+   const close=sheet.querySelector(':scope > button[data-close]'),info=sheet.querySelector(':scope > .card .card-l > .hint');
+   if(!close||!info)return;
+   const bar=document.createElement('div');bar.className='ax-card-actions';
+   bar.append(info,close);sheet.append(bar)
+  };
+  new MutationObserver(dock).observe(sheet,{childList:true});dock()
+ }
  const portrait={
   gen:['#hero','#hero','open','.hart'],
   zzz:['#modal','#sheet','open','.hart'],
@@ -138,7 +163,7 @@
  let width,height,frame=0,last=0,time=0;
  function size(){
   const box=canvas.getBoundingClientRect();
-  const ratio=Math.min(1.5,devicePixelRatio*box.width/Math.max(1,canvas.clientWidth));width=canvas.clientWidth; height=canvas.clientHeight;
+  const ratio=Math.min(current()==='rain'&&matchMedia('(pointer:coarse)').matches?1:1.5,devicePixelRatio*box.width/Math.max(1,canvas.clientWidth));width=canvas.clientWidth; height=canvas.clientHeight;
   // Масштаб интерфейса ZZZ на широких экранах не должен уменьшать плотность снегопада.
   winterBase=Math.min(440,box.width*box.height/9500+(art?10:30))*(home?2.4:1.6);
   canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);restart()
@@ -204,8 +229,12 @@
    ctx.restore()
   }
  }
+ const coarse=matchMedia('(pointer:coarse)');
+ let scrollUntil=0;
+ if(coarse.matches)document.addEventListener('scroll',()=>{scrollUntil=performance.now()+140},{passive:true,capture:true});
  function tick(stamp){
-  if(stamp-last>=33){time+=Math.min(.08,(stamp-last)/1000);last=stamp;paint()}
+  const limit=coarse.matches&&current()==='rain'?(stamp<scrollUntil?65:40):33;
+  if(stamp-last>=limit){time+=Math.min(.08,(stamp-last)/1000);last=stamp;paint()}
   frame=requestAnimationFrame(tick)
  }
  function restart(){
@@ -306,7 +335,7 @@
 
  function apply(persist=true){
   sound();
-  const k=current();doc.dataset.weather=k;$('#sky').style.background=gradient(w.palette);$('#sky').style.filter='brightness('+w.light+'%)';
+  const k=current(),rainChange=(k==='rain')!==(doc.dataset.weather==='rain');doc.dataset.weather=k;$('#sky').style.background=gradient(w.palette);$('#sky').style.filter='brightness('+w.light+'%)';
   const rgb=colors(w.palette).map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)*w.light/100));
   const brightest=Math.max(...rgb.map(([r,g,b])=>.213*r+.715*g+.072*b));
   $('#sky').style.opacity=Math.min(1,100/Math.max(1,brightest));
@@ -337,7 +366,7 @@
   }
   ;['topColor','endColor'].forEach((id,i)=>{const input=$('#'+id);input.value=colors(w.palette)[i];input.nextElementSibling.textContent=input.value.toUpperCase()});
   if(persist)try{localStorage.setItem(storeKey,JSON.stringify(w))}catch{}
-  restart()
+  if(coarse.matches&&rainChange)size();else restart()
  }
  $('#weather').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;

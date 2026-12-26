@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v339';
+const APP_VER = 'v340';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -1298,7 +1298,7 @@ function batRow(s) {
   else
     за = от(s.dMin, s.dMax) + ' шт за бой · ⚡ ' + цена(1) + ' за 1 шт';
   const надо = s.t === 'drill' || s.t === 'test' ? s.нужно + ' базовых' : s.t === 'exp' ? s.нужно + ' журн. новичка' : s.нужно + ' шт';
-  return '<tr><td>' + esc(s.имя) + '<div class="hint" style="margin:2px 0 0">надо ' + надо + ' · ' + за + ' · бой ⚡ ' + s.c + '</div></td>' +
+  return '<tr class="farm-route"><td>' + esc(s.имя) + '<div class="hint" style="margin:2px 0 0">надо ' + надо + ' · ' + за + ' · бой ⚡ ' + s.c + '</div></td>' +
     '<td style="text-align:right;white-space:nowrap">' + от(s.боиМин, s.боиМакс) + ' ' + plural(s.боиМакс, 'бой', 'боя', 'боёв') + '</td>' +
     '<td style="text-align:right;white-space:nowrap">⚡ ' + (s.охота ? 'до ' + nfmt(s.макс) : (s.мин === s.макс ? nfmt(s.макс) : nfmt(s.мин) + '–' + nfmt(s.макс))) + '</td></tr>';
 }
@@ -2721,7 +2721,7 @@ function planProg(p) {
                                      br: q.br != null ? q.br : 5, phase: q.phase || 1 } });
 }
 
-function openAgent(id) { $('sheet').scrollTop=0; curId = id; curTab = 'now'; haveOpen = null; editing = null; info = null; cbOpen = false; modOpen = false; tgtOpen = false; renderSheet(); }
+function openAgent(id) { ui.d5open = false; delete $('sheet').dataset.agent; $('sheet').scrollTop=0; curId = id; curTab = 'now'; haveOpen = null; editing = null; info = null; cbOpen = false; modOpen = false; tgtOpen = false; renderSheet(); }
 
 // ─────────────── вкладка «Гайд» ───────────────
 // Показываем сборку так, как её даёт prydwen: диапазоны характеристик остаются
@@ -3286,10 +3286,15 @@ const BOO_PROF = { attack:'Attack', stun:'Stun', anomaly:'Anomaly',
 function facKey(s) {
   return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
-function booKey(n){
-  const key=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,'');
-  return Object.keys(RU_BOO).find(k=>key(k)===key(n)||key(RU_BOO[k])===key(n))||n;
+const normalizedBooName = s => String(s || '').toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,'');
+const booNamesByKey = new Map();
+for (const [en,ru] of Object.entries(RU_BOO)) {
+  for (const name of [en,ru]) {
+    const key = normalizedBooName(name);
+    if (!booNamesByKey.has(key)) booNamesByKey.set(key,en);
+  }
 }
+function booKey(n) { return booNamesByKey.get(normalizedBooName(n)) || n; }
 function teamBoo(t){
   const list=GUIDE?.bangboo?.list||[];
   for(const name of (Array.isArray(t.booNames)?t.booNames:[])){
@@ -4247,7 +4252,7 @@ function renderSheet() {
     h += '<div class="mind"><b>M' + (p.mind || 0) + '</b><span>М.Картина</span></div></div></div>';
 
     // ── правки: уровень, ядро и М.Картина нужны редко, прячем под раскрытие ──
-    h += '<div class="sect"><details class="edt"><summary>уровень, ядро, М.Картина</summary>' +
+    h += '<div class="sect"><details class="edt"><summary>Параметры агента</summary>' +
       '<div class="frow" style="margin-top:9px">' +
       'Уровень <select id="fLvl">' + [0,10,20,30,40,50,60].map(v =>
         '<option value="' + v + '"' + (p.lvl === v ? ' selected' : '') + '>' + (v || '—') + '</option>').join('') + '</select>' +
@@ -4286,13 +4291,14 @@ function renderSheet() {
   // С v249 прокручивается не окно, а правая колонка (.hbody): арт стоит на
   // месте. Карточка перерисовывается целиком при каждой правке — сохраняем
   // позицию прокрутки, если это тот же агент, иначе прыгало бы наверх.
-  const былаHb = $('sheet').querySelector('.hbody');
+  const scrollPart = matchMedia('(max-width:860px)').matches ? '.hero' : '.hbody';
+  const былаHb = $('sheet').querySelector(scrollPart);
   const тотЖе = былаHb && $('sheet').dataset.agent === String(curId);
   const прокр = тотЖе ? былаHb.scrollTop : 0;
   $('sheet').innerHTML = h;
   $('sheet').style.setProperty('--el', col); // цвет стихии и низу окна (главная кнопка)
   $('sheet').dataset.agent = String(curId);
-  const новаяHb = $('sheet').querySelector('.hbody');
+  const новаяHb = $('sheet').querySelector(scrollPart);
   if (новаяHb) новаяHb.scrollTop = прокр;
   $('modal').classList.add('open');
   // фон-подложка: ставим первый живой адрес из цепочки, иначе у новых агентов
@@ -4412,10 +4418,11 @@ function bindSheet() {
   });
   const we = $('wEdit');
   if (we) we.onclick = () => {
-    applySheet();
     info = (info && info.kind === 'weapon') ? null : { kind: 'weapon' };
-    editing = null;
-    renderSheet();
+    // Не пересобираем портрет, диски и расчёт замен при просмотре движка.
+    if (editing) { applySheet(); editing = null; renderSheet(); return; }
+    $('infoD')?.replaceChildren();
+    if (info) openInfo('weapon'); else $('infoW').replaceChildren();
   };
   document.querySelectorAll('.d5in').forEach(el => {
     el.onclick = e => e.stopPropagation();
@@ -4438,7 +4445,7 @@ function bindSheet() {
   });
   // запоминаем, свернул человек блок или развернул
   document.querySelectorAll('details.d5').forEach(el => el.ontoggle = () => {
-    if (ui.d5open !== el.open) { ui.d5open = el.open; save(); }
+    if (el.isConnected) ui.d5open = el.open;
   });
   document.querySelectorAll('.goalin').forEach(i => i.onchange = () => { applySheet(); renderSheet(); });
   document.querySelectorAll('.curin').forEach(i => i.onchange = () => { applySheet(); renderSheet(); });
@@ -4639,8 +4646,8 @@ function openInfo(kind, slot) {
 
   h += '</div>';
   z.innerHTML = h;
-  $('infoClose').onclick = () => { info = null; renderSheet(); };
-  $('infoEdit').onclick = () => { info = null; editing = { kind: kind, slot: slot }; renderSheet(); };
+  $('infoClose').onclick = () => { info = null; z.replaceChildren(); };
+  $('infoEdit').onclick = () => { applySheet(); info = null; editing = { kind: kind, slot: slot }; openEditor(kind, slot); };
 }
 
 // ── редакторы диска и оружия ──
@@ -6771,7 +6778,15 @@ function menuGo(k) {
   zNavDraw();
 }
 // страницей — из среднего острова шапки; окном — из «☰ Инструменты»
+// Нижняя граница панели зависит от наличия профиля и шрифта Android.
+function measureZHeader() {
+  const header = document.querySelector('.top');
+  if (header) $('menuWrap').style.setProperty('--header-end',Math.ceil(header.getBoundingClientRect().bottom + 8)+'px');
+}
+if (window.ResizeObserver && document.querySelector('.top'))
+  new ResizeObserver(measureZHeader).observe(document.querySelector('.top'));
 function menuOpen(k, страницей=менюСтраницей(k)) {
+  measureZHeader();
   $('menuWrap').classList.add('open');
   $('menuWrap').classList.toggle('page', !!страницей);
   document.body.classList.toggle('zpage', !!страницей);
@@ -8165,8 +8180,10 @@ function booCond(b) {
   return { t: '', k: '' };
 }
 // у скольких твоих составов из эндгейма и карточек срабатывает этот банбу
-function booFit(name) {
-  let n = 0;
+// Считаем все совпадения одним обходом. Счётчик живёт до конца отрисовки,
+// поэтому смена состава и импорт профиля не оставляют устаревшие числа.
+function booFitCounts() {
+  const counts = new Map();
   const seen = {};
   const check = row => {
     const ids=row.ids;
@@ -8175,7 +8192,7 @@ function booFit(name) {
     const key = ids.slice().sort().join(',')+'|'+(row.booNames||[]).join(',');
     if (seen[key]) return;
     seen[key] = 1;
-    if (teamBoo(row).some(x => x.b.n === name)) n++;
+    for (const name of new Set(teamBoo(row).map(x => x.b.n))) counts.set(name, (counts.get(name) || 0) + 1);
   };
   (DB.agents || []).forEach(a => {
     const t = teamsOf(a.id);
@@ -8187,7 +8204,7 @@ function booFit(name) {
   const e = egOf();
   if (e) ['shiyu', 'da'].forEach(k => (e[k] && e[k].stages || []).forEach(
     g => (g.teams || []).forEach(r => check(r))));
-  return n;
+  return counts;
 }
 const BOO_MODES = [
   ['fit',  'Полезные мне'],
@@ -8204,7 +8221,8 @@ function drawBoo() {
     return;
   }
   const mode = BOO_MODES.some(m => m[0] === ui.booMode) ? ui.booMode : 'fit';
-  const rows = list.map(b => ({ b: b, cond: booCond(b), fit: booFit(b.n), have: booHave(b.n) }));
+  const fit = booFitCounts();
+  const rows = list.map(b => ({ b: b, cond: booCond(b), fit: fit.get(b.n) || 0, have: booHave(b.n) }));
   const shown = rows.filter(r => mode === 'all' ? true : mode === 'have' ? r.have : r.fit > 0)
     .sort((x, y) => (y.fit - x.fit) ||
       ((y.b.r === 'S' ? 1 : 0) - (x.b.r === 'S' ? 1 : 0)) ||
@@ -11948,6 +11966,32 @@ function codesMark(code, on) {
   try { localStorage.setItem(CODE_USED, JSON.stringify(u)); } catch (e) {}
 }
 
+const rewardNames = [
+  [/\bPolychromes?\b/gi, 'Полихромы'],
+  [/\bDenn(?:y|ies)\b/gi, 'Денни'],
+  [/\bSenior Investigator(?:['’]s)? Logs?\b/gi, 'Журнал эксперта'],
+  [/\bOfficial Investigator(?:['’]s)? Logs?\b/gi, 'Журнал специалиста'],
+  [/\bTrainee Investigator(?:['’]s)? Logs?\b/gi, 'Журнал новичка'],
+  [/\bW[- ]Engine Energy Modules?\b/gi, 'Энергомодуль амплификатора'],
+  [/\bW[- ]Engine Power Suppl(?:y|ies)\b/gi, 'Источник питания амплификатора'],
+  [/\bW[- ]Engine Batter(?:y|ies)\b/gi, 'Аккумулятор амплификатора'],
+  [/\bCrystallized Plating Agents?\b/gi, 'Кристаллическое покрытие'],
+  [/\bConcentrated Plating Agents?\b/gi, 'Плотное покрытие'],
+  [/\bPlating Agents?\b/gi, 'Покрытие'],
+  [/\bEn-Nas?\b/gi, 'Эн-на'],
+  [/\bEther Batter(?:y|ies)\b/gi, 'Эфирный аккумулятор'],
+  [/\bBoopons?\b/gi, 'Банбулеты'],
+  [/\bEncrypted Master Tapes?\b/gi, 'Шифрокопии'],
+  [/\bMaster Tapes?\b/gi, 'Мастер-копии'],
+  [/\bBangboo System Widgets?\b/gi, 'Виджет системы банбу'],
+  [/\bBangboo Algorithms? Modules?\b/gi, 'Алгоритмический модуль банбу'],
+  [/\bEnergy Transfer Fluids?\b/gi, 'Жидкость для передачи энергии'],
+  [/\bBasic Physical Chips?\b/gi, 'Базовый физический чип'],
+  [/\bOther rewards\b/gi, 'Другие награды']
+];
+function localizedRewards(text) {
+  return rewardNames.reduce((line,[pattern,ru]) => line.replace(pattern,ru),String(text || ''));
+}
 function codesHtml() {
   const список = (codesLive && codesLive.list) || [];
   if (!список.length) return '<div class="empty">коды не загрузились</div>';
@@ -11959,7 +12003,7 @@ function codesHtml() {
         (введён ? '✓' : '') + '</button>' +
       '<code class="ccode" data-copy="' + esc(c.code) + '" title="скопировать">' +
         esc(c.code) + '</code>' +
-      '<span class="crew">' + esc(c.rew || '') + '</span>' +
+      '<span class="crew">' + esc(localizedRewards(c.rew)) + '</span>' +
       (c.note ? '<i class="cnote">' + esc(c.note) + '</i>' : '') +
       // официальная страница активации с подставленным кодом: остаётся
       // выбрать сервер и нажать «Активировать»; клик сразу отмечает код
