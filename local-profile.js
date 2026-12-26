@@ -42,12 +42,20 @@
     if (!match || match[1]!==tag) return null;
     const secret=match[2];
     const before=session();
-    const response=await fetch('https://alextask-push.12dogswog76.workers.dev/api/'+section+'/inbox/binding?binding=1',{
+    const base='https://alextask-push.12dogswog76.workers.dev/api/'+section+'/inbox';
+    const options={
       headers:{[money?'X-Money-Key':'X-Inbox-Key']:secret},
       redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(12000)
-    });
+    };
+    let response=await fetch(base+'/binding?binding=1',options);
+    // У прежнего Worker единственная очередь владельца. Проверяем ключ на его штатном GET.
+    const legacy=response.status===404 && !isShared();
+    if (legacy) response=await fetch(base+'?binding=1',options);
     if (!response.ok) return null;
-    const {ok,profile}=await response.json();
+    const result=await response.json();
+    const ok=result?.ok===true;
+    const profile=legacy && !Object.hasOwn(result,'profile') && Array.isArray(result.list)
+      ? 'owner' : result?.profile;
     if (!ok || !valid(profile)) return null;
     function bind() {
       if (before!==session()) return null;

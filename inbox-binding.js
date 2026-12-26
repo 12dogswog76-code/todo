@@ -54,6 +54,9 @@ function inboxBinding(field, tag) {
       return result?.ok && await this.accept(result.profile, key, current) && current();
     },
     async accept(profile, key, current) {
+      // Worker 61 до разделения профилей возвращал только список владельца.
+      if (profile === undefined && !pending && scope?.profile === 'owner' &&
+          read('ax_shared_v1') !== '1' && key === initial) profile = 'owner';
       if (navigator.locks) return navigator.locks.request('alextask-inbox-binding', () => bind(profile, key, current));
       if (!read(marker) && profile !== 'owner') {
         if (pending) alert('Для подключения дополнительного профиля нужен браузер с поддержкой Web Locks.');
