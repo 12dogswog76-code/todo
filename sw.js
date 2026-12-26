@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v90';
+const CACHE = 'moi-dela-v96';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -37,7 +37,7 @@ const ASSETS = ['./', './index.html', './money.html', './zzz.html', './zzz-db.js
                 './zzz-extra.json', './zzz-guide.json', './manifest.json', './icon.svg',
                 './manifest-zzz.json',
                 './todo-app.js', './money-app.js', './zzz-app.js',
-                './app.html', './app-shell.js', './app-news.js', './home.js', './home.css','./weather.css','./disclosure.css','./home-events.json', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
+                './app.html', './app-shell.js', './app-news.js', './inbox-binding.js', './local-profile.js', './sync-storage.js', './home.js', './home.css','./weather.css','./disclosure.css','./home-events.json', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
                 // оболочка: арты плиток и шрифты (берутся из NTE)
                 './img/app/zzz.webp', './img/app/nte.webp', './img/app/ef.webp', './img/app/mark.svg', './img/app/favicon.svg', './img/app/icon.svg', './img/app/icon-192.png',
                 './nte/fonts/oswald-cyr.woff2', './nte/fonts/oswald-latin.woff2',
@@ -141,16 +141,15 @@ self.addEventListener('fetch', e => {
     // тормозит ещё сильнее, и новая версия не доезжает вообще никогда.
     e.respondWith((async () => {
       const net = fetch(e.request).then(r => {
-        if (r && r.ok) {
+        if (r && r.ok && !r.redirected && !url.search &&
+            !/\b(private|no-store)\b/i.test(r.headers.get('Cache-Control') || '')) {
           const copy = r.clone();
           caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
         }
         return r;
       });
-      // ignoreSearch: exe открывает app.html?app=1, а в кэше лежит app.html —
-      // без этого офлайн вместо оболочки показывался бы список дел.
-      const cached = (await caches.match(e.request)) ||
-                     (await caches.match(e.request, { ignoreSearch: true }));
+      // Параметры перехода остаются в адресной строке. Офлайн берём только чистую оболочку.
+      const cached = await caches.match(url.origin + url.pathname);
       if (!cached) {
         // в кэше пусто — ждём сеть до конца, иначе показывать нечего
         // Если сети нет и страницы в кэше ещё не было — отдаём ту оболочку,

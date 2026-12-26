@@ -272,23 +272,14 @@
     <span class="sp"></span>
     <span class="nst" id="nst"></span>
     <button class="chip" id="nRefresh" title="Забрать свежие посты">Обновить</button>
-    <button class="chip" id="nSet" title="Какие каналы читать">Каналы</button>
+    <button class="chip" id="nSet" title="Каналы ленты">Каналы</button>
   </div>
   <div class="chset" id="chset">
-    <div class="r"><label data-g="zzz">ZZZ</label><input data-ch="zzz" placeholder="@канал, @ещё_канал" spellcheck="false"></div>
-    <div class="r"><label data-g="nte">NTE</label><input data-ch="nte" placeholder="@канал" spellcheck="false"></div>
-    <div class="r"><label data-g="ef">Endfield</label><input data-ch="ef" placeholder="@канал" spellcheck="false"></div>
-    <div class="r"><label data-g="x">Ещё</label><input data-ch="x" placeholder="@канал, @ещё_канал — любые открытые" spellcheck="false"></div>
-    <div class="r"><label>Ключ</label><input id="chKey" type="password" placeholder="ключ владельца (NEWS_KEY)" autocomplete="off" spellcheck="false"></div>
-    <div class="row" style="margin-top:12px"><button class="go" id="chSave">Сохранить для всех</button><button id="chCancel">Отмена</button><span class="chmsg" id="chMsg"></span></div>
-    <div class="hint">Список каналов общий: его видит каждый, кто открыл сайт или приложение. Сохранить может только
-      владелец — с ключом, он запоминается в этом окне. Только открытые каналы: у них есть веб-витрина <b>t.me/s/имя</b>.
-      Имя — как в ссылке на канал, можно с @ или целой ссылкой; несколько — через запятую. Пустое поле — стандартный
-      канал игры (@zenlessleak, @MIU_VERSE, @ArknightsEndfieldleaks); «Ещё» — произвольные каналы вне игр, пустым
-      остаётся пустым.
-      Ключ — секрет <b>NEWS_KEY</b> воркера alextask-push в Cloudflare. Старый ключ посмотреть нельзя: если он
-      потерян, задай новый в Cloudflare → Workers &amp; Pages → alextask-push → Settings → Variables and Secrets,
-      а затем вставь его сюда и нажми «Сохранить для всех».</div>
+    <div class="r"><label data-g="zzz">ZZZ</label><input readonly data-ch="zzz" placeholder="@канал, @ещё_канал" spellcheck="false"></div>
+    <div class="r"><label data-g="nte">NTE</label><input readonly data-ch="nte" placeholder="@канал" spellcheck="false"></div>
+    <div class="r"><label data-g="ef">Endfield</label><input readonly data-ch="ef" placeholder="@канал" spellcheck="false"></div>
+    <div class="r"><label data-g="x">Ещё</label><input readonly data-ch="x" placeholder="@канал, @ещё_канал — любые открытые" spellcheck="false"></div>
+    <div class="row" style="margin-top:12px"><button id="chCancel">Закрыть</button></div>
   </div>
   <div class="news" id="news"></div>
   <button class="more" id="nMore" hidden>Показать ещё</button>
@@ -316,14 +307,12 @@
   </details>
 </div>
 <script src="app-shell.js?v=4" defer></script>
-<script src="app-news.js?v=13" defer></script>
+<script src="app-news.js?v=14" defer></script>
 <script src="home.js?v=12" defer></script>
 <script src="focus.js?v=18" defer></script>
 <!-- menu.js здесь ничего не рисует, только запоминает «вошли через оболочку» -
      по этой метке разделы показывают кнопку «← Разделы». -->
 <script src="menu.js?v=7" defer></script>
-<!-- плашка агента обслуживания в шапке — только владельцу -->
-<script src="status.js?v=3" defer></script>
 </body>
 </html>
 

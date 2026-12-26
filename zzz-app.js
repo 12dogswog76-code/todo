@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v338';
+const APP_VER = 'v339';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -6035,8 +6035,10 @@ function isNetErr(e) {
 // Один запрос: сначала напрямую, при сетевой ошибке — через прокси по очереди.
 // Таймаут обязателен: синхронизация запускается сама при открытии страницы, и
 // без него один зависший адрес держит загрузку — со стороны сайт просто «висит».
-async function cloudFetch(url, opt) {
-  const withTimeout = o => Object.assign({}, o || {}, { signal: abortIn(12000) });
+async function cloudFetch(url, opt, current) {
+  const withTimeout = o => Object.assign({}, o || {}, {
+    signal: abortIn(12000), cache:'no-store', redirect:'error', referrerPolicy:'no-referrer'
+  });
   try {
     const r = await fetch(url, withTimeout(opt));
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -6044,6 +6046,7 @@ async function cloudFetch(url, opt) {
   } catch (e) {
     if (!isNetErr(e) && !(e && e.name === 'AbortError')) throw e;
     for (let i = 0; i < CLOUD_PROXY.length; i++) {
+      if (!current()) throw e;
       const via = CLOUD_PROXY[i](url);
       if (!via) continue;                  // для этого хранилища обхода нет
       try {
@@ -6105,8 +6108,8 @@ function cloudHead() {
   return (sync && sync.np) ? { 'Content-Type': 'application/json' }
                            : { 'Content-Type': 'application/json', 'X-Master-Key': sync.key };
 }
-async function cloudPush() {
-  if (!sync) return false;
+async function cloudPush(current) {
+  if (!current()) return false;
   setCloud('cloud-sync', 'отправка…');
   try {
     const body = payload();
@@ -6114,13 +6117,15 @@ async function cloudPush() {
       method: sync.np ? 'POST' : 'PUT',
       headers: cloudHead(),
       body: JSON.stringify(body)
-    });
+    }, current);
+    if (!current()) return false;
     setCloud('cloud-ok', 'синхронизировано ' + new Date().toTimeString().slice(0, 5));
     cloudLog('отправлено в облако: ' + progCount(body.prog) + ' агентов · ' +
              Object.keys(body.boo || {}).length + ' банбу · ' +
              new Date().toTimeString().slice(0, 8));
     return true;
   } catch (e) {
+    if (!current()) return false;
     setCloud('cloud-err', 'нет связи с облаком — сохранено локально');
     cloudLog('Отправка не прошла. ' + cloudErrText(e));
     return false;
@@ -6259,6 +6264,26 @@ function mergeProg(remote) {
 // устройство могло сколько угодно «синхронизироваться» и не отдавать своё.
 // Не допускаем параллельных GET→merge→PUT. Окно игры и основное окно делят блокировку.
 let cloudJob=null,cloudPending=false,cloudDirty=false;
+// Другая вкладка может сменить привязку, пока здесь ещё открыт старый прогресс.
+let staleCloudTab=false;
+window.addEventListener('storage',e=>{
+  if(e.storageArea!==localStorage || (e.key!==null && e.key!==LS+'_sync' && e.key!==LS+'_uid'))return;
+  staleCloudTab=true;
+  clearTimeout(pushTimer);
+  cloudPending=false;
+  cloudDirty=false;
+  setCloud('cloud-err','Профиль изменён в другой вкладке. Обнови страницу.');
+});
+function cloudCurrent(cfg,uid){
+  if(!cfg || cfg!==sync || staleCloudTab)return false;
+  let stored;
+  try {stored=JSON.parse(localStorage.getItem(LS+'_sync'));} catch {}
+  if(!stored || stored.np!==cfg.np || stored.bin!==cfg.bin || stored.key!==cfg.key || localStorage.getItem(LS+'_uid')!==uid){
+    setCloud('cloud-err','Профиль изменился. Обнови страницу.');
+    return false;
+  }
+  return true;
+}
 async function cloudSync(quiet,dirty=false){
   if(!sync)return;
   cloudDirty ||= dirty;
@@ -6268,7 +6293,8 @@ async function cloudSync(quiet,dirty=false){
       cloudPending=false;
       const cfg=sync;
       if(!cfg)break;
-      const doSync=()=>cfg===sync?cloudRound(quiet,cfg):undefined;
+      const startUid=localStorage.getItem(LS+'_uid');
+      const doSync=()=>cloudCurrent(cfg,startUid)?cloudRound(quiet,cfg,startUid):undefined;
       if(navigator.locks)await navigator.locks.request('alextask-zzz-sync',doSync);
       else await doSync();
     }while(cloudPending);
@@ -6277,22 +6303,24 @@ async function cloudSync(quiet,dirty=false){
   return cloudJob;
 }
 window.addEventListener('online',()=>{if(sync)cloudSync(true)});
-async function cloudRound(quiet,cfg) {
-  if (!sync) return;
+async function cloudRound(quiet,cfg,startUid) {
+  const current=()=>cloudCurrent(cfg,startUid);
+  if (!current()) return;
   setCloud('cloud-sync', 'синхронизация…');
   let data = null;
   try {
-    const r = await cloudFetch(cloudUrl(false), { headers: cloudHead() });
+    const r = await cloudFetch(cloudUrl(false), { headers: cloudHead() },current);
     data = await r.json();
   } catch (e) {
+    if(!current())return;
     setCloud('cloud-err', 'нет связи с облаком');
     cloudLog(cloudErrText(e));
     return;
   }
   // jsonbin с ?meta=false отдаёт запись как есть, без обёртки record
   const rec = (data && data.record) ? data.record : data;
-  if(sync!==cfg)return;
-  const uid=localStorage.getItem(LS+'_uid');
+  if(!current())return;
+  const uid=startUid;
   if(uid&&rec?.uid&&String(rec.uid)!==uid){
     setCloud('cloud-err','UID облака не совпадает');
     cloudLog('Синхронизация остановлена. Проверь UID в подключённом хранилище.');
@@ -6322,7 +6350,9 @@ async function cloudRound(quiet,cfg) {
   let pushed = false;
   if (newLocalN > remoteN || hasNewerLocal(rec) || cloudDirty){
     cloudDirty=false;
-    pushed=await cloudPush();
+    // Первое подключение без локального UID может принять UID загруженного профиля.
+    const expectedUid=uid || (rec.uid ? String(rec.uid) : uid);
+    pushed=await cloudPush(()=>cloudCurrent(cfg,expectedUid));
     if(!pushed){if(cfg===sync)cloudDirty=true;return}
   }
 
@@ -6352,6 +6382,7 @@ function hasNewerLocal(rec) {
   });
 }
 $('cloudConnect').onclick = async () => {
+  if(staleCloudTab){$('cloudMsg').textContent='Обнови страницу перед подключением.';return;}
   const v = $('cloudKey').value.trim();
   if (!v) { $('cloudMsg').textContent = 'Вставь Master Key или код подключения.'; return; }
   let conf = null;
@@ -6374,10 +6405,11 @@ $('cloudConnect').onclick = async () => {
     $('cloudMsg').textContent = $('cloudDot').title;
     return;
   }
+  const initialUid=localStorage.getItem(LS+'_uid'),initialSync=localStorage.getItem(LS+'_sync');
   $('cloudMsg').textContent = 'Создаю хранилище…';
   try {
     const r = await fetch(JB, {
-      method: 'POST',
+      method: 'POST', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer',
       headers: {
         'Content-Type': 'application/json',
         'X-Master-Key': v,
@@ -6388,6 +6420,10 @@ $('cloudConnect').onclick = async () => {
     });
     if (!r.ok) throw new Error(r.status);
     const d = await r.json();
+    if(staleCloudTab || localStorage.getItem(LS+'_uid')!==initialUid || localStorage.getItem(LS+'_sync')!==initialSync){
+      $('cloudMsg').textContent='Профиль изменился. Новое хранилище не подключено.';
+      return;
+    }
     sync = { key: v, bin: d.metadata.id };
     localStorage.setItem(LS + '_sync', JSON.stringify(sync));
     cloudUI();
@@ -6397,6 +6433,7 @@ $('cloudConnect').onclick = async () => {
   }
 };
 $('cloudCopy').onclick = () => {
+  if(!cloudCurrent(sync,localStorage.getItem(LS+'_uid')))return;
   const code = btoa(JSON.stringify(sync.np ? { n: sync.np } : { k: sync.key, b: sync.bin }));
   navigator.clipboard.writeText(code)
     .then(() => $('cloudMsg').textContent = 'Код скопирован ✓ Вставь его на другом устройстве.')
@@ -6467,6 +6504,7 @@ $('cloudNow').onclick = async () => {
   $('cloudMsg').textContent = $('cloudDot').title;
 };
 $('cloudOff').onclick = () => {
+  if (!cloudCurrent(sync,localStorage.getItem(LS+'_uid')))return;
   if (!confirm('Отключить облако? Данные останутся в этом браузере.')) return;
   clearTimeout(pushTimer);cloudDirty=false;sync = null; localStorage.removeItem(LS + '_sync');
   cloudUI(); setCloud('', 'облако не подключено'); $('cloudMsg').textContent = 'Облако отключено.';

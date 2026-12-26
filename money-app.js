@@ -5,7 +5,7 @@
 // ровно та лазейка, через которую работает подстановка чужого кода.
 // Загружается с defer — к моменту выполнения разметка уже разобрана.
 
-const LSM = 'alexey_money_v1';
+const LSM = alexLocal.key('alexey_money_v1');
 const JB = 'https://api.jsonbin.io/v3/b';
 // npoint.io — основное хранилище. В отличие от jsonbin не требует ключа и
 // открывается там, где jsonbin закрыт. Старые подключения через jsonbin
@@ -78,10 +78,7 @@ function save() {
   scheduleRem();
 }
 // адрес, заголовки и метод — своё для каждого хранилища
-function cloudUrl(forWrite) {
-  if (sync && sync.np) return NP + '/' + sync.np;
-  return JB + '/' + sync.b + (forWrite ? '' : '/latest');
-}
+function cloudUrl(forWrite) { return syncStorage.endpoint(sync,forWrite); }
 function cloudHead() {
   return (sync && sync.np) ? { 'Content-Type': 'application/json' }
                            : { 'Content-Type': 'application/json', 'X-Master-Key': sync.k };
@@ -91,10 +88,10 @@ function cloudHead() {
 function abortIn(ms) { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; }
 
 async function cloudPush() {
-  if (!sync) return;
+  if (!alexLocal.current() || !sync || !syncStorage.current(LSM+'_sync',sync)) return;
   setDot('syncing', 'отправка…');
   try {
-    const r = await fetch(cloudUrl(true), { method: sync.np ? 'POST' : 'PUT',
+    const r = await fetch(cloudUrl(true), { ...syncStorage.options, method: sync.np ? 'POST' : 'PUT',
       headers: cloudHead(), body: JSON.stringify(data), signal: abortIn(12000) });
     if (!r.ok) throw new Error(r.status);
     setDot('ok', 'синхронизировано ' + new Date().toTimeString().slice(0, 5));
@@ -113,14 +110,9 @@ window.addEventListener('online',()=>{if(sync)cloudPull()});
 async function syncRound(cfg,force){
   setDot('syncing', 'загрузка…');
   try {
-    const r = await fetch(cloudUrl(false), { headers: cloudHead(), signal: abortIn(12000) });
-    if (!r.ok) throw new Error(r.status);
-    const j = await r.json();
-    // jsonbin заворачивает данные в record, npoint отдаёт их как есть
-    if(cfg!==sync)return;
-    const rec = (j && j.record) ? j.record : j;
-    if(!rec||Array.isArray(rec)||typeof rec!=='object'||(Object.keys(rec).length&&!Array.isArray(rec.periods)))throw Error('неверный тип хранилища');
-
+    if(!syncStorage.current(LSM+'_sync',cfg))throw Error('Облако изменено в другой вкладке. Обнови страницу.');
+    const rec = await syncStorage.read(cfg,'periods');
+    if(!alexLocal.current() || cfg!==sync || !syncStorage.current(LSM+'_sync',cfg))return;
     const adopt=rec.periods&&(force?rec.periods.length>0:(rec.mod||0)>(data.mod||0));
     if (adopt) {
       localStorage.setItem(LSM+'_before_sync',JSON.stringify(data));
@@ -781,12 +773,25 @@ $('syncConnect').onclick = async () => {
   if (!conf && v[0] === '{') { try { conf = parse(JSON.parse(v)); } catch (e) {} }
   // ссылка на npoint или просто его идентификатор
   if (!conf) {
-    const m = v.match(/npoint\.io\/(?:docs\/)?([0-9a-zA-Z]{6,})/);
+    const m = v.match(/^(?:https:\/\/)?(?:(?:api|www)\.)?npoint\.io\/(?:docs\/)?([0-9a-zA-Z]{6,64})\/?(?:[?#].*)?$/i);
     if (m) conf = { np: m[1] };
     else if (/^[0-9a-f]{16,40}$/i.test(v)) conf = { np: v };
   }
+  const previous = sync;
+  const unchanged = () => alexLocal.current() && sync===previous && syncStorage.current(LSM+'_sync',previous);
+  const notifySync = message => { $('syncMsg').textContent=message; };
+  if (!unchanged()) {notifySync('Привязка изменилась. Обнови страницу.');return;}
   if (conf) {
-    sync = conf; localStorage.setItem(LSM + '_sync', JSON.stringify(sync));
+    notifySync('Проверяю хранилище…');
+    try {
+      await syncStorage.read(conf,'periods');
+      if (!unchanged()) throw Error('Привязка изменилась. Обнови страницу.');
+      localStorage.setItem(LSM+'_sync',JSON.stringify(conf));
+      sync=conf;
+    } catch (e) {
+      notifySync('Подключение не изменено. '+e.message);
+      return;
+    }
     syncUI(); $('syncMsg').textContent = 'Подключаюсь…';
     // если в хранилище пусто, cloudPull сам отправит туда локальные данные —
     // так первое подключение не стирает то, что уже введено
@@ -796,22 +801,30 @@ $('syncConnect').onclick = async () => {
   }
   $('syncMsg').textContent = 'Создаю хранилище…';
   try {
-    const r = await fetch(JB, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Master-Key': v, 'X-Bin-Name': 'alextask-money' }, body: JSON.stringify(data) });
+    if (!v.startsWith('$')) {notifySync('Проверь ссылку или код подключения.');return;}
+    const r = await fetch(JB, { ...syncStorage.options, signal:abortIn(12000), method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Master-Key': v, 'X-Bin-Private':'true', 'X-Bin-Name': 'alextask-money' }, body: JSON.stringify(data) });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
-    sync = { k: v, b: j.metadata.id };
-    localStorage.setItem(LSM + '_sync', JSON.stringify(sync));
+    const created = { k: v, b: j.metadata.id };
+    syncStorage.endpoint(created,false);
+    if(!unchanged()){notifySync('Привязка изменилась. Обнови страницу.');return;}
+    localStorage.setItem(LSM+'_sync',JSON.stringify(created));
+    sync=created;
     syncUI(); $('syncMsg').textContent = 'Хранилище создано ✓ Скопируй код подключения для других устройств.';
     setDot('ok', 'синхронизировано');
   } catch (e) { $('syncMsg').textContent = 'Не получилось (' + e.message + '). Проверь ключ.'; }
 };
 $('syncCopy').onclick = async () => {
+  if(!syncStorage.current(LSM+'_sync',sync)){alert('Привязка изменилась. Обнови страницу.');return;}
+
   const code = btoa(JSON.stringify(sync));
   try { await navigator.clipboard.writeText(code); $('syncMsg').textContent = 'Код скопирован ✓'; }
   catch (e) { $('syncKey').style.display = ''; $('syncKey').value = code; $('syncKey').select(); document.execCommand('copy'); $('syncMsg').textContent = 'Код в поле выше — скопируй.'; }
 };
 $('syncNow').onclick = async () => { await cloudPull(); $('syncMsg').textContent = $('cloudDot').title; };
-$('syncOff').onclick = () => { sync = null; localStorage.removeItem(LSM + '_sync'); syncUI(); setDot('', ''); };
+$('syncOff').onclick = () => {
+  if(!syncStorage.current(LSM+'_sync',sync)){alert('Привязка изменилась. Обнови страницу.');return;}
+ sync = null; localStorage.removeItem(LSM + '_sync'); syncUI(); setDot('', ''); };
 
 $('expBtn').onclick = () => {
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
@@ -1018,12 +1031,7 @@ $('gmAdd').onclick = () => {
 // (data.spendMap), потом по словам в названии. Игры («Игры») сами попадают и
 // в «Донат». id траты = id из входящих: два устройства не задвоят.
 const LS_MKEY = LSM + '_mkey';
-(() => {
-  const m = /#mkey=([0-9a-f]{32})/.exec(location.hash);
-  if (!m) return;
-  try { localStorage.setItem(LS_MKEY, m[1]); } catch (e) {}
-  history.replaceState(null, '', location.pathname + location.search);
-})();
+const binding = globalThis.inboxBinding?.(LS_MKEY,'mkey');
 const SP_CATS = ['Продукты', 'Кафе и доставка', 'Транспорт', 'Маркетплейсы', 'Подписки', 'Игры', 'Связь', 'Здоровье', 'Дом', 'Одежда', 'Переводы', 'Поступления', 'Прочее'];
 const SP_RULES = [
   [/вкусвилл|пят[её]роч|pyaterochka|перекр[её]ст|perekrestok|магнит|magnit|лента|lenta|ашан|auchan|дикси|dixy|метро кэш|глобус|spar|самбери|азбука вкуса|лавка/i, 'Продукты'],
@@ -1047,15 +1055,27 @@ function spendCat(x) {
 }
 let spendBusy = false;
 async function spendPull() {
-  const k = localStorage.getItem(LS_MKEY);
+  const k = binding?.key();
   const say = t => { const s = $('spSay'); if (s) s.textContent = t; };
   if (!k) { say('не подключено: в боте /moneylink — открой ссылку оттуда'); return; }
   if (spendBusy) return;
+  const cfg = sync;
+  const stored = localStorage.getItem(LSM+'_sync');
+  if (stored !== (cfg ? JSON.stringify(cfg) : null)) return;
   spendBusy = true;
+  const current = () => alexLocal.current() && k === binding.key() && cfg === sync &&
+    stored === localStorage.getItem(LSM+'_sync');
   try {
-    const r = await fetch(PUSH_API + '/api/money/inbox', { headers: { 'X-Money-Key': k }, cache: 'no-store', signal: abortIn(12000) });
+    if (!await binding.verify(PUSH_API + '/api/money/inbox', {'X-Money-Key': k}, k, current) || !current()) return;
+    const r = await fetch(PUSH_API + '/api/money/inbox?binding=1', { headers: { 'X-Money-Key': k }, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store', signal: abortIn(12000) });
     const d = await r.json();
-    if (!d || !d.ok) { say('воркер: ' + ((d && d.error) || r.status)); return; }
+    if (!current()) return;
+    if (r.status === 403) binding.reject();
+    if (!r.ok || !d?.ok || !Array.isArray(d.list) || !d.list.every(x=>Number.isSafeInteger(x?.id) && x.id>0)) {
+      say('Не удалось получить расходы. Проверь подключение.');
+      return;
+    }
+    if (!await binding.accept(d.profile,k,current) || !current()) return;
     if (!data.spend) data.spend = [];
     let n = 0;
     (d.list || []).forEach(x => {
@@ -1071,7 +1091,13 @@ async function spendPull() {
       n++;
     });
     if (n) { save(); renderSpend(); }
-    if ((d.list || []).length) await fetch(PUSH_API + '/api/money/inbox/ack', { method: 'POST',
+    else if (d.list.length) {
+      // После ошибки записи в памяти могут остаться ещё не сохранённые операции.
+      const saved = JSON.parse(localStorage.getItem(LSM) || '{}');
+      if (!d.list.every(x=>saved.spend?.some(y=>y.id===x.id))) save();
+    }
+    if (!current()) return;
+    if ((d.list || []).length) await fetch(PUSH_API + '/api/money/inbox/ack?binding=1', { method: 'POST', redirect:'error', referrerPolicy:'no-referrer',
       headers: { 'Content-Type': 'application/json', 'X-Money-Key': k }, body: JSON.stringify({ ids: d.list.map(x => x.id) }) });
     say(n ? 'новых: ' + n : 'новых нет · ' + new Date().toTimeString().slice(0, 5));
   } catch (e) { say('не вышло: ' + e.message); } finally { spendBusy = false; }

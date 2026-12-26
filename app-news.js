@@ -5,7 +5,7 @@
 // каждому каналу последние ~20 постов — дата, картинка, начало текста,
 // ссылка. Полный текст остаётся в Telegram: в карточке превью и ссылка.
 //
-// Каналы задаются в самой оболочке (кнопка «Каналы») и лежат в localStorage
+// Общий список каналов доступен для чтения и кэшируется в localStorage
 // этого окна. Последний ответ тоже кладётся в localStorage — без сети лента
 // показывает то, что было.
 //
@@ -21,7 +21,8 @@
   const LS_SEEN = 'alextask_news_seen';
   const LS_F = 'alextask_news_filter';
   const LS_GLOB = 'alextask_news_glob';   // общий список каналов из воркера — копия на случай без сети
-  const LS_KEY = 'alextask_news_key';     // ключ владельца: им сохраняется общий список
+  // Удалить старую запись, не читая её значение.
+  try { localStorage.removeItem('alextask_news_key'); } catch {}
   const ИГРЫ = { zzz: 'ZZZ', nte: 'NTE', ef: 'Endfield', x: 'Ещё' };
   const СВЕЖЕСТЬ = 15 * 60 * 1000;
   const ПОРЦИЯ = 12;
@@ -97,15 +98,11 @@
   }
 
   // ── каналы ─────────────────────────────────────────────────────────────────
-  const имя = s => String(s || '').trim().replace(/^https?:\/\/t\.me\/(s\/)?/i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
-  const разобрать = s => String(s || '').split(/[\s,;]+/).map(имя).filter(x => /^[A-Za-z][A-Za-z0-9_]{3,40}$/.test(x));
-  // Каналы по умолчанию — стандарт, вводить их не нужно. Своё, заданное
-  // кнопкой «Каналы», их заменяет; если список игры пустой — берётся стандарт.
   const СТАНДАРТ = { zzz: ['zenlessleak'], nte: ['MIU_VERSE'], ef: ['ArknightsEndfieldleaks'], x: [] };
   // Список каналов один на всех и лежит в воркере (/api/news/ch): любой, кто
   // открыл сайт или приложение, видит те же каналы. Пока общего списка нет
   // (воркер не обновлён или ещё не сохраняли) — свой старый из localStorage,
-  // а у гостя — стандарт. Сохраняет общий список только владелец, по ключу.
+  // а у гостя — стандарт.
   const дополнить = к => { const н = {}; Object.keys(СТАНДАРТ).forEach(g => { н[g] = Array.isArray(к && к[g]) && к[g].length ? к[g].slice() : СТАНДАРТ[g].slice(); }); return н; };
   const глоб = чит(LS_GLOB, null);
   let каналы = дополнить(глоб && глоб.ch ? глоб.ch : чит(LS_CH, {}));
@@ -119,35 +116,6 @@
   }
   $('nSet').onclick = () => настройкаОткрыть(!$('chset').classList.contains('on'));
   $('chCancel').onclick = () => настройкаОткрыть(false);
-  const ключ = $('chKey');
-  if (ключ) ключ.value = чит(LS_KEY, '');
-  const сообщ = (t, плохо) => { const m = $('chMsg'); if (m) { m.textContent = t; m.classList.toggle('bad', !!плохо); } };
-  $('chSave').onclick = async () => {
-    const н = {};
-    document.querySelectorAll('[data-ch]').forEach(i => { н[i.dataset.ch] = разобрать(i.value); });
-    const k = (ключ && ключ.value || '').trim();
-    if (!k) { сообщ('Впиши ключ владельца — без него общий список не сохранить.', true); return; }
-    сообщ('сохраняю для всех…');
-    let ош = '';
-    for (const base of API) {
-      try {
-        const r = await fetch(base + '/api/news/ch', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key: k, ch: н }) });
-        const d = await r.json().catch(() => ({}));
-        if (r.status === 403 && /ключ/i.test(d.error || '')) { сообщ('Неверный ключ.', true); return; }
-        if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
-        пиши(LS_KEY, k);
-        пиши(LS_GLOB, { ch: d.ch, t: d.t });
-        каналы = дополнить(d.ch);
-        сообщ('Сохранено — эти каналы теперь видят все.');
-        setTimeout(() => { настройкаОткрыть(false); сообщ(''); }, 900);
-        забрать(true);
-        return;
-      } catch (e) { ош = (e && e.message) || String(e); }
-    }
-    сообщ('Не сохранилось: ' + ош, true);
-  };
-
   // Сверка с общим списком при каждом открытии: если владелец поменял каналы,
   // у всех остальных лента перестроится сама.
   async function общий() {
@@ -406,8 +374,7 @@
     if (wv) try { wv.postMessage('{"news":' + всегоНовых + '}'); } catch (e) {}
     if (!пары.length && !['fav','later'].includes(режим.value)) {
       const e = эл('div', 'empty');
-      e.innerHTML = '<b>Каналы не заданы.</b> Нажми «Каналы» и впиши открытые Telegram-каналы по каждой игре — ' +
-        'анонсы персонажей, баннеры, ивенты, сюжет будут собираться здесь, свежие сверху.';
+      e.textContent = 'Каналы пока не заданы.';
       box.appendChild(e); $('nMore').hidden = true;
       if (!оставитьСтатус) $('nst').textContent = '';
       return;

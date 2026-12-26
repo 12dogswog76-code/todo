@@ -5,7 +5,7 @@
 // ровно та лазейка, через которую работает подстановка чужого кода.
 // Загружается с defer — к моменту выполнения разметка уже разобрана.
 
-const LS = 'alexey_todo_v1';
+const LS = alexLocal.key('alexey_todo_v1');
 // жизненный цикл выполненной задачи (настраивается, в минутах; arc: -1 = никогда)
 let life = { down: 150, arc: 10080 };
 try { Object.assign(life, JSON.parse(localStorage.getItem(LS + '_life')) || {}); } catch(e) {}
@@ -1360,10 +1360,7 @@ function syncUI() {
 }
 
 // адрес, заголовки и метод — своё для каждого хранилища
-function cloudUrl(forWrite) {
-  if (sync && sync.np) return NP + '/' + sync.np;
-  return JB + '/' + sync.bin + (forWrite ? '' : '/latest');
-}
+function cloudUrl(forWrite) { return syncStorage.endpoint(sync,forWrite); }
 function cloudHead() {
   return (sync && sync.np) ? { 'Content-Type': 'application/json' }
                            : { 'Content-Type': 'application/json', 'X-Master-Key': sync.key };
@@ -1379,10 +1376,10 @@ function scheduleSync() {
 }
 
 async function cloudPush() {
-  if (!sync) return;
+  if (!alexLocal.current() || !sync || !syncStorage.current(LS+'_sync',sync)) return;
   setCloud('cloud-sync', 'отправка…');
   try {
-    const r = await fetch(cloudUrl(true), {
+    const r = await fetch(cloudUrl(true), { ...syncStorage.options,
       method: sync.np ? 'POST' : 'PUT',
       headers: cloudHead(),
       body: JSON.stringify(syncPayload()),
@@ -1440,14 +1437,9 @@ window.addEventListener('online',()=>{if(sync)cloudPull()});
 async function syncRound(cfg,force){
   setCloud('cloud-sync', 'загрузка…');
   try {
-    const r = await fetch(cloudUrl(false), { headers: cloudHead(), signal: abortIn(12000) });
-    if (!r.ok) throw new Error(r.status);
-    const data = await r.json();
-    // jsonbin заворачивает данные в record, npoint отдаёт их как есть
-    if(cfg!==sync)return;
-    const rec = (data && data.record) ? data.record : data;
-    if(!rec||Array.isArray(rec)||typeof rec!=='object'||(Object.keys(rec).length&&!Array.isArray(rec.tasks)))throw Error('неверный тип хранилища');
-
+    if(!syncStorage.current(LS+'_sync',cfg))throw Error('Облако изменено в другой вкладке. Обнови страницу.');
+    const rec = await syncStorage.read(cfg,'tasks');
+    if(!alexLocal.current() || cfg!==sync || !syncStorage.current(LS+'_sync',cfg))return;
     const before = JSON.stringify(tasks) + JSON.stringify(tombstones);
     mergeData(rec);
     const after = JSON.stringify(tasks) + JSON.stringify(tombstones);
@@ -1481,13 +1473,25 @@ $('syncConnect').onclick = async () => {
   if (!conf && !v.startsWith('$')) { try { conf = parse(JSON.parse(atob(v))); } catch(e) {} }
   // ссылка на npoint или просто его идентификатор
   if (!conf) {
-    const m = v.match(/npoint\.io\/(?:docs\/)?([0-9a-zA-Z]{6,})/);
+    const m = v.match(/^(?:https:\/\/)?(?:(?:api|www)\.)?npoint\.io\/(?:docs\/)?([0-9a-zA-Z]{6,64})\/?(?:[?#].*)?$/i);
     if (m) conf = { np: m[1] };
     else if (/^[0-9a-f]{16,40}$/i.test(v)) conf = { np: v };
   }
+  const previous = sync;
+  const unchanged = () => alexLocal.current() && sync===previous && syncStorage.current(LS+'_sync',previous);
+  const notifySync = message => { $('syncMsg').textContent=message; };
+  if (!unchanged()) {notifySync('Привязка изменилась. Обнови страницу.');return;}
   if (conf) {
-    sync = conf;
-    localStorage.setItem(LS + '_sync', JSON.stringify(sync));
+    notifySync('Проверяю хранилище…');
+    try {
+      await syncStorage.read(conf,'tasks');
+      if (!unchanged()) throw Error('Привязка изменилась. Обнови страницу.');
+      localStorage.setItem(LS+'_sync',JSON.stringify(conf));
+      sync=conf;
+    } catch (e) {
+      notifySync('Подключение не изменено. '+e.message);
+      return;
+    }
     syncUI(); syncMsg('Подключаюсь…');
     await cloudPull(); render();
     syncMsg($('cloudDot').title);
@@ -1496,15 +1500,19 @@ $('syncConnect').onclick = async () => {
   // это Master Key — создаём хранилище
   syncMsg('Создаю облачное хранилище…');
   try {
-    const r = await fetch(JB, {
+    if (!v.startsWith('$')) {notifySync('Проверь ссылку или код подключения.');return;}
+    const r = await fetch(JB, { ...syncStorage.options, signal:abortIn(12000),
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Master-Key': v, 'X-Bin-Name': 'moi-dela' },
+      headers: { 'Content-Type': 'application/json', 'X-Master-Key': v, 'X-Bin-Private':'true', 'X-Bin-Name': 'moi-dela' },
       body: JSON.stringify(syncPayload())
     });
     const data = await r.json();
     if (!r.ok || !data.metadata || !data.metadata.id) throw new Error(data.message || ('код ' + r.status));
-    sync = { key: v, bin: data.metadata.id };
-    localStorage.setItem(LS + '_sync', JSON.stringify(sync));
+    const created = { key: v, bin: data.metadata.id };
+    syncStorage.endpoint(created,false);
+    if(!unchanged()){notifySync('Привязка изменилась. Обнови страницу.');return;}
+    localStorage.setItem(LS+'_sync',JSON.stringify(created));
+    sync=created;
     syncUI(); setCloud('cloud-ok', 'подключено');
     syncMsg('Готово ✓ Жми «Скопировать код подключения» и вставь его на других устройствах.');
   } catch(e) {
@@ -1512,6 +1520,8 @@ $('syncConnect').onclick = async () => {
   }
 };
 $('syncCopyCode').onclick = async () => {
+  if(!syncStorage.current(LS+'_sync',sync)){alert('Привязка изменилась. Обнови страницу.');return;}
+
   const code = btoa(JSON.stringify(sync.np ? { n: sync.np } : { k: sync.key, b: sync.bin }));
   try { await navigator.clipboard.writeText(code); syncMsg('Код скопирован ✓ Вставь его на другом устройстве в этой же панели.'); }
   catch(e) {
@@ -1523,6 +1533,8 @@ $('syncCopyCode').onclick = async () => {
 };
 $('syncNow').onclick = async () => { syncMsg('Проверяю…'); await cloudPull(); syncMsg(''); };
 $('syncOff').onclick = () => {
+  if(!syncStorage.current(LS+'_sync',sync)){alert('Привязка изменилась. Обнови страницу.');return;}
+
   if (!$('syncOff').dataset.c) {
     $('syncOff').dataset.c = '1';
     $('syncOff').textContent = 'точно отключить?';
@@ -2500,7 +2512,7 @@ if ($('installHide')) $('installHide').onclick = () => { localStorage.setItem(LS
 
 /* --- Демо-задачи при первом заходе --- */
 function seedDemo() {
-  if (localStorage.getItem(LS + '_demo') || tasks.length || sync) return;
+  if (alexLocal.profile!=='owner' || localStorage.getItem(LS + '_demo') || tasks.length || sync) return;
   localStorage.setItem(LS + '_demo', '1');
   const now = Date.now();
   tasks = [
@@ -2859,21 +2871,28 @@ setInterval(() => {
 // id задачи = id из входящих: если два устройства заберут одно и то же,
 // облако сведёт их в одну задачу.
 const LS_INBOX = LS + '_inbox_key';
-(() => {
-  const m = /#inbox=([0-9a-f]{32})/.exec(location.hash);
-  if (!m) return;
-  try { localStorage.setItem(LS_INBOX, m[1]); } catch (e) {}
-  history.replaceState(null, '', location.pathname + location.search);
-})();
+const binding = globalThis.inboxBinding?.(LS_INBOX,'inbox');
 let inboxBusy = false;
 async function inboxPull() {
-  const k = localStorage.getItem(LS_INBOX);
+  const k = binding?.key();
   if (!k || inboxBusy) return;
+  const cfg = sync;
+  const stored = localStorage.getItem(LS+'_sync');
+  if (stored !== (cfg ? JSON.stringify(cfg) : null)) return;
   inboxBusy = true;
+  const current = () => alexLocal.current() && k === binding.key() && cfg === sync &&
+    stored === localStorage.getItem(LS+'_sync');
   try {
-    const r = await fetch(PUSH_API + '/api/todo/inbox', { headers: { 'X-Inbox-Key': k }, cache: 'no-store' });
+    if (!await binding.verify(PUSH_API + '/api/todo/inbox', {'X-Inbox-Key': k}, k, current) || !current()) return;
+    const r = await fetch(PUSH_API + '/api/todo/inbox?binding=1', { headers: { 'X-Inbox-Key': k }, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' });
     const d = await r.json();
-    if (!d || !d.ok || !(d.list || []).length) return;
+    if (!current()) return;
+    if (r.status === 403) binding.reject();
+    if (!r.ok || !d?.ok || !Array.isArray(d.list) || !d.list.every(x=>Number.isSafeInteger(x?.id) && x.id>0)) {
+      return;
+    }
+    if (!await binding.accept(d.profile,k,current) || !current()) return;
+    if (!d.list.length) return;
     d.list.forEach(x => {
       if (tasks.some(t => t.id === x.id)) return;
       let text = String(x.text || '').trim(), due = null;
@@ -2887,7 +2906,8 @@ async function inboxPull() {
                    done: false, created: x.id, updatedAt: null, mod: Date.now(), pos: minPos - 1, fromBot: true });
     });
     save(); render();
-    await fetch(PUSH_API + '/api/todo/inbox/ack', { method: 'POST',
+    if (!current()) return;
+    await fetch(PUSH_API + '/api/todo/inbox/ack?binding=1', { method: 'POST', redirect:'error', referrerPolicy:'no-referrer',
       headers: { 'Content-Type': 'application/json', 'X-Inbox-Key': k }, body: JSON.stringify({ ids: d.list.map(x => x.id) }) });
   } catch (e) {} finally { inboxBusy = false; }
 }

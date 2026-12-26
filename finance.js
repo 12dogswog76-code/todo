@@ -1,5 +1,5 @@
 (()=>{
-const shield='ax-private',button=document.createElement('button');
+const shield=alexLocal.key('ax-private'),button=document.createElement('button');
 button.className='axbtn';$('topline').before(button);
 function privacy(){
  const hidden=localStorage.getItem(shield)==='1';
@@ -28,6 +28,7 @@ new MutationObserver(draw).observe($('summary'),{childList:true});
 const donate=document.createElement('div');donate.className='ax';$('gmSum').after(donate);
 function games(){
  const spend=sum((data.games||[]).filter(x=>/zzz|zenless|ззз/i.test(x.game)&&x.date?.startsWith(String(new Date().getFullYear()))),amt);
+ if(alexLocal.profile!=='owner'){donate.replaceChildren();return}
  let list=[];try{list=JSON.parse(localStorage.alexey_zzz_v1_pulls).list||[]}catch{}
  const count=list.filter(x=>['2001','3001'].includes(String(x.g))&&Number(String(x.t).slice(0,4))===new Date().getFullYear()).length;
  donate.innerHTML='<a class="tilex" href="zzz.html#pull"><small>ZZZ · текущий год → прогноз</small><b>'+r(spend)+' · '+(count?count+' лимитных круток':'нет истории за год')+'</b><small>По импортированной истории, включая бесплатные крутки.</small></a>'
