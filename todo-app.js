@@ -2648,46 +2648,64 @@ setInterval(() => {
     return c;
   }
 
-  const engine = globalThis.LanguageModel;
-  const modelLabel = $('aiModel'), hint = $('aiHint');
-  function modelInfo(session) {
-    const name = session.modelId || session.model?.id || session.modelName || session.model?.name ||
-      (typeof session.model === 'string' ? session.model : 'Встроенная модель');
-    const version = session.modelVersion || session.model?.version;
-    if (version) return name + ' · ' + version;
-    return name + ' · версия не указана браузером';
+  if (!document.getElementById('aiRetry')) {
+    document.getElementById('aiBtn').onclick=()=>alert('Обнови страницу для подключения онлайн-чата.');
+    return;
   }
-  async function checkModel() {
-    const state = await engine?.availability?.();
-    if (state === 'available' && typeof engine.create === 'function') return true;
-    modelLabel.textContent = 'Модель недоступна';
-    hint.textContent = state === 'downloadable' || state === 'downloading'
-      ? 'Модель ещё не установлена в браузере. Автозагрузка отключена.'
-      : 'Этот браузер не предоставляет локальную модель. Можно открыть Puter отдельно.';
-    return false;
+  const modelLabel=$('aiModel'),hint=$('aiHint'),sendBtn=$('aiSend');
+  const errors={
+    disabled:'Онлайн-чат пока не подключён на сервере.',
+    quota:'Лимит сервиса исчерпан. Платного переключения нет. Попробуй позже.',
+    rate:'Слишком много сообщений. Повтори через минуту.',
+    size:'Сообщение слишком большое. Сократи текст.',
+    messages:'Проверь длину сообщения или начни новый чат.'
+  };
+  let modelReady=false,checking=0;
+  async function chatApi(messages){
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),messages?90000:10000);
+    try{
+      const response=await fetch('https://api.alextask.ru/api/chat',{
+        method:messages?'POST':'GET',signal:controller.signal,cache:'no-store',credentials:'omit',
+        redirect:'error',referrerPolicy:'no-referrer',
+        ...(messages?{headers:{'Content-Type':'application/json'},body:JSON.stringify({messages})}:{})
+      });
+      const result=await response.json();
+      if(!response.ok||!result?.model||messages&&!result.content?.trim()){
+        throw Object.assign(new Error(),{detail:errors[result?.error]||'Сервис временно недоступен. Повтори позже.'});
+      }
+      return result;
+    }finally{clearTimeout(timer)}
   }
-  async function localAnswer(chat, text) {
-    const initialPrompts = [];
-    // Недавние завершённые пары, без отправки других чатов или задач.
-    for (let i=chat.msgs.length-1, budget=6000; i>0 && initialPrompts.length<12; i--) {
-      const a=chat.msgs[i], q=chat.msgs[i-1];
-      if (q.role!=='user' || a.role!=='assistant') continue;
+  async function checkModel(){
+    const seq=++checking;
+    modelReady=false;sendBtn.disabled=true;
+    modelLabel.textContent='Онлайн-чат';
+    hint.textContent='Проверяю подключение…';
+    try{
+      const data=await chatApi();
+      if(seq!==checking)return;
+      modelLabel.textContent=data.model;
+      modelReady=true;sendBtn.disabled=busy;
+      hint.textContent='Можно отправить сообщение.';
+    }catch(e){
+      if(seq===checking)hint.textContent=e.detail||'Нет подключения. Проверь интернет и повтори.';
+    }finally{if(seq===checking)$('aiRetry').hidden=modelReady}
+  }
+  $('aiRetry').onclick=checkModel;
+  async function onlineAnswer(chat,text){
+    const messages=[{role:'user',content:text}];
+    // Do not upload prior local sessions when switching to online chat.
+    for(let i=chat.msgs.length-1,budget=6000;i>0&&messages.length<13;i-=2){
+      const a=chat.msgs[i],q=chat.msgs[i-1];
+      if(!a?.online||a.role!=='assistant'||q?.role!=='user')break;
       budget-=q.content.length+a.content.length;
-      if (budget<0) break;
-      initialPrompts.unshift({role:'user',content:q.content},{role:'assistant',content:a.content});
-      i--;
+      if(budget<0)break;
+      messages.unshift({role:'user',content:q.content},{role:'assistant',content:a.content});
     }
-    const signal=AbortSignal.timeout(90000);
-    const session=await engine.create({initialPrompts,signal});
-    try {
-      const model=modelInfo(session);
-      modelLabel.textContent=model;
-      const content=await session.prompt(text,{signal});
-      if(typeof content!=='string' || !content.trim()) throw new Error('Empty answer');
-      return {role:'assistant',content,model};
-    } finally { session.destroy?.(); }
+    const {content,model}=await chatApi(messages);
+    return {role:'assistant',content,model,online:true};
   }
-
   function saveLocal() {
     try {
       localStorage.setItem(LS + '_aiChats', JSON.stringify(aiChats.slice(0, 40).map(c => ({ id: c.id, title: c.title, titleManual: c.titleManual, ts: c.ts, msgs: (c.msgs || []).slice(-60) }))));
@@ -2769,7 +2787,7 @@ setInterval(() => {
     aiTs = Date.now(); saveLocal(); renderAi(); renderList();
   }
 
-  function openAi() { $('aiModal').classList.add('open'); document.body.classList.add('aiopen'); renderAi(); if (!busy) checkModel().catch(()=>{hint.textContent='Не удалось проверить локальную модель.'}); setTimeout(() => $('aiInput').focus(), 60); }
+  function openAi() { $('aiModal').classList.add('open'); document.body.classList.add('aiopen'); renderAi(); if (!busy) checkModel(); setTimeout(() => $('aiInput').focus(), 60); }
   function closeAi() { $('aiModal').classList.remove('open'); document.body.classList.remove('aiopen'); closeList(); }
   $('aiBtn').onclick = openAi;
   $('aiClose').onclick = closeAi;
@@ -2790,9 +2808,9 @@ setInterval(() => {
     const chat = curChat();
     busy = true; $('aiSend').disabled = true;
     try {
-      if (!await checkModel()) return;
-      hint.textContent = 'Готовлю ответ на устройстве…';
-      const reply = await localAnswer(chat,text);
+      if (!modelReady||!alexLocal.current())return;
+      hint.textContent='Жду ответ…';
+      const reply=await onlineAnswer(chat,text);
       if (!alexLocal.current() || !aiChats.includes(chat)) return;
       if (!chat.title) chat.title = text.slice(0,42);
       chat.msgs.push({role:'user', content:text},reply);
@@ -2801,10 +2819,9 @@ setInterval(() => {
       renderAi(); renderList();
       hint.textContent='История сохранена на устройстве.';
     } catch (err) {
-      hint.textContent = err?.name==='TimeoutError' ? 'Модель не ответила вовремя. Повтори запрос.'
-        : 'Не удалось получить ответ от локальной модели. Попробуй новый чат или открой Puter отдельно.';
+      hint.textContent=err?.detail||(err?.name==='AbortError'?'Время ожидания истекло. Повтори запрос.':'Нет ответа. Проверь подключение.');
     } finally {
-      busy=false; $('aiSend').disabled=false;
+      busy=false; $('aiSend').disabled=!modelReady;
     }
   }
   $('aiSend').onclick = send;

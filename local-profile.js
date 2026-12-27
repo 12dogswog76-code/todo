@@ -113,7 +113,7 @@
       };
       root.querySelector('h1').append(exit);
     }
-    const files=money ? ['money-app.js?v=10','finance.js?v=3'] : ['todo-app.js?v=12','work.js?v=1'];
+    const files=money ? ['money-app.js?v=10','finance.js?v=3'] : ['todo-app.js?v=14','work.js?v=1'];
     for (const file of [...files,'menu.js?v=7','install.js?v=3','states.js?v=1','home.js?v=13']) {
       const script=document.createElement('script');
       script.async=false;
