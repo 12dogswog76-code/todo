@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v102';
+const CACHE = 'moi-dela-v103';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -34,7 +34,7 @@ const IMG_CACHE = 'moi-dela-img';
 // картинка; вместе с ним поднимается CACHE, иначе активации не будет.
 const IMG_STALE = [];
 const ASSETS = ['./', './index.html', './money.html', './zzz.html', './zzz-db.json',
-                './zzz-extra.json', './zzz-guide.json', './manifest.json', './icon.svg',
+                './zzz-extra.json', './zzz-guide.json', './zzz-tier.json', './zzz-mats.json', './zzz-mat-icons.json', './manifest.json', './icon.svg',
                 './manifest-zzz.json',
                 './todo-app.js', './money-app.js', './zzz-app.js',
                 './app.html', './app-shell.js', './game-bar.js','./game-bar.css', './app-news.js', './inbox-binding.js', './local-profile.js', './sync-storage.js', './home.js', './home.css','./weather.css','./disclosure.css','./home-events.json', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
@@ -210,7 +210,7 @@ self.addEventListener('fetch', e => {
   // пересборки zzz-extra.json на сайте ещё сутки могли жить старые прибавки ядра
   // zzz-mats и zzz-mat-icons сюда добавлены 25.10: раньше шли веткой «кэш,
   // потом фон», и первое открытие после пересборки показывало старые цены
-  // База EF получает новый URL при каждой публикации. Используем только точное совпадение версии.
+  // В предзагрузке путь без ?v=. При сбое сети ищем его в кэше текущего выпуска.
   if ((['/zzz-db.json','/zzz-guide.json'].includes(url.pathname)||/\.(js|css)$/.test(url.pathname)) && /^v?\d+$/.test(url.searchParams.get('v'))) {
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
@@ -218,11 +218,12 @@ self.addEventListener('fetch', e => {
       if (hit) return hit;
       try {
         const res = await fetch(e.request,{signal:AbortSignal.timeout(12000)});
+        if(res.status>=500)return await offlineAsset(c,url.pathname)||res;
         if (res.ok && /json|javascript|css/i.test(res.headers.get('content-type') || '')) {
           await c.put(e.request, res.clone()).catch(() => {});
         }
         return res;
-      } catch (e) { return (await caches.match(e.request, {ignoreSearch:true})) || Response.error(); }
+      } catch (e) { return await offlineAsset(c,url.pathname) || Response.error(); }
     })());
     return;
   }
@@ -234,14 +235,14 @@ self.addEventListener('fetch', e => {
       // новый облик в окне приложения не появлялся
       /\.(css|js)$/.test(url.pathname) ||
       url.pathname === '/gen/db.json' || url.pathname.indexOf('/ef/data/') === 0 || /\/ef\/[a-z-]+\.js$/.test(url.pathname)) {
-    e.respondWith(
-      fetch(e.request,{signal:AbortSignal.timeout(10000)}).then(r => {
-        if (r.ok) { const c2 = r.clone(); caches.open(CACHE).then(c => c.put(e.request, c2)); }
-        return r;
-      // Страницы просят файлы с ?v=версия, а в предзагрузке они лежат без
-      // хвоста: без ignoreSearch офлайн не находил ни данных, ни кода.
-      }).catch(() => caches.match(e.request).then(m => m || caches.match(e.request, { ignoreSearch: true })))
-    );
+    e.respondWith((async()=>{
+      const c=await caches.open(CACHE);
+      let r;
+      try { r=await fetch(e.request,{signal:AbortSignal.timeout(10000)}); } catch {}
+      if(!r||r.status>=500)return await c.match(e.request)||await offlineAsset(c,url.pathname)||r||Response.error();
+      if(r.ok)await c.put(e.request,r.clone()).catch(()=>{});
+      return r;
+    })());
     return;
   }
 
@@ -311,6 +312,9 @@ async function syncReport(data){
 async function fileDigest(res){
  const hash=await crypto.subtle.digest('SHA-256',await res.arrayBuffer());
  return btoa(String.fromCharCode(...new Uint8Array(hash)))
+}
+async function offlineAsset(cache,path){
+ return await cache.match(path)||await (await caches.open(IMG_CACHE)).match(path);
 }
 async function syncFiles(){
  const manifest=await fetch('/offline-list.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
