@@ -1,5 +1,5 @@
 'use strict';
-const APP_VER='v35';
+const APP_VER='v37';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[<>&"']/g,x=>'&#'+x.charCodeAt(0)+';'),fmt=d=>new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),main=$('main'),dlg=$('#hero');
 const pages={chars:'Персонажи',profile:'Импорт из игры',events:'События',banner:'Баннеры',codes:'Промокоды',teams:'Команды',tiers:'Тир-лист',farm:'План прокачки',weapons:'Оружие',sets:'Артефакты',pulls:'Молитвы',end:'Эндгейм',map:'Карта',history:'История'};
 const tones={Пиро:'#9e4a43',Гидро:'#276798',Электро:'#6b508f',Крио:'#3c8193',Дендро:'#527835',Анемо:'#256c60',Гео:'#9b7332'};
@@ -535,6 +535,7 @@ function render(syncFile=true){
  document.body.classList.remove('hideNav');
  $('#menu').setAttribute('aria-expanded',String(innerWidth>1100&&!['chars','map'].includes(page)));
  $('nav').innerHTML=Object.keys(pages).map(pageBtn).join('');
+ window.axGameBar?.(Object.entries(pages),page,go);
  updateBar();
  let h='<div class="line"><h1>'+pages[page]+'</h1><small id="num"></small></div>';
  if(page==='chars')h+='<div class="filters">'+search()+Object.keys(tones).map(elementFilter).join('')+'</div>'+regions()+'<div class="grid" id="grid"></div>';
@@ -999,7 +1000,7 @@ function receive(p,manual=false){
  try{save('account',p)}catch{return statusText('Недостаточно места в браузере. Текущий профиль сохранён.')}
  profile=p;
  discardFile();
- let message=(p.partial?'Загружена только часть персонажей · ':'Снимок обновлён · Персонажей ')+p.list.length;
+ let message=snapshotOrigin(p)+' · '+fmt(p.at)+' · '+(p.partial?'Загружена только часть персонажей · ':'Снимок обновлён · Персонажей ')+p.list.length;
  const log=[...updates,...hist.filter(h=>!updates.some(r=>r.at===h.at&&r.name===h.name))].slice(0,400);
  try{save('history',log);if(updates.length)message+=' · Изменений у героев '+updates.length}
  catch{message+=' · История не сохранилась'}
@@ -1019,7 +1020,8 @@ function updateBar(){
  if(!db)return;
  const p=profile,now=Date.now(),a=db.events.filter(x=>Date.parse(x.start)<=now&&Date.parse(x.end)>now&&!marks['ev'+x.name+x.start]).sort((a,b)=>Date.parse(a.end)-Date.parse(b.end));
  $('#urgent').textContent='События · '+a.length+(a.length?'   '+countdown(Date.parse(a[0].end)-now)+' →':'');
- $('#account').textContent=p?(p.partial?'Витрина · ':'↻ ')+p.uid:'Ввести UID';
+ $('#account').textContent=p?(matchMedia('(max-width:475px)').matches?'':p.partial?'Витрина · ':'↻ ')+p.uid:'Ввести UID';
+ $('#account').title=p?(p.partial?'Витрина · ':'Обновить · ')+p.uid:'Ввести UID';
  $('#ver').textContent=APP_VER+' · W'+worker;
  $('#back').hidden=page==='chars';
  const dot=$('#dot'),age=now-(p?.at||0);
@@ -1029,7 +1031,7 @@ function updateBar(){
  if(!r.hidden){
  const full=Number(p.at)+(Number(p.recovery)||Math.max(0,200-p.resin)*480)*1000;
  const v=Math.max(+p.resin,Math.min(200,200-Math.ceil((full-now)/480000)));
- r.innerHTML='<span class="moon" style="--pct:'+v/2+'%">'+icon('Первородная смола',26).repeat(2)+'</span>'+v+' / 200';
+ r.innerHTML='<span class="moon" style="--pct:'+v/2+'%">'+icon('Первородная смола',26).repeat(2)+'</span>'+v+'<span class="resin-max"> / 200</span>';
  r.title=(v===200?'Заполнено':'До полной · '+countdown(full-now))+' · прогноз по снимку '+fmt(p.at)
  }
 }
@@ -1854,9 +1856,10 @@ function personalUID(){
  personalRequest={uid,timer:setTimeout(()=>finishPersonal(uid,{error:'Хроника не ответила.'}),window.chrome?.webview?8000:115000)};
  if(window.chrome?.webview)window.chrome.webview.postMessage('ax-gen?')
 }
+function snapshotOrigin(p){return p.source==='enka'?'витрина':p.source?'открытая хроника':'личный профиль'}
 function localUID(uid,message){
- if(profile?.uid===uid&&!profile.source){
-  statusText('Сохранён личный снимок от '+fmt(profile.at)+' · '+profile.list.length+' персонажей. '+message)
+ if(profile?.uid===uid){
+  statusText('Сохранён снимок · '+snapshotOrigin(profile)+' от '+fmt(profile.at)+' · '+profile.list.length+' персонажей. '+message)
  }else statusText(message)
 }
 function finishPersonal(uid,data){
@@ -1871,21 +1874,36 @@ addEventListener('ax-gen-personal',e=>{
 });
 async function loadUID(){
  const uid=$('#uid').value.trim();if(!/^[1-9]\d{8,9}$/.test(uid))return statusText('UID должен содержать 9 или 10 цифр');
- if(busy)return;busy=true;updateBar();$('#syncStatus').textContent='Запрашиваю открытую хронику…';
+ if(busy)return;
+ if(navigator.onLine===false)return localUID(uid,'Нет сети. Для импорта без сети выбери genshin.json.');
+ busy=true;updateBar();$('#syncStatus').textContent='Запрашиваю открытую хронику…';
+ const controller=new AbortController();
+ const notify=setTimeout(()=>{if($('#syncStatus'))$('#syncStatus').textContent='Жду ответ хроники или витрины…'},8000);
+ const timer=setTimeout(()=>controller.abort(),38000);
+ let response,p;
  try{
- const p=await (await fetch(apiRoot+'gen/uid/'+uid,{signal:AbortSignal.timeout(32000)})).json();
- if(p.error||!Array.isArray(p.list)||!p.list.length){
-  const reason=!p.error||/нет открытых героев|закрыт|витрина Enka · 404/i.test(p.error)
-   ? 'Персонажи недоступны. В самой игре открой профиль → редактирование → витрина персонажей. Добавь героев и включи показ характеристик. Настройки HoYoLAB относятся к хронике.'
-   : 'Не удалось получить данные. '+String(p.error).slice(0,120);
-  return localUID(uid,reason+($('#personalUid')?' Для своего профиля попробуй «Мой UID».':' Можно выбрать готовый JSON.'))
+  response=await fetch(apiRoot+'gen/uid/'+uid,{signal:controller.signal});
+  p=await response.json();
+ }catch(e){
+  const reason=controller.signal.aborted?'За 38 секунд ответ не получен. Повтори позже.':
+   response?'Не удалось прочитать ответ сервера (HTTP '+response.status+').':'Не удалось подключиться к серверу. Проверь сеть и повтори.';
+  return localUID(uid,reason);
+ }finally{clearTimeout(timer);clearTimeout(notify)}
+ if(!response.ok||p?.error||!Array.isArray(p?.list)||!p.list.length){
+  const reason=/нет открытых героев/i.test(p?.error)||response.ok&&Array.isArray(p?.list)&&!p.list.length&&!p.error
+   ? 'Витрина не вернула героев. В игре открой профиль → редактирование → витрина персонажей. Добавь героев и включи показ характеристик. Настройки HoYoLAB относятся к хронике.'
+   : response.status===429?'Слишком много запросов. Повтори позже.':
+     response.status>=500?'Сервис временно недоступен (HTTP '+response.status+').':
+     'Не удалось получить данные. '+String(p?.error||'Неполный ответ сервера').slice(0,120);
+  return localUID(uid,reason+($('#personalUid')?' Для своего профиля попробуй «Мой UID».':' Можно выбрать готовый genshin.json.'))
  }
- if(p.uid!==uid)return statusText('Ответ не соответствует UID');
- if(profile?.uid===uid&&!profile.source)return statusText('Личный снимок сохранён. '+($('#personalUid')?'Для обновления нажми «Мой UID».':'Для обновления выбери новый JSON.'));
- if(profile?.uid===uid&&!profile.partial&&p.partial)return statusText('Получена только витрина. Полный профиль сохранён.');
+ if(p.uid!==uid)return localUID(uid,'Ответ не соответствует UID');
+ if(profile?.uid===uid&&!profile.source)return localUID(uid,'Открытые данные не заменяют личный снимок. '+($('#personalUid')?'Для обновления нажми «Мой UID».':'Для обновления выбери новый genshin.json.'));
+ if(profile?.uid===uid&&!profile.partial&&p.partial)return localUID(uid,'Получена только витрина. Полный профиль сохранён.');
+ if(profile?.uid===uid&&profile.at>=p.at)return localUID(uid,'Более свежего снимка нет.');
+ if(!p.list.every(h=>h&&typeof h==='object'))return localUID(uid,'Неполный ответ сервера.');
  for(const h of p.list)if(!h.name)h.name=db.heroIds[h.id]||'Герой '+h.id;
  receive(p,true)
- }catch{statusText('Сервер не ответил. Прежняя сборка сохранена.')}
 }
 function interact(b,d){
  if(d.equip){equipPlan(d.equip,d.value);return true}

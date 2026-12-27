@@ -230,11 +230,10 @@
   }
  }
  const coarse=matchMedia('(pointer:coarse)');
- let scrollUntil=0;
- if(coarse.matches)document.addEventListener('scroll',()=>{scrollUntil=performance.now()+140},{passive:true,capture:true});
  function tick(stamp){
-  const limit=coarse.matches&&current()==='rain'?(stamp<scrollUntil?65:40):33;
-  if(stamp-last>=limit){time+=Math.min(.08,(stamp-last)/1000);last=stamp;paint()}
+  const limit=coarse.matches&&current()==='rain'?1000/60:33;
+  const elapsed=stamp-last;
+  if(elapsed>=limit-1){time+=Math.min(.08,elapsed/1000);last=stamp;paint()}
   frame=requestAnimationFrame(tick)
  }
  function restart(){

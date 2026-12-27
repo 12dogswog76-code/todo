@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v143';
+const APP_VER = 'v144';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -355,7 +355,17 @@ function обновитьВозврат() {
   назад.onclick = вернутьсяКЭсперам;
 }
 
+function mobileTabs(active=state.tab) {
+  const items=TABS.concat(ИНСТРУМЕНТЫ.map(x=>[x.id,x.имя[0].toUpperCase()+x.имя.slice(1)]));
+  window.axGameBar?.(items,active,id=>{
+    if(TABS.some(([key])=>key===id)){
+      close();
+      $('tabs').querySelector('[data-t="'+id+'"]').click();
+    }else открытьИнструмент(id);
+  });
+}
 function drawTabs() {
+  mobileTabs();
   $('tabs').innerHTML = TABS.map(t =>
     '<button class="tb' + (state.tab === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' +
     esc(t[1]) + '</button>').join('');
@@ -576,6 +586,7 @@ function drawEspers() {
   const roles = [...new Set(DB.agents.map(a => a.role).filter(Boolean))];
   const tiers = TIERS.filter(t => DB.agents.some(a => a.tier === t));
   const list = espersShown();
+  if(list.length===DB.agents.length)window.axGridArt?.(list.slice(0,2).map(artOf));
   $('esperCount').textContent = list.length === DB.agents.length ? list.length : list.length + ' из ' + DB.agents.length;
   $('filters').innerHTML =
     fgroup('стихия', 'el', els, elIcon, EL_RU) +
@@ -5780,6 +5791,7 @@ function колонкаИнструментов(активный) {
   in_.appendChild(тело);
   in_.classList.add('tm');
   $('sheet').classList.add('tpage');
+  mobileTabs(основной);
   document.body.classList.add('ntepage');
   const current=nav.querySelector('.on');
   if(current) nav.scrollLeft=Math.max(0,current.offsetLeft-nav.offsetLeft-16);
@@ -6668,6 +6680,7 @@ function showSync() {
   };
 }
 function close() {
+  if($('sheet').classList.contains('tpage'))mobileTabs();
   $('sheet').classList.remove('on', 'tpage');
   document.body.classList.remove('ntepage');
   document.body.style.overflow = '';

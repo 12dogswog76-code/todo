@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v98';
+const CACHE = 'moi-dela-v102';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -37,7 +37,7 @@ const ASSETS = ['./', './index.html', './money.html', './zzz.html', './zzz-db.js
                 './zzz-extra.json', './zzz-guide.json', './manifest.json', './icon.svg',
                 './manifest-zzz.json',
                 './todo-app.js', './money-app.js', './zzz-app.js',
-                './app.html', './app-shell.js', './app-news.js', './inbox-binding.js', './local-profile.js', './sync-storage.js', './home.js', './home.css','./weather.css','./disclosure.css','./home-events.json', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
+                './app.html', './app-shell.js', './game-bar.js','./game-bar.css', './app-news.js', './inbox-binding.js', './local-profile.js', './sync-storage.js', './home.js', './home.css','./weather.css','./disclosure.css','./home-events.json', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
                 // оболочка: арты плиток и шрифты (берутся из NTE)
                 './img/app/zzz.webp', './img/app/nte.webp', './img/app/ef.webp', './img/app/mark.svg', './img/app/favicon.svg', './img/app/icon.svg', './img/app/icon-192.png',
                 './nte/fonts/oswald-cyr.woff2', './nte/fonts/oswald-latin.woff2',
@@ -99,7 +99,7 @@ self.addEventListener('fetch', e => {
   // Прокси к Enka (Cloudflare Worker на /api/zzz/*) обходим стороной: это живые
   // данные, кешировать их здесь нельзя — иначе после прокачки трекер будет
   // показывать вчерашнюю витрину. Свой кеш у воркера уже есть.
-  if (url.pathname.indexOf('/api/') === 0) return;
+  if (url.pathname.indexOf('/api/') === 0 || url.pathname.startsWith('/releases/')) return;
 
   // В Windows OCR доступен из постоянного кэша.
   if (url.pathname.startsWith('/nte/ocr/')) {
@@ -149,7 +149,9 @@ self.addEventListener('fetch', e => {
         return r;
       });
       // Параметры перехода остаются в адресной строке. Офлайн берём только чистую оболочку.
-      const cached = await caches.match(url.origin + url.pathname);
+      const shell = url.pathname.endsWith('/') ? url.pathname+'index.html' : url.pathname;
+      const cached = await (await caches.open(CACHE)).match(url.origin + url.pathname)
+        || await caches.match(url.origin + shell);
       if (!cached) {
         // в кэше пусто — ждём сеть до конца, иначе показывать нечего
         // Если сети нет и страницы в кэше ещё не было — отдаём ту оболочку,
@@ -162,7 +164,7 @@ self.addEventListener('fetch', e => {
       }
       const slow = new Promise(res => setTimeout(() => res(null), 1000));
       const first = await Promise.race([net.catch(() => null), slow]);
-      return first || cached;
+      return !first || first.status >= 500 ? cached : first;
     })());
     return;
   }
@@ -191,7 +193,10 @@ self.addEventListener('fetch', e => {
   if (url.pathname.indexOf('/img/zzz/') !== -1 || url.pathname.indexOf('/gen/img/') !== -1 || url.pathname.indexOf('/nte/img/') !== -1 ||
       url.pathname.indexOf('/ef/img/') === 0 || url.pathname.indexOf('/ef/map/') === 0) {
     e.respondWith(
-      caches.open(IMG_CACHE).then(c => c.match(e.request,{ignoreSearch:url.pathname.startsWith('/nte/img/espers/')}).then(cached => cached ||
+      caches.open(IMG_CACHE).then(c => c.match(e.request).then(hit => {
+        if(hit || !url.search || !/^\/nte\/img\/(espers|art)\//.test(url.pathname))return hit;
+        return c.match(url.pathname);
+      }).then(cached => cached ||
         fetch(e.request).then(r => {
           if (r.ok) { const c2 = r.clone(); c.put(e.request, c2).catch(() => {}); }
           return r;
@@ -312,7 +317,7 @@ async function syncFiles(){
  if(!manifest.ok)throw Error('offline-list');
  const {groups,revisions}=await manifest.json();
  const paths=[...new Set(Object.values(groups).flat())];
- if(!paths.length||!paths.every(p=>typeof p==='string'&&/^[\w.-]+(?:\/[\w.-]+)*$/.test(p)&&!p.split('/').includes('..')&&!p.startsWith('api/')&&typeof revisions?.[p]==='string'))throw Error('offline-list format');
+ if(!paths.length||!paths.every(p=>typeof p==='string'&&/^[\w.-]+(?:\/[\w.-]+)*$/.test(p)&&!p.split('/').some(s=>s==='.'||s==='..')&&!/^(api|releases)\//i.test(p)&&typeof revisions?.[p]==='string'))throw Error('offline-list format');
  const cache=await caches.open(IMG_CACHE);
  const previous=await (await cache.match(checkpoint))?.json().catch(()=>({}))||{};
  const keys=new Set((await cache.keys()).map(k=>k.url));

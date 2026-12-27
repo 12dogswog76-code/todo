@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v340';
+const APP_VER = 'v341';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -1930,13 +1930,16 @@ function render() {
   const sec = (title, arr, star) => !arr.length ? '' :
     '<div class="gsec"><h4>' + (star ? '<span class="gstar">★</span>' : '') +
     title + '<i>' + arr.length + '</i></h4>' +
-    '<div class="grid">' + arr.map(cardHTML).join('') + '</div></div>';
+    '<div class="grid">' + arr.map(renderCard).join('') + '</div></div>';
   const split = !!fav.length || (mine.length && none.length);
+  if(list.length===DB.agents.length)window.axGridArt?.([...fav,...mine,...none].slice(0,4).map(a=>agentPic(a,'card')));
+  let visibleIndex=0;
+  const renderCard=a=>cardHTML(a,visibleIndex++);
   $('grid').innerHTML = split
     ? sec('Избранные', fav, true) +
       sec(fav.length ? 'Мои агенты' : 'Есть у меня', mine) +
       sec('Ещё не выбиты', none)
-    : list.map(cardHTML).join('');
+    : list.map(renderCard).join('');
   $('grid').classList.toggle('split', split);
   $('emptyMsg').style.display = list.length ? 'none' : 'block';
   document.querySelectorAll('.card').forEach(c => {
@@ -2100,7 +2103,7 @@ function setNick(nick, uid) {
   // Значок обновления впереди: без него плашка выглядела просто подписью, и
   // самый частый сценарий — «подтянуть аккаунт из игры» — был спрятан в меню.
   el.innerHTML = '<span class="sy">⟳</span>' +
-    (n ? '<b>' + esc(n) + '</b>' + (u ? ' · ' + esc(u) : '') : esc(u));
+    (n ? '<b>' + esc(n) + '</b>' + (u ? '<span class="mobileUid"><span class="uidSep"> · </span>' + esc(u) + '</span>' : '') : esc(u));
   el.title = 'Обновить данные из игры — то же, что «Загрузить весь аккаунт»';
   el.onclick = e => {
     e.stopPropagation();
@@ -2143,7 +2146,7 @@ function rankBadge(letter, size, title) {
 // Первые карточки видны сразу, ждать ленивой загрузки им незачем: при быстрой
 // прокрутке она не поспевает, и вместо портретов какое-то время пустые плитки.
 // Порядковый номер приходит из map(), где второй аргумент — индекс.
-const EAGER_CARDS = 12;
+const EAGER_CARDS = matchMedia('(max-width:860px)').matches ? 4 : 12;
 function cardHTML(a, idx) {
   const p = prog[a.id], have = !!(p && p.have), pc = pctOf(a.id);
   const mods = have ? modifiersOf(a.id, p).sum : 0;
@@ -6528,7 +6531,7 @@ function drawModTable() {
     .map(a => {
       const m = modifiersOf(a.id, prog[a.id]);
       const by = Object.keys(m.by).map(k => statName(k) + ' ' + m.by[k]).join(', ');
-      return { id: a.id, n: a.ru, en: a.en || '', sum: m.sum, by: by || '—',
+      return { id: a.id, n: a.ru, en: a.en || '', portrait:imgUrl('agents',a.icon)||agentPic(a,'card'), sum: m.sum, by: by || '—',
                rec: subsOf(a.id, prog[a.id]).map(statName).join(', ') };
     })
     .sort((x, y) => y.sum - x.sum);
@@ -6546,7 +6549,7 @@ function drawModTable() {
     '<th style="text-align:left;padding:3px 0">Из чего сложилось</th></tr>' +
     rows.map(r => '<tr style="border-top:1px solid var(--line)" data-id="' + r.id +
       '" data-n="' + esc((r.n + ' ' + r.en).toLowerCase()) + '">' +
-      '<td style="padding:3px 0">' + esc(r.n) + '</td>' +
+      '<td style="padding:3px 0">' + (r.portrait ? '<img class="modPortrait" loading="lazy" width="46" height="46" src="'+esc(r.portrait)+'" alt="'+esc(r.n)+'" title="'+esc(r.n)+'">' : esc(r.n)) + '</td>' +
       '<td style="text-align:right;padding:3px 8px;font-weight:700;color:var(--gold)">' + r.sum + '</td>' +
       '<td style="padding:3px 8px;color:var(--tx3)">' + esc(r.rec) + '</td>' +
       '<td style="padding:3px 0;color:var(--tx2)">' + esc(r.by) + '</td></tr>').join('') +
@@ -6699,6 +6702,11 @@ function zNavDraw() {
   const nav = $('zNav');
   if (!nav) return;
   const стр = $('menuWrap').classList.contains('page') ? menuCur : '';
+  window.axGameBar?.([['','Агенты'],...MENU.map(m=>[m.k,m.n])],стр,k=>{
+    if(!k){menuClose();window.scrollTo(0,0)}
+    else if($('menuWrap').classList.contains('page'))menuGo(k);
+    else menuOpen(k,true);
+  });
   if ($('menuBtn')) $('menuBtn').textContent = '☰ Инструменты';
   nav.innerHTML = ZNAV.map(z => '<button class="zn' + (стр === z[0] ? ' on' : '') + '" data-zn="' + z[0] + '">' + esc(z[1]) + '</button>').join('');
   nav.querySelectorAll('.zn').forEach(b => b.onclick = () => {
@@ -11990,7 +11998,19 @@ const rewardNames = [
   [/\bOther rewards\b/gi, 'Другие награды']
 ];
 function localizedRewards(text) {
-  return rewardNames.reduce((line,[pattern,ru]) => line.replace(pattern,ru),String(text || ''));
+  const numbers=['zero','one','two','three','four','five','six','seven','eight','nine','ten'];
+  return rewardNames.reduce((line,[pattern,ru]) => line.replace(pattern,ru),String(text || ''))
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi,w=>numbers.indexOf(w.toLowerCase()))
+    .replace(/,?\s+\band\b\s+/gi,' и ')
+    .replace(/(\d+)\s+(Полихромы|Журнал специалиста|Источник питания амплификатора|Алгоритмический модуль банбу)(?![а-яё])/gi,
+      (match,n,label)=>{
+        const word=label.toLowerCase();
+        const forms={'полихромы':['полихром','полихрома','полихромов'],
+          'журнал специалиста':['журнал специалиста','журнала специалиста','журналов специалиста'],
+          'источник питания амплификатора':['источник питания амплификатора','источника питания амплификатора','источников питания амплификатора'],
+          'алгоритмический модуль банбу':['алгоритмический модуль банбу','алгоритмических модуля банбу','алгоритмических модулей банбу']};
+        return n+' '+forms[word][n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2];
+      });
 }
 function codesHtml() {
   const список = (codesLive && codesLive.list) || [];

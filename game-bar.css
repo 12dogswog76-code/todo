@@ -1,0 +1,70 @@
+.modPortrait{display:block;object-fit:cover;border-radius:12px;background:#ffffff0d}
+@media(max-width:860px){
+ html[data-sec=gen] body>header.ax-compact{position:sticky!important;top:0;background:#101b2af5;border-radius:16px}
+ html[data-sec=zzz] .ax-compact .mobileUid .uidSep{display:none}
+ html[data-sec=zzz] body.zzzPage .top.ax-compact>.logo:has(#homeBtn){flex:1 1 0px!important;width:0!important}
+ html[data-sec=zzz] .ax-compact #whoAmI:has(.mobileUid) b,
+ html[data-sec=zzz] .ax-compact #whoAmI:has(.mobileUid) .sy{display:none!important}
+ html[data-sec=zzz] .ax-compact #whoAmI .mobileUid{font-size:12px;letter-spacing:0}
+ html[data-sec=gen] .ax-compact #account{letter-spacing:0}
+ html[data-sec=gen] body[data-page=map] .ax-compact #mapHelp{font-size:0!important;width:34px;height:34px}
+ html[data-sec=gen] body[data-page=map] .ax-compact #mapHelp::after{content:"?";font-size:16px}
+ html[data-sec] #axGameBar .bar-time{font-size:11px;opacity:.82;margin-left:6px;font-variant-numeric:tabular-nums}
+ html[data-sec] body .ax-compact:is(.top,.top-in,header){
+  display:flex!important;flex-flow:row wrap!important;align-items:center!important;justify-content:flex-start!important;
+  gap:4px!important;padding:6px 8px 4px!important;box-sizing:border-box;min-width:0!important;
+  max-width:100%!important;height:auto!important;min-height:0!important;
+ }
+ html[data-sec] body .ax-compact>:is(.top-sp,.space,.sp,#tools,#toolsBox,#opsBack,#tabs,#nav,#zNav,#back,.genHome,.dz-back,#nteBack,#menu,#urgent,#urgentZ),
+ html[data-sec] body:has(.ax-compact) :is(#dzSide,.dz-back),html[data-sec=gen] body:has(.ax-compact) #layout>aside,
+ html[data-sec=zzz] body:has(.ax-compact) #menuWrap.page .mmbox.open #menuNav,
+ html[data-sec=nte] body:has(.ax-compact) #sheet.tpage .tmnav{display:none!important}
+ html[data-sec] body .ax-compact>:is(.logo,.topbar,.dz-isl){
+  display:flex!important;align-items:center!important;justify-content:flex-start!important;
+  order:0!important;flex:1 1 0%!important;width:auto!important;min-width:0!important;max-width:none!important;
+  flex-wrap:nowrap!important;padding:3px 4px!important;gap:4px!important;margin:0!important;overflow:hidden;
+ }
+ html[data-sec] body .ax-compact :is(.logo-btn,.brand,#account,#whoAmI,#batBox,#resin,#ver,#appVer){
+  margin:0!important;white-space:nowrap!important;line-height:1.2!important;min-width:0!important;
+  padding:3px!important;font-size:12px!important;flex:0 1 auto!important;overflow:hidden;text-overflow:ellipsis;
+ }
+ html[data-sec] body .ax-compact :is(#batBox,#resin,.brand,.logo-btn){flex-shrink:0!important}
+ html[data-sec] body .ax-compact :is(#stats,.brand span){display:none!important}
+ html[data-sec] body .ax-compact :is(#ver,#appVer){font-size:10px!important;margin-left:auto!important}
+ html[data-sec] body .ax-compact>:is(.ax-home-link,#weatherBtn){
+  display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 38px!important;
+  height:38px!important;min-width:0!important;width:38px!important;min-height:0!important;order:3!important;
+  margin:0!important;padding:0!important;border-radius:12px!important;color:inherit;
+  background:#ffffff0b!important;border:1px solid #ffffff19!important;box-sizing:border-box
+ }
+ html[data-sec] body .ax-compact>#weatherBtn{order:2!important}
+ html[data-sec] body .ax-compact>#weatherBtn span,html[data-sec] body .ax-compact .mapSeparate span{display:none!important}
+ html[data-sec] body .ax-compact>:is(#openMap,.mapSeparate,#mapHelp){order:1!important;flex:0 0 auto!important;font-size:12px!important;padding:6px!important;margin:0!important}
+ html[data-sec] body .ax-compact>#axGameBar{
+  display:flex!important;position:relative;order:5!important;flex:0 0 100%!important;min-width:0;max-width:100%;width:100%;
+  gap:4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;
+  padding:2px 0;align-items:center;white-space:nowrap;box-sizing:border-box
+ }
+ #axGameBar::-webkit-scrollbar{display:none}
+ html[data-sec] #axGameBar button{
+  display:block;flex:none;width:auto;min-width:0;min-height:38px;margin:0;padding:7px 12px;border:1px solid transparent;
+  background:#ffffff0b;color:inherit;box-shadow:none;border-radius:12px;font-family:inherit;line-height:1.25;
+  font-size:13px;font-weight:600;letter-spacing:normal;text-transform:none;white-space:nowrap;cursor:pointer
+ }
+ html[data-sec] #axGameBar button::first-letter{text-transform:uppercase}
+ html[data-sec] #axGameBar button[aria-current]{background:#76e5b223;border-color:#76e5b24a;color:#a6f3cc}
+ html[data-sec=nte] #sheet .htabs{flex-flow:row nowrap!important;overflow-x:auto;max-width:100%;min-width:0;overscroll-behavior-x:contain;scrollbar-width:none}
+ html[data-sec=nte] #sheet .htabs>*{flex:0 0 auto!important;white-space:nowrap}
+ html[data-sec=gen] body:has(.ax-compact) #layout{grid-template-columns:minmax(0,1fr)!important}
+}
+@media(max-width:475px){
+ html[data-sec=gen] .ax-compact #ver,html[data-sec=zzz] .ax-compact #appVer{display:none!important}
+ html[data-sec=gen] body[data-page=map] .ax-compact #resin .moon{display:none}
+}
+@media(max-width:375px){
+ html[data-sec=zzz] body .ax-compact .logo #batBox i,
+ html[data-sec=gen] body .ax-compact #resin .moon{display:none!important}
+ html[data-sec] body .ax-compact :is(#account,#whoAmI,#batBox,#resin){font-size:11px!important;letter-spacing:0;padding:2px!important}
+ html[data-sec=gen] body[data-page=map] .ax-compact #resin .resin-max{display:none}
+ html[data-sec=gen] body[data-page=map] .ax-compact #account{flex-shrink:0!important}
+}
