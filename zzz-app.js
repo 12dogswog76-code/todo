@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v341';
+const APP_VER = 'v342';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -5547,7 +5547,18 @@ async function apiFetch(tail, opt, ms) {
   }
 }
 
-function useEnkaData(data, viaProxy) {
+// Введённый UID остаётся черновиком до появления подходящих агентов.
+let uidRequest = 0;
+function startUidImport(uid) {
+  const request = ++uidRequest, previous = localStorage.getItem(LS + '_uid');
+  return () => request === uidRequest && localStorage.getItem(LS + '_uid') === previous &&
+    $('uidInput').value.replace(/\D/g,'') === uid;
+}
+function acceptUid(uid) {
+  localStorage.setItem(LS + '_uid', uid);
+  ownerUI();
+}
+function useEnkaData(data, viaProxy, requestedUid) {
   const show = (data && data.PlayerInfo && data.PlayerInfo.ShowcaseDetail) || null;
   const list = (show && show.AvatarList) || [];
   if (!list.length) {
@@ -5560,6 +5571,11 @@ function useEnkaData(data, viaProxy) {
     const a = applyEnka(av);
     if (a) done.push(a.ru); else skip.push(av.Id);
   });
+  if (!done.length) {
+    $('enkaMsg').textContent = 'Нет знакомых агентов. Обнови базу и повтори импорт.';
+    return false;
+  }
+  if (requestedUid) acceptUid(requestedUid);
   save();
   render();
   const nick = (show.SocialDetail && show.SocialDetail.ProfileDetail &&
@@ -5794,8 +5810,7 @@ $('hoyoGo').onclick = async () => {
   const uid = $('uidInput').value.trim().replace(/\D/g, '');
   const msg = $('enkaMsg');
   if (!uid) { msg.innerHTML = '<b>Впиши UID.</b> Он виден в игре внизу экрана профиля.'; return; }
-  localStorage.setItem(LS + '_uid', uid);
-  ownerUI();   // UID мог появиться только что — показываем личные блоки сразу
+  const current = startUidImport(uid);
   msg.textContent = 'Гружу весь аккаунт из хроники…';
   // Панель импорта к этому моменту обычно уже закрыта, поэтому о ходе дела
   // говорит плашка в углу — она видна с любого экрана.
@@ -5843,12 +5858,17 @@ $('hoyoGo').onclick = async () => {
     return;
   }
 
+  if (!current()) {
+    msg.textContent = 'UID изменился. Повтори загрузку.';
+    tst.set('Загрузка отменена', msg.textContent, 'err', 4000);
+    return;
+  }
   const done = [], skip = [];
   data.avatars.forEach(av => {
     const a = applyHoyo(av);
     if (a) done.push(a.ru); else skip.push(av.id);
   });
-  const buddyN = applyBuddy(data.buddy);
+
   // чужой аккаунт HoYoLab отдаёт без характеристик дисков — предупреждаем честно
   const thin = data.avatars.length && !data.avatars.some(av =>
     (av.discs || []).some(d => d && d.main));
@@ -5858,6 +5878,8 @@ $('hoyoGo').onclick = async () => {
                     'в панели «↕ Импорт / экспорт».';
     return;
   }
+  acceptUid(uid);
+  const buddyN = applyBuddy(data.buddy);
   // Если хроника отдала чужой аккаунт урезанным, характеристики дисков добираем
   // с Enka: она по тому же UID отдаёт витрину целиком и без всяких доступов.
   // Пользователь при этом ничего лишнего не делает — всё в одно нажатие.
@@ -5920,11 +5942,11 @@ $('hoyoGo').onclick = async () => {
 $('enkaGo').onclick = async () => {
   const uid = $('uidInput').value.trim().replace(/\D/g, '');
   if (!uid) { $('enkaMsg').innerHTML = '<b>Впиши UID.</b> Он виден в игре внизу экрана профиля.'; return; }
-  localStorage.setItem(LS + '_uid', uid);
-  ownerUI();   // UID мог появиться только что — показываем личные блоки сразу
+  const current = startUidImport(uid);
   $('enkaMsg').textContent = 'Гружу профиль…';
   const got = await enkaByUid(uid);
-  if (got.data) { useEnkaData(got.data, got.viaProxy); return; }
+  if (!current()) { $('enkaMsg').textContent = 'UID изменился. Повтори загрузку.'; return; }
+  if (got.data) { useEnkaData(got.data, got.viaProxy, uid); return; }
   const lastErr = got.err;
 
   // автоматика не прошла — ручной путь и так на виду, просто подсказываем
