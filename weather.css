@@ -179,3 +179,18 @@ html[data-sec=ef] #sheet #sheet-in:has(>.ax-card-actions){display:flex;flex-dire
 #sheet #sheet-in:has(>.ax-card-actions)>.card{min-height:0;overflow:auto;overscroll-behavior:contain}
 #sheet-in .ax-card-actions{flex:none}
 
+
+/* Заполнение заканчивается в центре бегунка. Ширина дорожки меняется вместе с панелью. */
+#weather input[type=range]{
+ appearance:none;display:block;min-width:0;height:26px;cursor:pointer;
+ --wx-accent:var(--acc,#81e8c5);
+ background:linear-gradient(to right,var(--wx-accent) 0 var(--wx-pos,0%),#ffffff29 var(--wx-pos,0%) 100%) center / calc(100% - 16px) 5px no-repeat;
+ border:0;padding:0;box-shadow:none
+}
+#weather input[type=range]::-webkit-slider-runnable-track{height:16px;background:transparent}
+#weather input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin:0;border-radius:50%;background:#eefbff;border:3px solid var(--wx-accent);box-shadow:0 0 7px #62dcb94a}
+#weather input[type=range]::-moz-range-track{height:5px;background:transparent}
+#weather input[type=range]::-moz-range-thumb{box-sizing:border-box;width:16px;height:16px;border-radius:50%;background:#eefbff;border:3px solid var(--wx-accent)}
+#weather input[type=range]:disabled{opacity:.48;cursor:default}
+#weather input[type=range]:focus-visible{outline:2px solid var(--wx-accent);outline-offset:2px}
+@media (forced-colors:active){#weather input[type=range]{appearance:auto;background:none}}

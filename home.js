@@ -163,7 +163,10 @@
  let width,height,frame=0,last=0,time=0;
  function size(){
   const box=canvas.getBoundingClientRect();
-  const ratio=Math.min(current()==='rain'&&matchMedia('(pointer:coarse)').matches?1:1.5,devicePixelRatio*box.width/Math.max(1,canvas.clientWidth));width=canvas.clientWidth; height=canvas.clientHeight;
+  width=canvas.clientWidth;height=canvas.clientHeight;
+  // Ограничиваем только прозрачный слой дождя. Разрешение текста и изображений не меняется.
+  const ceiling=current()==='rain'?Math.min(coarse.matches?1:1.5,Math.sqrt(1900000/Math.max(1,width*height))):1.5;
+  const ratio=Math.min(ceiling,devicePixelRatio*box.width/Math.max(1,width));
   // Масштаб интерфейса ZZZ на широких экранах не должен уменьшать плотность снегопада.
   winterBase=Math.min(440,box.width*box.height/9500+(art?10:30))*(home?2.4:1.6);
   canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);restart()
@@ -231,7 +234,7 @@
  }
  const coarse=matchMedia('(pointer:coarse)');
  function tick(stamp){
-  const limit=coarse.matches&&current()==='rain'?1000/60:33;
+  const limit=current()==='rain'?1000/60:1000/30;
   const elapsed=stamp-last;
   if(elapsed>=limit-1){time+=Math.min(.08,elapsed/1000);last=stamp;paint()}
   frame=requestAnimationFrame(tick)
@@ -247,13 +250,18 @@
   const rand=(a,b)=>a+Math.random()*(b-a);
   for(let ch=0;ch<2;ch++){
    const out=b.getChannelData(ch);
-   let low=0,mid=0,slow=0;
+   let low=0,mid=0,slow=0,deep=0;
    for(let i=0;i<n;i++){
     const x=Math.random()*2-1;
     low+=.055*(x-low);slow+=.008*(low-slow);mid+=.37*(x-mid);
     const t=tau*i/n,wind=.64+.2*Math.sin(3*t+.4*ch)+.13*Math.sin(7*t+1);
-    out[i]=rain?(.24*low+.13*mid+.048*x)*(.91+.08*Math.sin(t)):
-     ((low-slow)*(winter ? 0.57:.29)+(mid-low)*(fall ? 0.066:.018))*wind;
+    deep+=.019*(slow-deep);
+    const gust=.5+.5*Math.sin(2*t+.45*Math.sin(5*t)+ch*.2);
+    // Ветер зимой глухой, весной и летом оставляем место птицам и сверчкам.
+    out[i]=rain ? (.28*low+.068*mid+.012*x)*(.92+.07*Math.sin(t)):
+     winter ? ((slow-deep)*1.25+.045*low)*wind*(.5+.7*gust):
+     fall ? (.18*low+.024*(mid-low))*gust:
+     (.08*low+.07*slow)*wind;
    }
    // Плавный стык петли.
    for(let i=0;i<2400;i++)out[i]=out[i]*(i/2400)+out[n-2400+i]*(1-i/2400);
@@ -266,35 +274,68 @@
     l[j]+=left*v;r[j]+=right*v;
    }
   };
-  if(rain||fall||winter){
-   for(let i=0;i<(rain?640:fall?90:35);i++){
-    let f=0;const tone=rand(.16,.68);
-    scatter(rand(0,20),rain?rand(.015,.09):fall?rand(.09,.55):rand(.03,.13),Math.random(),
-     rain?rand(.04,.18):fall?rand(.04,.14):.034,(t,u)=>{
-      const x=Math.random()*2-1;f+=tone*(x-f);
-      return (rain?f:x-f)*(fall ? 0.6+.4*Math.sin(130*t):1-u);
+  if(rain){
+   // Отдельные удары мелких капель и более редкие полые всплески.
+   for(let i=0;i<720;i++){
+    const pitch=rand(510,1780),large=i%11===0;
+    let filtered=0;
+    scatter(rand(0,20),large?rand(.07,.16):rand(.016,.052),Math.random(),large ? .091:.056,(t,u)=>{
+     filtered+=.44*(Math.random()*2-1-filtered);
+     return (filtered+(large ? .44:.12)*Math.sin(tau*t*pitch*(1+.38*u)))*Math.exp(-4*u);
+    });
+   }
+  }else if(fall){
+   for(let i=0;i<28;i++){
+    const at=rand(0,20),pan=rand(.1,.9);
+    for(let j=0;j<12;j++){
+     let prev=0;
+     scatter(at+rand(0,.7),rand(.035,.18),pan,rand(.009,.037),(t,u)=>{
+      const x=Math.random()*2-1,d=x-prev;prev=x;
+      return d*(1-u)*(.65+.35*Math.sin(250*t));
      });
+    }
+   }
+  }else if(winter){
+   for(let i=0;i<8;i++){
+    const pitch=rand(160,295);
+    scatter(rand(0,20),rand(1.3,4),Math.random(),.005,(t,u)=>
+     Math.sin(tau*pitch*t+.9*Math.sin(5*t))*Math.sin(Math.PI*u));
    }
   }else if(spring){
-   for(const at of [1,8,15]){
-    const pitch=rand(1850,2600),pan=rand(.15,.85);
-    for(let i=0;i<3;i++)scatter(at+i*.24,rand(.1,.2),pan,.041,
-      (t,u)=>Math.sin(tau*t*(pitch+i*165+400*(1-u))));
+   for(const at of [.8,4.7,10.4,16.3]){
+    const pitch=rand(1750,2500),pan=rand(.15,.85);
+    for(let i=0;i<4;i++)scatter(at+i*.235,rand(.09,.2),pan,.042,
+      (t,u)=>Math.sin(tau*t*(pitch+i*125+370*(1-u))+.28*Math.sin(93*t)));
    }
   }else{
-   for(let i=0;i<22;i++)scatter(i*.9,rand(.28,.65),Math.random(),.016,
+   for(let i=0;i<22;i++)scatter(i*.9,rand(.28,.65),Math.random(),.012,
     (t,u)=>Math.sin(tau*t*(3650+90*u))*Math.pow(.5+.5*Math.sin(tau*22*t),3));
+  }
+  // Выравниваем громкость при переключении сезонов с запасом для пиков.
+  let sum=0,peak=0;
+  for(let ch=0;ch<2;ch++){
+   const samples=b.getChannelData(ch);
+   for(let i=0;i<n;i++){const x=samples[i];sum+=x*x;peak=Math.max(peak,Math.abs(x))}
+  }
+  const scale=Math.min(.32/Math.max(.001,peak),.022/Math.sqrt(sum/(2*n)||1));
+  for(let ch=0;ch<2;ch++){
+   const samples=b.getChannelData(ch);
+   for(let i=0;i<n;i++)samples[i]*=scale;
   }
   return b
  }
  const audioBtn=$('#wxAudio'),volume=$('#wxVolume'),hint=$('#wxHint');
  let ac,master,playing,fadeTimer;
+ function rangeFill(input){
+  const progress=(input.valueAsNumber-Number(input.min))/(Number(input.max)-Number(input.min));
+  input.style.setProperty('--wx-pos',Math.min(1,Math.max(0,progress))*100+'%');
+ }
  function sound(){
   const k=current(),enabled=w.sound===true,level=Math.max(0,Math.min(100,+w.wxVolume||0));
   audioBtn.disabled=volume.disabled=k==='off';
   audioBtn.textContent=enabled?'Вкл.':'Выкл.';
   audioBtn.setAttribute('aria-pressed',String(enabled));
-  volume.value=level;volume.nextElementSibling.textContent=level+'%';
+  volume.value=level;rangeFill(volume);volume.nextElementSibling.textContent=level+'%';
   hint.textContent=({winter:'Ветер и снежная крупа',spring:'Пение птиц и ветер',summer:'Трава и сверчки',autumn:'Шорох листвы',rain:'Дождь и капли'})[k]||'Выбери погоду для звука';
   clearTimeout(fadeTimer);
   if(!enabled||!level||k==='off'||document.hidden){
@@ -315,7 +356,7 @@
    }
    if(playing?.k!==k){
     const source=ac.createBufferSource(),gain=ac.createGain();
-    source.buffer=ambience(ac,k);source.loop=true;source.loopStart=.1;
+    source.buffer=ambience(ac,k);source.loop=true;source.loopStart=2400/source.buffer.sampleRate;
     source.connect(gain);gain.connect(master);
     const t=ac.currentTime;
     if(playing){playing.gain.gain.setTargetAtTime(0,t,.09);playing.source.stop(t+.6)}
@@ -361,11 +402,11 @@
    if(name==='palette')b.firstChild.style.background=gradient(b.dataset.palette)
   });
   for(const id of ['light','angle','density','sunX','sunY']){
-   const input=$('#'+id);input.value=w[id];input.nextElementSibling.textContent=w[id]+(id==='angle'?'°':'%')
+   const input=$('#'+id);input.value=w[id];rangeFill(input);input.nextElementSibling.textContent=w[id]+(id==='angle'?'°':'%')
   }
   ;['topColor','endColor'].forEach((id,i)=>{const input=$('#'+id);input.value=colors(w.palette)[i];input.nextElementSibling.textContent=input.value.toUpperCase()});
   if(persist)try{localStorage.setItem(storeKey,JSON.stringify(w))}catch{}
-  if(coarse.matches&&rainChange)size();else restart()
+  if(rainChange)size();else restart()
  }
  $('#weather').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;

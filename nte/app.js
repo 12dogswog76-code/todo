@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v144';
+const APP_VER = 'v145';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -3357,7 +3357,14 @@ function drawMap() {
     window.__mapResize = 1;
     const again = () => { if (state.tab === 'map' && $('mapWrap')) { fitMapWindow();mapHome(); mapApply(); } };
     window.addEventListener('resize', again);
-    document.addEventListener('fullscreenchange', again);
+    document.addEventListener('fullscreenchange', () => {
+      if(state.tab!=='map')return;
+      const full=document.fullscreenElement===$('body');
+      const button=$('mapWrap')?.querySelector('[data-mz="f"]');
+      if(button)button.title=full?'Выйти из полного экрана':'Во весь экран';
+      if(!full && $('toggleMapFilters')?.getAttribute('aria-expanded')==='true')$('toggleMapFilters').click();
+      again();
+    });
   }
 
   const search=$('mapSearch');
@@ -3618,7 +3625,10 @@ function bindMapDrag() {
     const cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2;
     if (b.dataset.mz === 'f') {
       if (document.fullscreenElement) document.exitFullscreen();
-      else if (wrap.requestFullscreen) wrap.requestFullscreen();
+      else if ($('body').requestFullscreen) {
+        // Фильтры перерисовывают .maprow. Постоянный контейнер удерживает полный экран.
+        $('body').requestFullscreen().catch(()=>{b.title='Полный экран недоступен в этом окне'});
+      }
       return;
     }
     if (b.dataset.mz === '0') { mapHome(); mapApply(); return; }
