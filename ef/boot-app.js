@@ -145,7 +145,7 @@ async function skЭкспорт(опц) {
 (function () {
 'use strict';
 
-const APP_VER = 'v59';
+const APP_VER = 'v60';
 const ВОРКЕР = 'https://alextask-push.12dogswog76.workers.dev';
 const API = ['https://api.alextask.ru', ВОРКЕР];
 const РАЗБОР = 'https://www.prydwen.gg/arknights-endfield/characters/';
@@ -1623,8 +1623,7 @@ function нутроИнстр() {
     const д = EF.возрастБазы();
     return '<div class="stats"><div class="st' + (д != null && д <= 14 ? ' ok' : '') + '"><u>база собрана</u><b>' + эк(EF.БАЗА.собрано || '—') + '</b></div>' +
       '<div class="st"><u>дней назад</u><b>' + (д == null ? '—' : д) + '</b></div></div>' +
-      '<p class="hint">Обновление: свежая выгрузка endfieldtools в <span class="hl">ef\\Исходники\\endfieldtools</span>, затем в PowerShell ' +
-      '<span class="hl">cd "F:\\Claude cowork\\сайт\\ef"; python build-ef-eft.py</span>. Разборы prydwen — отдельно, через консоль браузера.</p>';
+      '<p class="hint">Данные игры обновляются при сборке справочника. Источники — endfieldtools и Prydwen.</p>';
   }
   if (ИНСТРВКЛ === 'src') {
     return '<table class="tbl">' +

@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v343';
+const APP_VER = 'v344';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -1616,7 +1616,6 @@ function boot() {
   noteAuto();
   setTimeout(autoCheck, AUTOIMP_WAIT);
   welcomeShow();
-  ownerUI();
   renderFilters();
   render();
   // Снимок для истории. С задержкой и после облака: если запустить сразу, на
@@ -5556,7 +5555,6 @@ function startUidImport(uid) {
 }
 function acceptUid(uid) {
   localStorage.setItem(LS + '_uid', uid);
-  ownerUI();
 }
 function useEnkaData(data, viaProxy, requestedUid) {
   const show = (data && data.PlayerInfo && data.PlayerInfo.ShowcaseDetail) || null;
@@ -6481,53 +6479,29 @@ $('cloudCopy').onclick = () => {
 
 $('cloudTest').onclick = async () => {
   const box = $('cloudDiag');
-  const url = JB + '/' + ((sync && sync.bin) || 'test') + '/latest?meta=false';
-  const head = (sync && sync.key) ? { 'X-Master-Key': sync.key } : {};
-  // кандидаты в запасное хранилище: проверяем, до чего эта сеть вообще достаёт
-  const ALT = [
-    ['api.npoint.io',         'https://api.npoint.io/'],
-    ['jsonstorage.net',       'https://api.jsonstorage.net/v1/json'],
-    ['api.jsonsilo.com',      'https://api.jsonsilo.com/'],
-    ['extendsclass.com',      'https://api.extendsclass.com/json-storage/bin/0'],
-    ['keyvalue.immanuel.co',  'https://keyvalue.immanuel.co/api/KeyVal/GetAppKey'],
-    ['api.github.com',        'https://api.github.com/rate_limit'],
-    ['raw.githubusercontent', 'https://raw.githubusercontent.com/EnkaNetwork/API-docs/master/README.md'],
-    ['jsonblob.com',          'https://jsonblob.com/api/jsonBlob/0'],
-    ['kvdb.io',               'https://kvdb.io/ping'],
-    ['enka.network',          'https://enka.network/api/zzz/uid/1502024259/']
-  ];
-  // Свой прокси проверяем первым и поимённо: именно от него зависят импорт из
-  // игры и хроника, и именно он ломается, когда провайдер режет workers.dev.
-  const items = MYAPI.map(b => ['мой сервер: ' + (b.indexOf('http') === 0 ? b.split('/')[2] : 'свой домен'),
-                                b + '/ping'])
-    .concat([['напрямую api.jsonbin.io', url]])
-    .concat(CLOUD_PROXY.map((f, i) => ['прокси ' + (i + 1) + ': ' + f('x').split('/')[2], f(url)]))
-    .concat(ALT.map(a => ['хранилище ' + a[0], a[1]]));
+  // Только проверка доступности. Без идентификаторов хранилищ, ключей и записей.
+  const button = $('cloudTest');
+  if (button.disabled) return;
+  button.disabled = true;
   box.textContent = 'Проверяю…';
-  const out = [];
-  for (const [name, u] of items) {
-    const t0 = Date.now();
-    try {
-      // без ограничения по времени зависший запрос держит всю проверку
-      const ac = new AbortController();
-      const tm = setTimeout(() => ac.abort(), 15000);
-      const r = await fetch(u, { headers: head, signal: ac.signal });
-      clearTimeout(tm);
-      out.push((r.ok ? '✓ ' : '× ') + name + ' — HTTP ' + r.status + ', ' + (Date.now() - t0) + ' мс');
-    } catch (e) {
-      const why = /abort/i.test(String(e && e.name) + String(e && e.message))
-        ? 'нет ответа за 15 сек' : (isNetErr(e) ? 'запрос не ушёл' : (e.message || e));
-      out.push('× ' + name + ' — ' + why);
-    }
-    box.textContent = out.join('\n');
-  }
-  out.push('');
-  const okJb = out.slice(0, 1 + CLOUD_PROXY.length).some(x => x[0] === '✓');
-  out.push(okJb
-    ? 'Путь к jsonbin есть — синхронизация должна проходить.'
-    : 'jsonbin недоступен ни напрямую, ни через прокси. Смотри строки «хранилище» — ' +
-      'на чём стоит ✓, туда и переедем.');
-  box.textContent = out.join('\n');
+  const targets = MYAPI.map(base => [new URL(base, location.href).host, base + '/ping', true]);
+  if (sync) targets.push(sync.np ? ['npoint', 'https://api.npoint.io/'] : ['JSONBin', 'https://api.jsonbin.io/']);
+  try {
+    const rows = await Promise.all(targets.map(async ([name, url, ping]) => {
+      const t0 = Date.now();
+      try {
+        const r = await fetch(url, { signal:abortIn(8000), credentials:'omit',
+          redirect:'error', referrerPolicy:'no-referrer', cache:'no-store' });
+        const ms = Date.now() - t0;
+        if (ping && (!r.ok || (await r.json()).service !== 'zzz-enka-proxy'))
+          return name + ' — нет ответа API (HTTP ' + r.status + ')';
+        return name + ' — ответ за ' + ms + ' мс (HTTP ' + r.status + ')';
+      } catch {
+        return name + ' — не удалось получить ответ';
+      }
+    }));
+    box.textContent = [...rows,sync ? 'Проверена только связь. Для проверки доступа нажми «Синхронизировать сейчас».' : 'Облако не подключено. Проверена связь с сервером AlexTask.'].join('\n');
+  } finally { button.disabled = false; }
 };
 
 $('cloudNow').onclick = async () => {
@@ -6788,7 +6762,7 @@ function menuGo(k) {
   }
   $('menuBox').classList.add('open');
   menuDraw();
-  if (k === 'enka')   { refreshEnkaLinks(); drawMaint(); refreshAutoImp(); cloudUI(); }
+  if (k === 'enka')   { refreshEnkaLinks(); refreshAutoImp(); cloudUI(); }
   if (k === 'mod')    drawModTable();
   if (k === 'gear')   drawGear();
   if (k === 'pull')   { drawPulls(); planAuto(); }
@@ -6870,172 +6844,6 @@ $('homeBtn').onclick = () => {
   menuClose();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
-// ─────────────── обслуживание ───────────────
-// Блок с командами и возрастом данных. Показывается только владельцу: гостям
-// он бесполезен, а запустить эти команды им всё равно негде. Признак — UID
-// в трекере; можно включить принудительно, открыв страницу с ?dev=1.
-const OWNER_UID = '1502024259';
-const SITE_DIR = 'F:\\Claude cowork\\сайт';
-const ENKA_OLD = 30;   // дней: старше — справочник Enka пора пересобрать
-function isOwner() {
-  try {
-    if (localStorage.getItem(LS + '_dev') === '1') return true;
-    if (/[?&]dev=1/.test(location.search)) {
-      localStorage.setItem(LS + '_dev', '1');
-      return true;
-    }
-    return (localStorage.getItem(LS + '_uid') || '') === OWNER_UID;
-  } catch (e) { return false; }
-}
-// сколько дней прошло с даты вида «2026-08-09 06:17» или «2026-08-09»
-function ageDays(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
-  if (!m) return null;
-  const d = new Date(+m[1], +m[2] - 1, +m[3]);
-  return Math.floor((Date.now() - d) / 86400000);
-}
-// Одна строка с командой и кнопкой «копировать». Меток может быть несколько:
-// у сбора с prydwen нужен и запуск в консоли браузера, и путь, куда сохранить.
-function maintLine(cmd, lab) {
-  return '<div class="mt-c">' +
-    (lab ? '<em class="mt-lab">' + lab + '</em>' : '') +
-    '<code>' + esc(cmd) + '</code>' +
-    '<button class="ghost2 mt-copy" data-cmd="' + esc(cmd) + '">копировать</button></div>';
-}
-function maintCmd(title, why, cmds, note) {
-  const list = Array.isArray(cmds) ? cmds : [[cmds, '']];
-  return '<div class="mt-row">' +
-    '<div class="mt-h"><b>' + title + '</b>' + (why ? '<span>' + why + '</span>' : '') + '</div>' +
-    list.map(c => maintLine(c[0], c[1])).join('') +
-    (note ? '<div class="hint" style="margin:4px 0 0">' + note + '</div>' : '') +
-    '</div>';
-}
-// Личные части интерфейса. Зовётся при запуске и после импорта: UID может
-// появиться уже по ходу дела, и тогда блоки должны показаться без перезагрузки.
-function ownerUI() {
-  const on = isOwner();
-  const f = $('foot');
-  if (f) f.style.display = on ? '' : 'none';
-  const m = $('maint');
-  if (m && !on) m.style.display = 'none';
-}
-
-function drawMaint() {
-  const box = $('maint');
-  if (!box) return;
-  if (!isOwner()) { box.style.display = 'none'; return; }
-  box.style.display = '';
-
-  const gAge = GUIDE ? ageDays(GUIDE.built) : null;
-  const dAge = DB ? ageDays(DB.built) : null;
-  // новый агент виден по баннерам: он там есть, а в базе его ещё нет
-  const missing = ((GUIDE && GUIDE.banners && GUIDE.banners.list) || [])
-    .filter(b => !b.id).map(b => b.name);
-  // и по гайду: агент в базе есть, а сборки на него нет
-  const noGuide = (DB.agents || []).filter(a => !guideOf(a.id)).map(a => a.ru);
-  // команды и банбу появились в pryd.js v4: если файл собран старой версией,
-  // сборки на месте, а этих полей нет — по возрасту файла это не видно
-  const gAg = (GUIDE && GUIDE.agents) || {};
-  const noTeams = Object.keys(gAg).length && !Object.keys(gAg).some(k => gAg[k].teams);
-  const noBoo = !(GUIDE && GUIDE.bangboo && (GUIDE.bangboo.list || []).length);
-  const noEnd = !egOf();
-  const noMats = !MATS;
-
-  const old = (n, lim) => n != null && n > lim;
-  let h = '<div class="mt"><div class="cap2">Обслуживание</div>';
-
-  h += '<div class="mt-age">' +
-    '<span' + (old(gAge, 21) ? ' class="warn2"' : '') + '>сборки с prydwen: ' +
-      (gAge == null ? 'нет данных' : gAge + ' ' + plural(gAge, 'день', 'дня', 'дней') + ' назад') + '</span>' +
-    '<span' + (old(dAge, ENKA_OLD) ? ' class="warn2"' : '') + '>справочник Enka: ' +
-      (dAge == null ? 'нет данных' : dAge + ' ' + plural(dAge, 'день', 'дня', 'дней') + ' назад') + '</span>' +
-    '</div>';
-
-  const enkaOld = old(dAge, ENKA_OLD);
-  if (missing.length || noGuide.length || noTeams || noBoo || noEnd || noMats || old(gAge, 21) || enkaOld) {
-    h += '<div class="mt-todo">' +
-      (enkaOld ? '<div>Справочник Enka не обновлялся <b>' + dAge + ' ' + plural(dAge, 'день', 'дня', 'дней') +
-        '</b> — шаг «Справочник и картинки» ниже</div>' : '') +
-      (missing.length ? '<div>Вышли новые агенты, их нет в справочнике: <b>' +
-        esc(missing.join(', ')) + '</b></div>' : '') +
-      (noGuide.length ? '<div>Без сборки с prydwen: <b>' + esc(noGuide.join(', ')) + '</b></div>' : '') +
-      (noTeams ? '<div>Нет составов команд — файл собран до <b>pryd.js v4</b>, ' +
-        'прогони шаг 1 заново</div>' : '') +
-      (noBoo ? '<div>Нет банбу — прогони шаг 1 <b>со страницы банбу</b></div>' : '') +
-      (noEnd ? '<div>Нет аналитики эндгейма — нужен <b>pryd.js v4.4</b> и выше</div>' : '') +
-      (noMats ? '<div>Нет стоимости прокачки — запусти <b>build-zzz-mats.ps1</b></div>' : '') +
-      (old(gAge, 21) && !noGuide.length ? '<div>Сборки давно не обновлялись — вышел ли патч?</div>' : '') +
-      '</div>';
-  } else {
-    h += '<div class="mt-ok">Всё свежее, делать нечего.</div>';
-  }
-
-  // Порядок важен: сначала данные, потом сборка справочника, в конце выкладка.
-  // Выкладка идёт последней, потому что забирает всё, что положили шаги до неё.
-  let n = 0;
-
-  // 1. Prydwen — только руками: сайт закрыт проверкой Cloudflare.
-  // Страницу указываем не любую, а именно банбу: их пассивки читаются только
-  // из живой страницы, всё остальное скрипт добирает сам через fetch.
-  h += maintCmd(++n + '. Сборки, тир-лист, баннеры, команды и банбу', 'вручную, ~5 мин',
-    [["fetch('https://alextask.ru/pryd.js?v='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(eval)",
-      'в консоли браузера'],
-     [SITE_DIR + '\\zzz-guide.json', 'сохранить сюда']],
-    'Открой <a href="https://www.prydwen.gg/zenless/bangboo" target="_blank" rel="noopener">' +
-    'страницу банбу</a> — именно её, а не тир-лист: условия пассивок банбу подставляются ' +
-    'только в браузере, с других страниц они не соберутся. Дальше <b>F12</b> → вкладка ' +
-    '<b>Console</b>, вставь первую строку и жми Enter. Через пять минут результат сам ' +
-    'скопируется в буфер — сохрани его по пути из второй строки, заменив старый файл. '  +
-    'Первой строкой скрипт пишет свою версию — сверься, что она свежая.');
-
-  if (noMats) {
-    h += maintCmd(++n + '. Стоимость прокачки', 'один раз в патч',
-      'cd "' + SITE_DIR + '"; .\\build-zzz-mats.ps1',
-      'Собирает <b>zzz-mats.json</b> из игровых таблиц: сколько чипов, жетонов и денни ' +
-      'нужно на прокачку. Кеш общий с досбором, так что TextMap второй раз не качается.');
-  }
-
-  if (!noBoo) {
-    h += maintCmd(++n + '. Значки банбу', 'после сбора с prydwen',
-      'cd "' + SITE_DIR + '"; .\\fetch-bangboo.ps1',
-      'Кладёт значки в <b>img\\zzz\\bangboo</b> — без них во вкладке «Команды» ' +
-      'вместо банбу будут пустые кружки. Уже скачанные пропускает, так что ' +
-      'запускать можно после каждого сбора.');
-  }
-
-  // Справочник Enka (агенты, движки, диски, картинки) в go.ps1 не входит —
-  // поэтому шаг показывается всегда, а «нужно сейчас» — когда вышел новый
-  // агент или справочнику больше ENKA_OLD дней. Раньше команда появлялась
-  // только при новом агенте, а плашка про старые данные отсылала к
-  // несуществующему обновить-zzz.ps1.
-  h += maintCmd(++n + '. Справочник и картинки (Enka)',
-    missing.length ? 'нужно сейчас — новый агент' : enkaOld ? 'нужно сейчас — ' + dAge + ' дн.' : 'раз в патч, ~3 мин',
-    'cd "' + SITE_DIR + '"; .\\build-zzz-db.ps1',
-    'PowerShell. Качает с Enka справочники агентов, движков, дисков и характеристик с русской ' +
-    'локализацией, пересобирает <b>zzz-db.json</b> и докачивает картинки в <b>img\\zzz</b> ' +
-    '(уже скачанные пропускает; ключ <b>-Force</b> — перекачать все). Пока агент не вышел в игру, ' +
-    'в Enka его нет — раньше релиза запускать смысла нет. Потом — шаг «Досбор и выкладка».');
-
-  h += maintCmd(++n + '. Досбор и выкладка', 'одной командой',
-    'cd "' + SITE_DIR + '"; .\\go.ps1',
-    'Значки интерфейса, описания комплектов и движков с gachabase и игровых дампов, ' +
-    'запасной тир-лист — и сразу выкладка на сайт. После неё обновлять больше нечего.');
-
-  h += maintCmd(++n + '. Только выложить', 'если правился лишь код',
-    'cd "' + SITE_DIR + '"; .\\go.ps1 -OnlyDeploy -SkipWorkflows',
-    'Пропускает досбор. Годится, когда данные уже собраны, а изменился только код.');
-
-  h += '</div>';
-  box.innerHTML = h;
-  box.querySelectorAll('.mt-copy').forEach(b => b.onclick = async () => {
-    try { await navigator.clipboard.writeText(b.dataset.cmd); b.textContent = 'скопировано ✓'; }
-    catch (e) { b.textContent = 'выдели и скопируй сам'; }
-    setTimeout(() => { b.textContent = 'копировать'; }, 2000);
-  });
-}
-
-
-
 // ─────────────── баннеры ───────────────
 // Список берём из zzz-guide.json, собирается вместе со сборками с prydwen.
 // Портрет показываем свой, из базы. У только что анонсированных агентов картинки
@@ -11918,66 +11726,6 @@ if ('serviceWorker' in navigator) {
     location.reload();
   });
 }
-
-// ─────────────── напоминание о несвежих данных ───────────────
-// Тир-лист, сборки и база агентов собираются скриптами на компьютере и живут
-// ровно до следующего прогона. По экрану этого не видно: данные прошлого
-// патча выглядят как сегодняшние. Поэтому при заходе один раз показываем
-// плашку — с той же логикой, что и в справочнике NTE (порог в две недели).
-(() => {
-  const СТАРО = 14;                       // дней
-  const КЛЮЧ = 'zzz-стухло-показано';     // чтобы не мозолить глаза каждый раз
-  const ЧАС = 3600000;
-
-  const дней = s => {
-    if (!s) return null;
-    const t = Date.parse(String(s).replace(' ', 'T'));
-    return isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000);
-  };
-
-  function проверить() {
-    // Гостям команды ни к чему — запускать их негде.
-    if (typeof isOwner === 'function' && !isOwner()) return;
-    // [что, когда собрано, чем обновлять, порог в днях]
-    const источники = [
-      ['справочник агентов (Enka)', (DB || {}).built, 'build-zzz-db.ps1', ENKA_OLD],
-      ['тир-лист и сборки (prydwen)', (GUIDE || {}).built, 'pryd.js в консоли браузера', СТАРО],
-      ['оценки Шиюй', (TIER || {}).built, 'go.ps1', СТАРО],
-    ];
-    const стухло = источники
-      .map(([имя, когда, чем, порог]) => ({ имя, чем, порог, д: дней(когда) }))
-      .filter(x => x.д != null && x.д > x.порог)
-      .sort((a, b) => b.д - a.д);
-    if (!стухло.length) return;
-
-    // Не чаще раза в сутки: напоминание, а не будильник.
-    try {
-      const было = +localStorage.getItem(КЛЮЧ) || 0;
-      if (Date.now() - было < 24 * ЧАС) return;
-      localStorage.setItem(КЛЮЧ, String(Date.now()));
-    } catch (e) {}
-
-    const х = стухло[0];
-    const t = toast('Данные устарели',
-      х.имя + ' — ' + х.д + ' дн. Обновляется: ' + х.чем +
-      (стухло.length > 1 ? ' (и ещё ' + (стухло.length - 1) + ')' : '') +
-      '. Нажми — открою команды для копирования.', 'err', 15000);
-    // Клик по плашке ведёт в «Импорт из игры» → «Обслуживание»: там все
-    // команды с кнопкой «копировать» и место, где их запускать.
-    if (t && t.el) {
-      t.el.style.cursor = 'pointer';
-      t.el.addEventListener('click', e => {
-        if (e.target.tagName === 'S') return;
-        t.close();
-        menuOpen('enka');
-        setTimeout(() => { const m = $('maint'); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 250);
-      });
-    }
-  }
-
-  // Ждём, пока базы загрузятся: они приходят отдельными запросами.
-  setTimeout(проверить, 4000);
-})();
 
 // ─────────────── промокоды ───────────────
 // Список активных кодов приходит из воркера: он раз в несколько часов
