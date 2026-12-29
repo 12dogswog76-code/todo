@@ -18,7 +18,7 @@ export function prepare(){
   return samples
  }catch{return Promise.resolve([])}
 }
-export async function play(box,portrait,agent=false){
+export async function play(box,portrait,agent=null){
  stop()
  const id=generation
  let clips=[]
@@ -31,7 +31,14 @@ export async function play(box,portrait,agent=false){
  hand.className='pat-hand'
  hand.setAttribute('aria-hidden','true')
  hand.style.cssText='display:block;position:absolute;pointer-events:none;z-index:20;background:url("./patpat/patpat.png") no-repeat 50% 0 / 500% 100%;'+
-  (agent?'top:-7%;left:0;width:67%;height:44%':'left:-16%;top:-23%;width:122%;height:108%')
+  (agent?'':'left:-16%;top:-23%;width:122%;height:108%')
+ if(agent){
+  // Привязка к точке касания учитывает смещённые головы и масштаб WebView.
+  const w=Math.min(box.clientWidth*.29,box.clientHeight*.31),h=w*.89
+  const x=Math.min(box.clientWidth-w,Math.max(0,agent.x*box.clientWidth-w*.66))
+  const y=Math.max(-h*.17,agent.y*box.clientHeight-h*.93)
+  Object.assign(hand.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
+ }
  hand.style.setProperty('display','block','important')
  hand.style.setProperty('opacity','1','important')
  hand.style.setProperty('visibility','visible','important')
@@ -44,7 +51,7 @@ export async function play(box,portrait,agent=false){
  if(agent&&!reduced){
   const img=portrait.querySelector('img')
   if(img?.naturalWidth){
-   const cut=box.classList.contains('hart') ? .32 : .4
+   const cut=Math.min(.66,Math.max(.18,agent.y+.115))
    const bounds=portrait.getBoundingClientRect(),area=img.getBoundingClientRect()
    const split=100*(bounds.top+bounds.height*cut-area.top)/area.height
    const clip=img.style.clipPath,transform=img.style.transform,transition=img.style.transition
