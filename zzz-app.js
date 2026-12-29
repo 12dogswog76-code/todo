@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v344';
+const APP_VER = 'v345';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -1769,6 +1769,28 @@ function pctGaps(id) {
 }
 
 // ─────────────── отрисовка ───────────────
+let patEnabled=false,patModule
+try{patEnabled=localStorage.getItem('ax-zzz-pat')==='1'}catch{}
+function loadPatModule(){
+ return patModule??=import('./pat-player.js?v=1').catch(()=>{patModule=null;return null})
+}
+document.addEventListener('click',e=>{
+ if(!patEnabled||e.target.closest('button,a,input,select,[role=button]'))return
+ const art=e.target.closest('#sheet .hart')
+ if(!art)return
+ const bounds=art.getBoundingClientRect(),fig=art.querySelector('.hfig')
+ if(fig&&e.clientY<bounds.top+bounds.height*.55)loadPatModule().then(m=>{if(patEnabled)m?.play(art,fig,true)})
+})
+function refreshPat(){
+ const b=document.getElementById('agentPat')
+ b.setAttribute('aria-pressed',String(patEnabled))
+ b.classList.toggle('on',patEnabled)
+ b.textContent=patEnabled?'PatPat · вкл':'PatPat · выкл'
+ b.title='Нажми на голову, чтобы погладить. Для открытия карточки нажми на имя.'
+ $('grid').classList.toggle('pat-enabled',patEnabled)
+ if(patEnabled)loadPatModule()
+ else patModule?.then(m=>m?.stop())
+}
 function renderFilters() {
   const els = {}, prs = {};
   DB.agents.forEach(a => {
@@ -1822,7 +1844,15 @@ function renderFilters() {
        '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">' +
        '<path d="M12 2 3 6.5v5c0 5 3.8 9.7 9 10.5 5.2-.8 9-5.5 9-10.5v-5L12 2zm0 4.2 2 4 4.4.5-3.3 3 .9 4.3L12 15.8 8 18l.9-4.3-3.3-3 4.4-.5 2-4z"/>' +
        '</svg>Руководство</a>';
+  h+='<button type="button" class="chip" id="agentPat"></button>';
   $('filters').innerHTML = h;
+  refreshPat()
+  $('agentPat').onclick=()=>{
+   patEnabled=!patEnabled
+   try{localStorage.setItem('ax-zzz-pat',patEnabled?'1':'0')}catch{}
+   refreshPat()
+   if(patEnabled)loadPatModule().then(m=>m?.prepare())
+  }
   if (previewGlass) {
     const root = $('filters');
     const head = root.querySelector('.ztitle');
@@ -1947,6 +1977,13 @@ function render() {
         const id = +e.target.dataset.fav, pp = P(id);
         pp.fav = !pp.fav; pp.mod = Date.now(); save(id); render();
         return;
+      }
+      if(patEnabled&&e.detail>0&&e.clientY<c.getBoundingClientRect().top+c.getBoundingClientRect().height*.57){
+        const ph=c.querySelector('.ph')
+        if(ph?.querySelector('img')){
+          loadPatModule().then(m=>{if(patEnabled&&c.isConnected)m?m.play(c,ph,true):openAgent(+c.dataset.id)})
+          return
+        }
       }
       openAgent(+c.dataset.id);
     };
