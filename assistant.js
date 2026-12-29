@@ -144,6 +144,31 @@ function answerStats(q){
  status('Расчёт на устройстве. Статы не отправлялись.');render()
 }
 $('#compare').onclick=()=>{if(selectedZZZ&&!busy)answerStats('Сравни мои статы с гайдом')}
+function guideText(row){
+ const result={}
+ for(const [key,value] of Object.entries(row)){
+  if(value==null)continue
+  if(JSON.stringify({...result,[key]:value}).length<=2200)result[key]=value
+ }
+ return JSON.stringify(result)
+}
+const help=[
+ [/пат[ -]?пат|pat[ -]?pat/i,'В настройках эффектов включи Pat Pat. Открой карточку агента Zenless и нажми на арт. В общем списке эффект отключён.'],
+ [/из (?:chrome|хром)|перенос.{0,15}хром/i,'В клиенте Windows на главной нажми «Перенести из Chrome». Проверь профиль и подтверди замену данных.'],
+ [/крутк|сигнал/i,'Zenless → Крутки. Здесь история твоих сигналов. Сборщик получает только доступные записи.'],
+ [/промокод|где.{0,15}код/i,'Открой игру и выбери «Коды» в панели разделов. На узком экране прокрути панель в сторону.'],
+ [/эндгейм|endgame|событи|баннер/i,'Открой нужную игру. На ПК разделы находятся под заголовком, на телефоне прокрути строку вкладок.'],
+ [/импорт|добавить.{0,20}(?:агент|персонаж)/i,'В Zenless открой «Импорт», перенеси данные и проверь выбранный UID. Вернись в помощник, выбери агента и нажми «Мои статы и разница с гайдом».'],
+ [/файл|документ|pdf/i,'Вкладка «Файлы» → выбери документ → выдели текст → «Подготовить выделенное». Напиши правку, проверь результат и скачай копию.'],
+ [/задач|список дел/i,'На главной открой список дел. Там можно добавить задачу, выбрать категорию и срок. Содержимое списка помощник не получает.'],
+ [/финанс|деньг|расход|доход/i,'На главной открой раздел денег. Помощник не получает твои суммы и операции.'],
+ [/офлайн|без сети/i,'В обычном приложении дождись статуса готовности офлайн-копии на главной. Без сети доступны сохранённые данные. Для чата Gemma нужен интернет.']
+]
+function localHelp(q){
+ if(!/где|как |куда|открыть|включить|покажи|найти|перейти|выключить|что умеешь/i.test(q))return
+ if(/что умеешь/i.test(q))return 'Подскажу, где найти раздел, помогу с гайдом и сравнением статов Zenless. На вкладке «Файлы» можно отредактировать выделенный текст.'
+ return help.find(([rx])=>rx.test(q))?.[1]
+}
 async function loadGame(){
  selectedZZZ=null;refreshStats()
 
@@ -155,13 +180,14 @@ async function loadGame(){
  const rows=Object.values(db.agents||db.персонажи).map(x=>{
  const name=x.ru||x.имяРу||x.name||x.en
  const b=build?.agents[game===0?x.id:x.slug]||x.builds?.[0]||x
- return {agent:game===0?x.id:null,персонаж:name,цели:b.goals||{},оружие:names(b.engines||b.arcs||b.weapons||b.лучшееОружие),комплекты:names(b.set4||b.carts||b.artifacts||b.лучшиеНаборы),позиции:[b.disk4,b.disk5,b.disk6].filter(Boolean)}
+ return {agent:game===0?x.id:null,персонаж:name,цели:b.goals||{},оружие:names(b.engines||b.arcs||b.weapons||b.лучшееОружие),комплекты:names(b.set4||b.carts||b.artifacts||b.лучшиеНаборы),позиции:[b.disk4,b.disk5,b.disk6].filter(Boolean),
+ ...(game<2?{стихия:x.element||x.el,роль:x.prof||x.role,фракция:b.faction,приоритет:b.substats||b.subs,навыки:b.skills,команды:b.teams?.slice?.(0,2),примечания:b.goalNotes}:{})}
  }).filter(x=>x.персонаж).sort((a,b)=>a.персонаж.localeCompare(b.персонаж,'ru'))
  for(let x of rows)hero.add(new Option(x.персонаж))
  hero.onchange=()=>{
  states[1].log=[]
  selectedZZZ=game===0?rows[hero.selectedIndex]:null;refreshStats()
- guide=$('#title').value+' · '+JSON.stringify(rows[hero.selectedIndex]).slice(0,1700)+'\ncr — шанс критического попадания в %, cd — критический урон в %, atk — атака, hp — здоровье, def — защита. Пара чисел означает границы диапазона.'
+ guide=$('#title').value+' · '+guideText(rows[hero.selectedIndex])+'\ncr — шанс критического попадания в %, cd — критический урон в %, atk — атака, hp — здоровье, def — защита. Пара чисел означает границы диапазона.'
  $('#facts').textContent=guide;render()
  }
  if(!rows.length)throw Error()
@@ -193,10 +219,22 @@ async function pdfText(buf){
     text+=latin(value)
    }
   }else if(!head.includes('/Filter'))text=raw.slice(start,end)
-  if(/\bBT\b|begincmap/.test(text))streams.push(text)
+  if(/\bBT\b|begincmap/.test(text))streams.push({text,id:head.match(/(\d+)\s+0\s+obj/)?.[1]})
  }
- const map=new Map(),utf16=s=>String.fromCharCode(...(s.match(/.{4}/g)||[]).map(h=>parseInt(h,16)))
- for(const s of streams.filter(s=>s.includes('begincmap'))){
+ const maps=new Map(),fonts=new Map(),names=new Map()
+ for(const obj of raw.matchAll(/(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g)){
+  const head=obj[2].split('stream')[0]
+  const ref=head.match(/\/ToUnicode\s+(\d+)\s+0\s+R/)
+  if(ref)fonts.set(obj[1],ref[1])
+  for(const entry of head.matchAll(/\/([A-Za-z0-9._+-]+)\s+(\d+)\s+0\s+R/g)){
+   if(!names.has(entry[1]))names.set(entry[1],new Set())
+   names.get(entry[1]).add(entry[2])
+  }
+ }
+ const utf16=s=>String.fromCharCode(...(s.match(/.{4}/g)||[]).map(h=>parseInt(h,16)))
+ for(const {text:s,id} of streams.filter(s=>s.text.includes('begincmap'))){
+  const map=new Map()
+  maps.set(id,map)
   for(const block of s.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))for(const p of block[1].matchAll(/<([0-9a-f]{2,4})>\s*<([0-9a-f]{4,16})>/ig)){
    const key=p[1].toUpperCase(),v=utf16(p[2]);if(map.has(key)&&map.get(key)!==v)throw Error();map.set(key,v)
   }
@@ -207,7 +245,10 @@ async function pdfText(buf){
     if(map.has(k)&&map.get(k)!==v)throw Error();map.set(k,v)}
   }
  }
+ const fallback=maps.size===1?maps.values().next().value:new Map()
+ let map=fallback
  const decode=h=>{
+  if(maps.size>1&&map===fallback)throw Error()
   if(h.startsWith('FEFF'))return utf16(h.slice(4))
   let r=''
   for(let i=0;i<h.length;){const k=h.slice(i,i+4)
@@ -216,9 +257,14 @@ async function pdfText(buf){
   }return r
  }
  const lines=[]
- for(const s of streams)for(const obj of s.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)){
+ for(const {text:s} of streams)for(const obj of s.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)){
   const line=[]
-  for(const tok of obj[1].matchAll(/\(((?:\\[\s\S]|[^\\()])*)\)|<([\da-fA-F]+)>|\bT[dD]\b|T\*/g)){
+  for(const tok of obj[1].matchAll(/\(((?:\\[\s\S]|[^\\()])*)\)|<([\da-fA-F]+)>|\bT[dD]\b|T\*|\/([A-Za-z0-9._+-]+)\s+[\d.-]+\s+Tf\b/g)){
+   if(tok[3]){
+    const refs=[...(names.get(tok[3])||[])].filter(x=>fonts.has(x))
+    map=refs.length===1?maps.get(fonts.get(refs[0]))||fallback:fallback
+    continue
+   }
    if(tok[1]!==undefined)line.push(tok[1].replace(/\\([\\()nrt]|[0-7]{1,3})/g,(_,v)=>({n:'\n',r:'\r',t:'\t'}[v]||(/^\d/.test(v)?String.fromCharCode(parseInt(v,8)):v))))
    else if(tok[2])line.push(decode(tok[2].toUpperCase()))
    else line.push('\n')
@@ -243,7 +289,7 @@ $('#file').onchange=async e=>{
  if(id!==fileId)return
  if(!text.trim()||text.includes('\0'))throw Error()
  doc={text,name:f.name,pdf}
- $('#filename').textContent=f.name+(pdf?' · Проверяй извлечение. Можно скачать TXT или новый PDF из изображений страниц. Исходная вёрстка не переносится.':' · Исходник останется без изменений.')
+ $('#filename').textContent=f.name+(pdf?' · Проверяй извлечение. Можно скачать TXT или новый PDF с текстовым слоем. Исходная вёрстка не переносится.':' · Исходник останется без изменений.')
  const source=$('#source');source.value=text;source.hidden=$('#select').hidden=false
  source.setSelectionRange(0,0)
  status('Выдели нужное место и нажми «Подготовить выделенное».')
@@ -294,15 +340,33 @@ $('#pdf').onclick=()=>{
  function add(x){parts.push(x);size+=x.length}
  function obj(id,body){offsets[id]=size;add(id+' 0 obj\n'+body+'\nendobj\n')}
  add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>')
+ // Invisible searchable text, explicit Unicode mapping, bounded by the export limit.
+ const codes=[...new Set(text.split(''))]
+ const hex=c=>c.charCodeAt(0).toString(16).padStart(4,'0')
+ let cmap='/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /AlexText def /CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n'
+ for(let i=0;i<codes.length;i+=100){
+  const block=codes.slice(i,i+100)
+  cmap+=block.length+' beginbfchar\n'+block.map(c=>'<'+hex(c)+'> <'+hex(c)+'>').join('\n')+'\nendbfchar\n'
+ }
+ cmap+='endcmap CMapName currentdict /CMap defineresource pop end end\n'
+ obj(3,'<< /Type /Font /Subtype /Type0 /BaseFont /Arial /Encoding /Identity-H /DescendantFonts [4 0 R] /ToUnicode 5 0 R >>')
+ obj(4,'<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Arial /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 /FontDescriptor 6 0 R >>')
+ obj(5,'<< /Length '+cmap.length+' >>\nstream\n'+cmap+'endstream')
+ obj(6,'<< /Type /FontDescriptor /FontName /Arial /Flags 32 /FontBBox [-665 -325 2000 1006] /ItalicAngle 0 /Ascent 905 /Descent -212 /CapHeight 716 /StemV 80 >>')
  for(let j=0;j<lines.length;j+=40){
   ctx.fillStyle='white';ctx.fillRect(0,0,1240,1754);ctx.fillStyle='#132031'
   lines.slice(j,j+40).forEach((line,i)=>ctx.fillText(line,90,110+i*39))
-  const id=3+kids.length*3;kids.push(id+' 0 R')
+  const id=7+kids.length*3;kids.push(id+' 0 R')
   const bin=atob(canvas.toDataURL('image/jpeg',.91).split(',')[1])
-  obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Img '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>')
+  obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> /XObject << /Img '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>')
   offsets[id+1]=size;add((id+1)+' 0 obj\n<< /Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /Width 1240 /Height 1754 /BitsPerComponent 8 /Filter /DCTDecode /Length '+bin.length+' >>\nstream\n')
   add(Uint8Array.from(bin,x=>x.charCodeAt(0)));add('\nendstream\nendobj\n')
-  const op='q 595 0 0 842 0 0 cm /Img Do Q\n'
+  let op='q 595 0 0 842 0 0 cm /Img Do Q\n'
+  lines.slice(j,j+40).forEach((line,i)=>{
+   if(!line)return
+   const scale=(ctx.measureText(line).width*595/1240*100/(line.length*12)).toFixed(3)
+   op+='BT /F1 12 Tf 3 Tr '+scale+' Tz 43 '+(842-(110+i*39)*842/1754).toFixed(2)+' Td <'+line.split('').map(hex).join('')+'> Tj ET\n'
+  })
   obj(id+2,'<< /Length '+op.length+' >>\nstream\n'+op+'endstream')
  }
  obj(2,'<< /Type /Pages /Count '+kids.length+' /Kids ['+kids.join(' ')+'] >>')
@@ -310,7 +374,7 @@ $('#pdf').onclick=()=>{
  for(let offset of offsets.slice(1))add(String(offset).padStart(10,'0')+' 00000 n \n')
  add('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+pos+'\n%%EOF\n')
  download(new Blob(parts,{type:'application/octet-stream'}),doc.name.replace(/\.pdf$/i,'-edited.pdf'))
- status('Новая копия сформирована как изображения страниц без текстового слоя.')
+ status('Новая копия сформирована с текстовым слоем и новой разбивкой страниц.')
 }
 $('#clear').onclick=()=>{
  states[mode]={log:[],draft:''};$('#ask').value='';status('')
@@ -334,6 +398,12 @@ async function send(){
  const ask=$('#ask'),q=ask.value.trim()
  if(!q||$('#send').disabled||busy)return
  const st=states[mode]
+ const hint=mode===1&&localHelp(q)
+ if(hint){
+  ask.value='';st.draft=''
+  st.log.push({role:'user',content:q,local:true},{role:'assistant',content:hint,local:true})
+  status('Подсказка AlexTask на устройстве.');render();return
+ }
  if(mode===1&&selectedZZZ&&asksStats(q)){
   ask.value='';st.draft='';answerStats(q);return
  }

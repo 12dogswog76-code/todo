@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v347';
+const APP_VER = 'v348';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -8598,10 +8598,10 @@ function coachStart(force) {
       text: 'Все разделы трекера живут в этом меню. Нажми — откроется список.',
       // Открыто именно окно меню — это menuWrap; menuBox с классом open
       // означает другое: что внутри уже раскрыт какой-то раздел.
-      skip: () => !!(($('menuWrap') && $('menuWrap').classList.contains('open')) ||
+      skip: () => !!$('axDesktop') || !!(($('menuWrap') && $('menuWrap').classList.contains('open')) ||
                      ($('toolsBox') && $('toolsBox').classList.contains('open'))) },
-    { sel: '#toolsDrop [data-k="enka"]', title: 'Импорт из игры',
-      text: 'Первый пункт. Отсюда переносится аккаунт.',
+    { sel: $('axDesktop') ? '#axDesktop [data-route="enka"]' : '#toolsDrop [data-k="enka"]', title: 'Импорт из игры',
+      text: 'Здесь можно перенести данные аккаунта.',
       skip: () => !!document.querySelector('#menuSlot #enkaPanel') },
     { sel: '#uidInput', title: 'Впиши UID и жми «Загрузить весь аккаунт»',
       text: 'Девять цифр из игры. Без доступа приедет около девяти агентов — ' +

@@ -190,12 +190,16 @@ function состояние() {
           : 'офлайн-копия ещё не скачана');
 }
 
-swStart();
+const bundledAndroid=location.origin==='https://offline.alextask.invalid';
+if(!bundledAndroid)swStart();
 const desktopOffline=window.alextaskTitlebar===true&&location.hostname==='alextask.ru';
 const androidOffline=/Android/i.test(navigator.userAgent)&&
  (matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||
   document.referrer.startsWith('android-app://')||/; wv\)/.test(navigator.userAgent));
-if(desktopOffline||androidOffline){
+if(bundledAndroid){
+ $('off').remove();
+ $('state').textContent='Встроенная копия APK · отдельные локальные данные · без сети';
+}else if(desktopOffline||androidOffline){
  $('off').remove();
  function displaySync(state){
   $('state').textContent=(!navigator.onLine?'Нет сети · ':'')+(state||localStorage.getItem('ax-offline-status')||'Проверка офлайн-копии…')
@@ -233,6 +237,6 @@ $('clear').onclick = очистить;
 // Панель помощника загружается отдельно от инициализации офлайн-пакетов.
 if (location.pathname.endsWith('/app.html')) {
   const assistantModule=document.createElement('script');
-  assistantModule.src='./assistant.js?v=5';
+  assistantModule.src='./assistant.js?v=6';
   document.head.appendChild(assistantModule);
 }
