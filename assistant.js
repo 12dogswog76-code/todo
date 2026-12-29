@@ -164,6 +164,41 @@ const help=[
  [/финанс|деньг|расход|доход/i,'На главной открой раздел денег. Помощник не получает твои суммы и операции.'],
  [/офлайн|без сети/i,'В обычном приложении дождись статуса готовности офлайн-копии на главной. Без сети доступны сохранённые данные. Для чата Gemma нужен интернет.']
 ]
+function zenlessAnswer(q){
+ if(!selectedZZZ)return
+ const text=q.toLowerCase().replaceAll('ё','е')
+ if(/(?:сколько|остаток|остал|баланс|покажи|какой|мои|у меня)/.test(text)&&/гарант|до s\b|до эс|полихром|крутк|шифрокоп/.test(text)){
+  let wallet
+  try{
+   const uid=localStorage.getItem('alexey_zzz_v1_uid')
+   if(/^\d{8,12}$/.test(uid))wallet=JSON.parse(localStorage.getItem('ax-save-'+uid))
+  }catch{}
+  const rows=[]
+  for(const [key,name,max] of [['2001','Агенты',90],['3001','Амплификаторы',80]]){
+   const count=wallet?.[key]
+   if(Number.isInteger(count)&&count>0&&count<=max)rows.push(name+' · до S максимум '+count+' круток'+(wallet['g'+key]===true?' · гарант лимитного':''))
+  }
+  for(const [key,label] of [['poly','Полихромы'],['tapes','Шифрокопии']]){
+   if(Number.isInteger(wallet?.[key])&&wallet[key]>=0)rows.push(label+' · '+wallet[key])
+  }
+  return rows.length?['Zenless · сохранено на устройстве',...rows,'Свежесть данных можно проверить в «Крутках».'].join('\n'):'Открой Zenless → Крутки и загрузи историю для выбранного UID. Локальных счётчиков пока нет.'
+ }
+ if(!/гайд|крит|стат|характеристик|атак|импульс|защит|сборк|билд|дис[кч]|хват|добра|прокач/.test(text))return
+ const hero=$('#hero')
+ const norm=s=>' '+s.toLowerCase().replaceAll('ё','е').replace(/[^а-яa-z0-9]+/g,' ').trim()+' '
+ const hits=[...hero.options].filter(o=>norm(text).includes(norm(o.text)))
+ const names=hits.filter(o=>!hits.some(other=>other!==o&&norm(other.text).includes(norm(o.text))))
+ if(names.length>1)return 'Укажи одного агента для сравнения с его гайдом.'
+ if(names.length===1&&names[0].index!==hero.selectedIndex){hero.selectedIndex=names[0].index;hero.onchange()}
+ if(/мои|у меня|хват|добра|разниц|мне|сейчас|сравни/.test(text))return
+ if(/по гайду|из гайда|по сборке|целев|сколько нужно|сколько надо|рекоменду/.test(text)){
+  const stat=/шанс|крит.*вероят/.test(text)?'cr':/крит.*урон|крит.*дамаг/.test(text)?'cd':/атак/.test(text)?'atk':/импульс/.test(text)?'im':/защит/.test(text)?'def':/здоров|хп/.test(text)?'hp':null
+  if(!stat)return
+  const range=selectedZZZ.цели[stat]
+  const values=Array.isArray(range)?[...new Set(range.filter(Number.isFinite))]:[]
+  return selectedZZZ.персонаж+' · '+labels[stat]+' по гайду — '+(values.length?values.join('–')+(['cr','cd'].includes(stat)?'%':''):'нет подтверждённой цели')
+ }
+}
 function localHelp(q){
  if(!/где|как |куда|открыть|включить|покажи|найти|перейти|выключить|что умеешь/i.test(q))return
  if(/что умеешь/i.test(q))return 'Подскажу, где найти раздел, помогу с гайдом и сравнением статов Zenless. На вкладке «Файлы» можно отредактировать выделенный текст.'
@@ -223,19 +258,43 @@ function positionedPages(raw,streams,lines){
   if(!ref||!stream||stream.text.length>200000)return
   const resources=objects.get(page.match(/\/Resources\s+(\d+)\s+0\s+R/)?.[1])||page
   const refs=new Map([...resources.matchAll(/\/([\w.-]+)\s+(\d+)\s+0\s+R/g)].map(m=>[m[1],fonts.get(m[2])]))
-  const items=[]
+  const items=[],rules=[]
   const ops=stream.text.replace(/\bBT\b([\s\S]*?)\bET\b/g,(_,body)=>{
-   const line=lines[index++]
-   // Одна надпись с абсолютной точкой привязки и без произвольных трансформаций.
-   const m=body.trim().match(/^\/([\w.-]+)\s+([\d.]+)\s+Tf\s+(?:(1\s+0\s+0\s+1)\s+)?([\d.]+)\s+([\d.]+)\s+(Td|Tm)\s+(?:\((?:\\.|[^()\\])*\)|<[\da-fA-F]+>)\s*Tj$/)
-   if(!m||!line||line.length>500||/[\r\n]/.test(line)||!!m[3]!== (m[6]==='Tm'))return '!'
-   const size=+m[2],x=+m[4],y=+m[5],face=refs.get(m[1])
-   if(!face||!(size>=4&&size<=144&&x>=0&&x<w&&y>=0&&y<h))return '!'
-   const font=(/Italic|Oblique/i.test(face)?'italic ':'')+(/Bold/i.test(face)?'bold ':'')+size+'px '+(/Times/i.test(face)?'serif':/Courier/i.test(face)?'monospace':'Arial')
-   items.push({line,x,y,size,font});return ''
+   const source=lines[index++]?.split('\n')
+   if(!source?.length)return '!'
+   let x=0,y=0,size=0,font='',leading=0,i=0,placed=false
+   const cmd=/\s*(?:\/([\w.-]+)\s+([\d.]+)\s+Tf|([\d.]+)\s+TL|(1\s+0\s+0\s+1\s+)?(-?[\d.]+)\s+(-?[\d.]+)\s+(Td|TD|Tm)|(T\*)|(?:\((?:\\.|[^()\\])*\)|<[\da-fA-F]+>)\s*Tj)/y
+   body=body.trim()
+   while(cmd.lastIndex<body.length){
+    const m=cmd.exec(body)
+    if(!m)return '!'
+    if(m[1]){
+     const face=refs.get(m[1]);size=+m[2]
+     if(!face||!(size>=4&&size<=144))return '!'
+     font=(/Italic|Oblique/i.test(face)?'italic ':'')+(/Bold/i.test(face)?'bold ':'')+size+'px '+(/Times/i.test(face)?'serif':/Courier/i.test(face)?'monospace':'Arial')
+    }else if(m[3])leading=+m[3]
+    else if(m[7]){
+     if(!!m[4]!== (m[7]==='Tm'))return '!'
+     if(m[4]){x=0;y=0}
+     x+=+m[5];y+=+m[6];placed=true
+     if(m[7]==='TD')leading=-m[6]
+    }else if(m[8]){
+     if(!leading)return '!'
+     y-=leading;placed=true
+    }else{
+     const line=source[i++]
+     if(!placed||!font||!line||line.length>500||!(x>=0&&x<w&&y>=0&&y<h))return '!'
+     items.push({line,x,y,size,font});placed=false
+    }
+   }
+   return i===source.length?'':'!'
   })
-  if(ops.trim()||!items.length)return
-  pages.push({w,h,items})
+  const rest=ops.replace(/([\d.]{1,10})\s+([\d.]{1,10})\s+(?:m\s+)?([\d.]{1,10})\s+([\d.]{1,10})\s+(re|l)\s+S\b/g,(whole,a,b,c,d,op)=>{
+   if(![a,b,c,d].every(v=>+v>=0&&+v<=1200)||rules.length>=2000||/\sm\s/.test(whole)!==(op==='l'))return '!'
+   rules.push([+a,+b,+c,+d,op]);return ''
+  })
+  if(rest.trim()||!items.length)return
+  pages.push({w,h,items,rules})
  }
  if(index===lines.length&&lines.every(Boolean))return pages
 }
@@ -380,7 +439,7 @@ $('#pdf').onclick=()=>{
  const positioned=doc.pages&&!/[\r\n]/.test(fragment.value+$('#result').value)
  if(positioned){
   let n=0
-  for(const {w,h,items} of doc.pages){
+  for(const {w,h,items,rules} of doc.pages){
    const lines=[]
    for(const item of items){
     const line=rows[n++];ctx.font=item.font
@@ -389,7 +448,7 @@ $('#pdf').onclick=()=>{
     if(width>max*1.25){status('Строка не помещается. Сократи замену или скачай текст.');return}
     lines.push({...item,line,width:Math.min(width,max)})
    }
-   pages.push({w,h,lines})
+   pages.push({w,h,lines,rules})
   }
  }else{
   let lines=[]
@@ -419,10 +478,14 @@ $('#pdf').onclick=()=>{
  obj(4,'<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Arial /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 /FontDescriptor 6 0 R >>')
  obj(5,'<< /Length '+cmap.length+' >>\nstream\n'+cmap+'endstream')
  obj(6,'<< /Type /FontDescriptor /FontName /Arial /Flags 32 /FontBBox [-665 -325 2000 1006] /ItalicAngle 0 /Ascent 905 /Descent -212 /CapHeight 716 /StemV 80 >>')
- for(const {w,h,lines} of pages){
+ for(const {w,h,lines,rules=[]} of pages){
   canvas.width=Math.ceil(2*w);canvas.height=Math.ceil(2*h)
   ctx.scale(canvas.width/w,canvas.height/h)
   ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.fillStyle=positioned?'black':'#132031'
+  for(const [x,y,a,b,op] of rules){
+   if(op==='re')ctx.strokeRect(x,h-y-b,a,b)
+   else {ctx.beginPath();ctx.moveTo(x,h-y);ctx.lineTo(a,h-b);ctx.stroke()}
+  }
   for(const {line,x,y,width,font} of lines){ctx.font=font;if(width)ctx.fillText(line,x,h-y,width)}
   const id=7+kids.length*3;kids.push(id+' 0 R')
   const bin=atob(canvas.toDataURL('image/jpeg',.91).split(',')[1])
@@ -466,7 +529,7 @@ async function send(){
  const ask=$('#ask'),q=ask.value.trim()
  if(!q||$('#send').disabled||busy)return
  const st=states[mode]
- const hint=mode===1&&localHelp(q)
+ const hint=mode===1&&(zenlessAnswer(q)||localHelp(q))
  if(hint){
   ask.value='';st.draft=''
   st.log.push({role:'user',content:q,local:true},{role:'assistant',content:hint,local:true})

@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v349';
+const APP_VER = 'v350';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -5446,12 +5446,7 @@ function enkaApiUrl(uid) { return 'https://enka.network/api/zzz/uid/' + uid + '/
 async function enkaByUid(uid) {
   const api = enkaApiUrl(uid);
   const mine = myApiUrls('/uid/' + uid);
-  const tries = mine.concat([
-    api,
-    'https://api.allorigins.win/raw?url=' + encodeURIComponent(api),
-    'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(api),
-    'https://corsproxy.io/?' + encodeURIComponent(api)
-  ]);
+  const tries = mine.concat([api]);
   let err = '';
   for (let i = 0; i < tries.length; i++) {
     try {
@@ -5641,6 +5636,8 @@ function applyEnkaSnapshot(prof) {
 }
 
 $('enkaLocal').onclick = async () => {
+  const draft = $('uidInput').value.replace(/\D/g,'');
+  const current = startUidImport(draft);
   const msg = $('enkaMsg');
   msg.textContent = 'Читаю данные с сайта…';
   try {
@@ -5665,6 +5662,12 @@ $('enkaLocal').onclick = async () => {
       }
     }
 
+    if (!current()) { msg.textContent='UID изменился. Загрузка отменена.'; return; }
+    const selected = draft || localStorage.getItem(LS+'_uid');
+    if (prof.uid && !/^\d{8,12}$/.test(String(prof.uid))) throw Error('некорректный UID в слепке');
+    if (profs.length === 1 && selected && String(prof.uid||'') !== selected) {
+      msg.textContent='В слепке другой UID. Данные не изменены.'; return;
+    }
     const ok = applyEnkaSnapshot(prof);
     if (!ok) throw new Error('в профиле нет знакомых агентов');
     if (prof.uid) { localStorage.setItem(LS + '_uid', prof.uid); if ($('uidInput')) $('uidInput').value = prof.uid; }
@@ -5687,6 +5690,7 @@ $('enkaBuilds').onclick = async () => {
     $('enkaMsg').innerHTML = '<b>Впиши ник с enka.network</b> или ссылку на свой профиль там.';
     return;
   }
+  const current = startUidImport($('uidInput').value.replace(/\D/g,''));
   localStorage.setItem(LS + '_enkauser', raw);
   const m = raw.match(/enka\.network\/u\/([^\/]+)\/([^\/]+)/);
   let user = m ? m[1] : raw.replace(/^@/, ''), hash = m ? m[2] : '';
@@ -5694,10 +5698,7 @@ $('enkaBuilds').onclick = async () => {
 
   // mine — тот же запрос на своём прокси (свой домен, затем workers.dev)
   const get = async (u, mine) => {
-    const tries = (mine || []).concat([u,
-      'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
-      'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
-      'https://corsproxy.io/?' + encodeURIComponent(u)]);
+    const tries = (mine || []).concat([u]);
     for (const t of tries) {
       try {
         const r = await fetch(t, { headers: { 'Accept': 'application/json' },
@@ -5725,6 +5726,7 @@ $('enkaBuilds').onclick = async () => {
     const builds = await get('https://enka.network/api/profile/' + encodeURIComponent(user) +
                              '/hoyos/' + encodeURIComponent(hash) + '/builds/',
                              myApiUrls('/builds/' + encodeURIComponent(user) + '/' + encodeURIComponent(hash)));
+    if (!current() || $('enkaUser').value.trim() !== raw) { $('enkaMsg').textContent='Профиль изменился. Загрузка отменена.';return; }
     if (!builds || typeof builds !== 'object') throw new Error('сборки не пришли');
 
     let ok = 0, skip = 0;
@@ -5890,15 +5892,30 @@ $('hoyoGo').onclick = async () => {
     tst.set('Загрузка отменена', msg.textContent, 'err', 4000);
     return;
   }
+  // чужой аккаунт HoYoLab отдаёт без характеристик дисков — предупреждаем честно
+  const thin = data.avatars.length && !data.avatars.some(av =>
+    (av.discs || []).some(d => d && d.main));
+  let extra = [];
+  if (thin) {
+    tst.set('Догружаю характеристики дисков', 'хроника отдала аккаунт без них', 'work');
+    if (data.avatars.some(x=>DB.byId[x.id])) {
+      const result=await enkaByUid(uid);
+      if (!current()) {
+        msg.textContent='UID изменился. Загрузка отменена.';
+        tst.set('Загрузка отменена',msg.textContent,'err',4000);
+        return;
+      }
+      const list=result.data?.PlayerInfo?.ShowcaseDetail?.AvatarList;
+      if(Array.isArray(list))extra=list;
+    }
+  }
+  // Никаких изменений профиля до завершения последнего сетевого запроса.
   const done = [], skip = [];
   data.avatars.forEach(av => {
     const a = applyHoyo(av);
     if (a) done.push(a.ru); else skip.push(av.id);
   });
 
-  // чужой аккаунт HoYoLab отдаёт без характеристик дисков — предупреждаем честно
-  const thin = data.avatars.length && !data.avatars.some(av =>
-    (av.discs || []).some(d => d && d.main));
   if (!done.length) {
     tst.set('Агенты не совпали с базой', 'Нажми «⟳ Обновить список агентов»', 'err', 9000);
     msg.innerHTML = '<b>Ни один агент не совпал с базой.</b> Нажми «⟳ Обновить список агентов» ' +
@@ -5907,32 +5924,8 @@ $('hoyoGo').onclick = async () => {
   }
   acceptUid(uid);
   const buddyN = applyBuddy(data.buddy);
-  // Если хроника отдала чужой аккаунт урезанным, характеристики дисков добираем
-  // с Enka: она по тому же UID отдаёт витрину целиком и без всяких доступов.
-  // Пользователь при этом ничего лишнего не делает — всё в одно нажатие.
-  let fromEnka = 0;
-  if (thin) {
-    tst.set('Догружаю характеристики дисков', 'хроника отдала аккаунт без них', 'work');
-    msg.textContent = 'Догружаю характеристики дисков…';
-    const api = enkaApiUrl(uid);
-    const tries = myApiUrls('/uid/' + uid).concat([
-      api,
-      'https://api.allorigins.win/raw?url=' + encodeURIComponent(api),
-      'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(api)
-    ]);
-    for (const u of tries) {
-      try {
-        const r = await fetch(u, { headers: { 'Accept': 'application/json' },
-                                   signal: abortIn(15000) });
-        const j = JSON.parse(await r.text());
-        if (j && j.error) continue;
-        const list = (((j || {}).PlayerInfo || {}).ShowcaseDetail || {}).AvatarList || [];
-        if (!list.length) continue;
-        list.forEach(av => { if (DB.byId[av.Id] && applyEnka(av)) fromEnka++; });
-        break;
-      } catch (e) {}
-    }
-  }
+  let fromEnka=0;
+  for(const av of extra)if(av&&DB.byId[av.Id]&&applyEnka(av))fromEnka++;
 
   save();
   writeProg();
