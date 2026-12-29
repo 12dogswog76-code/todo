@@ -98,13 +98,14 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
 
-  const getDoc = async url => {
+  const getDoc = async (url, raw=false) => {
     let last;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const r = await fetch(url, { credentials: 'include', cache: 'no-store' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        return new DOMParser().parseFromString(await r.text(), 'text/html');
+        const text=await r.text();
+        return raw ? text : new DOMParser().parseFromString(text, 'text/html');
       } catch (e) {
         last = e;
         if (attempt < 3) await sleep(1500 * attempt);
@@ -680,8 +681,11 @@
   for (let i = 0; i < slugs.length; i++) {
     const slug = slugs[i];
     try {
-      const doc = await getDoc('/zenless/characters/' + slug);
-      const a = readAgent(doc, slug);
+      const path='/zenless/characters/'+slug, text=await getDoc(path,true);
+      let doc;
+      const parse=()=>readAgent(doc=new DOMParser().parseFromString(text,'text/html'),slug);
+      const a=globalThis.alexGuideRead ? await globalThis.alexGuideRead(path,text,parse,
+        x=>x?.id===SLUGS[slug]&&x.id&&x.engines?.length&&x.set4?.length,SLUGS[slug]) : parse();
       if (!a.disk4 && !a.engines.length) throw new Error('пусто');
       agents[a.id] = a;
       ok++;

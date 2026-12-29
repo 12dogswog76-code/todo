@@ -65,13 +65,14 @@
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const txtOf = el => clean(el ? el.textContent : '');
 
-  const getDoc = async url => {
+  const getDoc = async (url, raw=false) => {
     let last;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const r = await fetch(url, { credentials: 'include', cache: 'no-store' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        return new DOMParser().parseFromString(await r.text(), 'text/html');
+        const text=await r.text();
+        return raw ? text : new DOMParser().parseFromString(text, 'text/html');
       } catch (e) {
         last = e;
         if (attempt < 3) await sleep(1500 * attempt);
@@ -399,7 +400,11 @@
 
   // ── одна страница эспера ──────────────────────────────────────────────────
   async function readChar(base) {
-    const doc = await getDoc(BASE + '/characters/' + base.slug);
+    const path=BASE+'/characters/'+base.slug,text=await getDoc(path,true);
+    const parse=()=>parseChar(base,new DOMParser().parseFromString(text,'text/html'));
+    return globalThis.alexGuideRead ? globalThis.alexGuideRead(path,text,parse,x=>x?.arcs?.length&&x.carts?.length,base) : parse();
+  }
+  async function parseChar(base,doc) {
     const txt = clean(doc.body ? doc.body.textContent : '');
     const out = Object.assign({}, base);
 
