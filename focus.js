@@ -149,8 +149,13 @@ if(panel){
        if(!Array.isArray(list))continue;
        const next=list.filter(x=>x&&Number.isInteger(x.count)&&x.count>0&&x.count<=cap&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=70).slice(0,500).map(({name,count,up})=>({name,count,up:up===true}));
        const old=d.archive[k]||[];
-       d['partial'+k]=data.incomplete?.includes(k)===true||next.length<old.length||next.length<list.length;
-       if(next.length>=old.length)d.archive[k]=next;
+       const obs=data.observed?.[k],total=obs?.total;
+       const valid=Number.isSafeInteger(total)&&total>=0&&Number.isSafeInteger(obs.named)&&obs.named>=0;
+       const partial=data.incomplete?.includes(k)===true||next.length<old.length||next.length<list.length||(valid&&next.length!==total);
+       d['partial'+k]=partial;
+       if(next.length>old.length||!partial)d.archive[k]=next;
+       delete d['observed'+k];
+       if(valid)d['observed'+k]={named:obs.named,total,joined:!partial&&obs.joined===true&&obs.named<total};
      }
      changed=true
    }
@@ -255,7 +260,10 @@ if(panel){
    const series=[...channels,'1001','5001','special','sound'].map((k,i)=>{
      const items=i<2?d['series'+k]||[]:d.archive?.[k]||[];
      if(!items.length)return '';
-     return '<section><b>'+seriesNames[k]+' · '+items.length+(d['partial'+k]?' · неполный архив':'')+'</b>'+items.map(x=>'<div class="rowx"><span class="fillx">'+e(x.name||'Выпадение S')+'</span><strong>'+e(x.count)+'</strong><small>'+(i<2?(x.up?'Лимитный':'Стандартный'):'')+'</small></div>').join('')+'</section>';
+     const obs=d['observed'+k];
+     const detail=obs&&Number.isSafeInteger(obs.named)&&Number.isSafeInteger(obs.total)&&obs.named!==obs.total?
+      '<p class="subx">HoYoLAB показал '+obs.named+' из '+obs.total+'. '+(obs.joined?'Из архива добавлено '+(obs.total-obs.named)+'.':'Сохранено '+items.length+'. Совпадение не подтверждено.')+'</p>':'';
+     return '<section><b>'+seriesNames[k]+' · '+items.length+(d['partial'+k]?' · неполный архив':'')+'</b>'+detail+items.map(x=>'<div class="rowx"><span class="fillx">'+e(x.name||'Выпадение S')+'</span><strong>'+e(x.count)+'</strong><small>'+(i<2?(x.up?'Лимитный':'Стандартный'):'')+'</small></div>').join('')+'</section>';
    }).join('');
    const previous=!!by('axReceipt').querySelector('details[open]');
    by('axReceipt').innerHTML=html?'<div class="rowx"><strong>'+(stamp?'Получено из HoYoLAB':'Остаток до S')+'</strong></div><div class="gridx">'+html+'</div><p class="subx">При выпадении стандартного S следующий S этого канала гарантированно лимитный. При смене баннера счётчик сохраняется.</p>'+(series?'<details '+(previous?'open':'')+'><summary>История S из HoYoLAB</summary><small>'+(channels.some(k=>d['partial'+k])?'История загрузилась частично. ':'')+'Сначала новые. Число справа — сколько круток ушло на выпадение S. Отдельные A и B в этот список не входят.</small><div class="gridx">'+series+'</div></details>':''):'';

@@ -196,6 +196,49 @@ async function loadGame(){
 }
 $('#title').onchange=loadGame
 
+// Повторяем только распознанные координаты. Не копируем PDF-объекты и действия.
+function positionedPages(raw,streams,lines){
+ if(raw.length>2500000||lines.length>1000||/\/(?:Rotate|CropBox|Annots|AcroForm|UserUnit|XObject|Prev|OpenAction|JavaScript)\b/.test(raw))return
+ const pages=[],fonts=new Map(),objects=new Map()
+ for(const m of raw.matchAll(/(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g)){
+  if(objects.has(m[1]))return
+  const head=m[2].split('stream')[0]
+  objects.set(m[1],head)
+  const face=head.match(/\/BaseFont\s*\/([^\s/<>]+)/)?.[1]
+  if(face)fonts.set(m[1],face)
+ }
+ const tree=[...objects.values()].filter(h=>/\/Type\s*\/Pages\b/.test(h))
+ if(tree.length!==1)return
+ const kids=tree[0].match(/\/Kids\s*\[([^\]]+)\]/)?.[1].match(/\d+\s+0\s+R/g)
+ if(!kids?.length||kids.length>30||kids.length!==streams.filter(s=>/\bBT\b/.test(s.text)).length)return
+ let index=0,area=0
+ for(const kid of kids){
+  const page=objects.get(kid.split(/\s/)[0])
+  if(!page||! /\/Type\s*\/Page\b/.test(page))return
+  const ref=page.match(/\/Contents\s+(\d+)\s+0\s+R/)?.[1]
+  const box=page.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/)
+  const w=Number(box?.[1]),h=Number(box?.[2])
+  if(!(w>=72&&h>=72&&w<=1200&&h<=1200)||(area+=w*h)>12000000)return
+  const stream=streams.find(s=>s.id===ref)
+  if(!ref||!stream||stream.text.length>200000)return
+  const resources=objects.get(page.match(/\/Resources\s+(\d+)\s+0\s+R/)?.[1])||page
+  const refs=new Map([...resources.matchAll(/\/([\w.-]+)\s+(\d+)\s+0\s+R/g)].map(m=>[m[1],fonts.get(m[2])]))
+  const items=[]
+  const ops=stream.text.replace(/\bBT\b([\s\S]*?)\bET\b/g,(_,body)=>{
+   const line=lines[index++]
+   // Одна надпись с абсолютной точкой привязки и без произвольных трансформаций.
+   const m=body.trim().match(/^\/([\w.-]+)\s+([\d.]+)\s+Tf\s+(?:(1\s+0\s+0\s+1)\s+)?([\d.]+)\s+([\d.]+)\s+(Td|Tm)\s+(?:\((?:\\.|[^()\\])*\)|<[\da-fA-F]+>)\s*Tj$/)
+   if(!m||!line||line.length>500||/[\r\n]/.test(line)||!!m[3]!== (m[6]==='Tm'))return '!'
+   const size=+m[2],x=+m[4],y=+m[5],face=refs.get(m[1])
+   if(!face||!(size>=4&&size<=144&&x>=0&&x<w&&y>=0&&y<h))return '!'
+   const font=(/Italic|Oblique/i.test(face)?'italic ':'')+(/Bold/i.test(face)?'bold ':'')+size+'px '+(/Times/i.test(face)?'serif':/Courier/i.test(face)?'monospace':'Arial')
+   items.push({line,x,y,size,font});return ''
+  })
+  if(ops.trim()||!items.length)return
+  pages.push({w,h,items})
+ }
+ if(index===lines.length&&lines.every(Boolean))return pages
+}
 // Извлекаем текст простых PDF без выполнения встроенных действий или загрузки ресурсов.
 async function pdfText(buf){
  const latin=b=>{let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return s}
@@ -273,7 +316,8 @@ async function pdfText(buf){
  }
  const text=lines.join('\n').trim()
  if(!text||/[\0-\x08]/.test(text))throw Error()
- return text
+ const pages=positionedPages(raw,streams,lines)
+ return {text,pages}
 }
 function resetFile(){
  fileId++;doc=fragment=null;$('#source').value=$('#result').value='';$('#source').hidden=$('#select').hidden=true
@@ -285,11 +329,13 @@ $('#file').onchange=async e=>{
  if(f.size>4194304||!/\.(txt|md|csv|json|css|js|ts|html|py|xml|sql|ya?ml|pdf)$/i.test(f.name)){status('Выбери текстовый файл или PDF до 4 МБ.');return}
  try{
  const pdf=/\.pdf$/i.test(f.name),bytes=new Uint8Array(await f.arrayBuffer())
- let text=pdf?await pdfText(bytes):new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
+ const parsed=pdf?await pdfText(bytes):null
+ const text=pdf?parsed.text:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
  if(id!==fileId)return
  if(!text.trim()||text.includes('\0'))throw Error()
- doc={text,name:f.name,pdf}
+ doc={text,name:f.name,pdf,pages:parsed?.pages}
  $('#filename').textContent=f.name+(pdf?' · Проверяй извлечение. Можно скачать TXT или новый PDF с текстовым слоем. Исходная вёрстка не переносится.':' · Исходник останется без изменений.')
+ if(doc.pages)$('#filename').textContent=f.name+' · Распознаны позиции строк. При правке одной строки сохранятся размеры страниц и координаты. Шрифты приближённые.'
  const source=$('#source');source.value=text;source.hidden=$('#select').hidden=false
  source.setSelectionRange(0,0)
  status('Выдели нужное место и нажми «Подготовить выделенное».')
@@ -330,11 +376,31 @@ $('#pdf').onclick=()=>{
  if(text.length>55000){status('Для большого документа доступна текстовая копия.');return}
  const canvas=document.createElement('canvas');canvas.width=1240;canvas.height=1754
  const ctx=canvas.getContext('2d');ctx.font='25px Arial'
- let lines=[]
- for(const para of text.split(/\r\n?|\n/)){
-  let row=''
-  for(const char of para){if(ctx.measureText(row+char).width>1050){lines.push(row);row=''}row+=char}
-  lines.push(row);if(lines.length>1200){status('Слишком много страниц. Скачай текстовую копию.');return}
+ const pages=[],rows=text.split(/\r\n?|\n/)
+ const positioned=doc.pages&&!/[\r\n]/.test(fragment.value+$('#result').value)
+ if(positioned){
+  let n=0
+  for(const {w,h,items} of doc.pages){
+   const lines=[]
+   for(const item of items){
+    const line=rows[n++];ctx.font=item.font
+    const width=ctx.measureText(line).width
+    const max=Math.min(w-item.x,...items.filter(i=>i.x>item.x&&Math.abs(i.y-item.y)<item.size*.6).map(i=>i.x-item.x))
+    if(width>max*1.25){status('Строка не помещается. Сократи замену или скачай текст.');return}
+    lines.push({...item,line,width:Math.min(width,max)})
+   }
+   pages.push({w,h,lines})
+  }
+ }else{
+  let lines=[]
+  for(const para of rows){
+   let row=''
+   for(const char of para){if(ctx.measureText(row+char).width>1050){lines.push(row);row=''}row+=char}
+   lines.push(row);if(lines.length>1200){status('Слишком много страниц. Скачай текстовую копию.');return}
+  }
+  for(let j=0;j<lines.length;j+=40)pages.push({w:595,h:842,lines:lines.slice(j,j+40).map((line,i)=>({
+   line,x:43,y:842-(110+i*39)*842/1754,size:12,font:'12px Arial',width:ctx.measureText(line).width*595/1240
+  }))})
  }
  const parts=[],offsets=[0],kids=[];let size=0
  function add(x){parts.push(x);size+=x.length}
@@ -353,20 +419,22 @@ $('#pdf').onclick=()=>{
  obj(4,'<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Arial /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 1000 /FontDescriptor 6 0 R >>')
  obj(5,'<< /Length '+cmap.length+' >>\nstream\n'+cmap+'endstream')
  obj(6,'<< /Type /FontDescriptor /FontName /Arial /Flags 32 /FontBBox [-665 -325 2000 1006] /ItalicAngle 0 /Ascent 905 /Descent -212 /CapHeight 716 /StemV 80 >>')
- for(let j=0;j<lines.length;j+=40){
-  ctx.fillStyle='white';ctx.fillRect(0,0,1240,1754);ctx.fillStyle='#132031'
-  lines.slice(j,j+40).forEach((line,i)=>ctx.fillText(line,90,110+i*39))
+ for(const {w,h,lines} of pages){
+  canvas.width=Math.ceil(2*w);canvas.height=Math.ceil(2*h)
+  ctx.scale(canvas.width/w,canvas.height/h)
+  ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.fillStyle=positioned?'black':'#132031'
+  for(const {line,x,y,width,font} of lines){ctx.font=font;if(width)ctx.fillText(line,x,h-y,width)}
   const id=7+kids.length*3;kids.push(id+' 0 R')
   const bin=atob(canvas.toDataURL('image/jpeg',.91).split(',')[1])
-  obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> /XObject << /Img '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>')
-  offsets[id+1]=size;add((id+1)+' 0 obj\n<< /Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /Width 1240 /Height 1754 /BitsPerComponent 8 /Filter /DCTDecode /Length '+bin.length+' >>\nstream\n')
+  obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /Font << /F1 3 0 R >> /XObject << /Img '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>')
+  offsets[id+1]=size;add((id+1)+' 0 obj\n<< /Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /Width '+canvas.width+' /Height '+canvas.height+' /BitsPerComponent 8 /Filter /DCTDecode /Length '+bin.length+' >>\nstream\n')
   add(Uint8Array.from(bin,x=>x.charCodeAt(0)));add('\nendstream\nendobj\n')
-  let op='q 595 0 0 842 0 0 cm /Img Do Q\n'
-  lines.slice(j,j+40).forEach((line,i)=>{
-   if(!line)return
-   const scale=(ctx.measureText(line).width*595/1240*100/(line.length*12)).toFixed(3)
-   op+='BT /F1 12 Tf 3 Tr '+scale+' Tz 43 '+(842-(110+i*39)*842/1754).toFixed(2)+' Td <'+line.split('').map(hex).join('')+'> Tj ET\n'
-  })
+  let op='q '+w+' 0 0 '+h+' 0 0 cm /Img Do Q\n'
+  for(const {line,x,y,size,width} of lines){
+   if(!line||!width)continue
+   const scale=(width*100/(line.length*size)).toFixed(3)
+   op+='BT /F1 '+size+' Tf 3 Tr '+scale+' Tz '+x.toFixed(2)+' '+y.toFixed(2)+' Td <'+line.split('').map(hex).join('')+'> Tj ET\n'
+  }
   obj(id+2,'<< /Length '+op.length+' >>\nstream\n'+op+'endstream')
  }
  obj(2,'<< /Type /Pages /Count '+kids.length+' /Kids ['+kids.join(' ')+'] >>')
@@ -374,7 +442,7 @@ $('#pdf').onclick=()=>{
  for(let offset of offsets.slice(1))add(String(offset).padStart(10,'0')+' 00000 n \n')
  add('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+pos+'\n%%EOF\n')
  download(new Blob(parts,{type:'application/octet-stream'}),doc.name.replace(/\.pdf$/i,'-edited.pdf'))
- status('Новая копия сформирована с текстовым слоем и новой разбивкой страниц.')
+ status(positioned?'Позиции строк и размер страниц сохранены. Проверь шрифты.':'Новая копия сформирована с текстовым слоем и новой разбивкой страниц.')
 }
 $('#clear').onclick=()=>{
  states[mode]={log:[],draft:''};$('#ask').value='';status('')
