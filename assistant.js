@@ -6,19 +6,6 @@ const host=document.createElement('alex-helper')
 const root=host.attachShadow({mode:'open'})
 document.body.append(host)
 const $=q=>root.querySelector(q),all=q=>[...root.querySelectorAll(q)]
-const faces=[
- ['Рысь','#90f3d0','<path fill="url(#fur)" d="M16 40 14 8l23 13q11-4 23 0L82 8l-1 35q10 38-32 40T16 40Z"/><path fill="#185951" d="m20 18 12 8-11 7zm55 0-12 8 11 7z"/>'],
- ['Спутник','#9fcaff','<path stroke="#bce3ff" stroke-width="4" d="M48 23V10"/><circle cx="48" cy="8" r="6" fill="#ecfbff"/><rect x="5" y="41" width="86" height="22" rx="8" fill="#5986b0"/><rect x="12" y="19" width="72" height="64" rx="24" fill="url(#fur)"/><path stroke="#fff9" stroke-width="3" d="M32 25h18"/>'],
- ['Росток','#ffd196','<path d="M49 32Q23 33 25 8q18 1 23 14Q49 3 72 6q-1 21-23 26" fill="#98edb2"/><path d="M15 48Q24 19 48 23q28-2 34 29 6 35-34 32T15 48" fill="url(#fur)"/><path d="M20 59q-17 1-13 12t17 1m53-13q16 0 12 13t-17 0" fill="#ffa55e"/>']
-]
-const pet=i=>`<svg viewBox="0 0 96 96" aria-hidden="true"><defs><linearGradient id="fur" x2=".28" y2="1"><stop stop-color="#f8ffff"/><stop offset=".5" stop-color="${faces[i][1]}"/><stop offset="1" stop-color="${['#439d92','#5366ac','#dc7945'][i]}"/></linearGradient></defs>
-<ellipse cx="48" cy="88" rx="26" ry="4" fill="#0004"/><g class="head">${faces[i][2]}
-<rect x="19" y="35" width="58" height="38" rx="18" fill="#0c2532" stroke="#fff8" stroke-width="2"/>
-<path d="M26 48Q28 39 40 39h12" stroke="#86cbe544" stroke-width="3" fill="none"/>
-<g fill="${faces[i][1]}"><g class="eyes"><rect x="32" y="46" width="6" height="12" rx="3"/><rect x="58" y="46" width="6" height="12" rx="3"/></g>
-<path d="M30 61h5m26 0h5" stroke="#ffafaf" stroke-width="3" stroke-linecap="round"/>
-<path d="M44 59q4 5 8 0" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"/></g></g>
-<g class="paw"><path d="M78 4H61L36 9q-8 3-6 7 1 2 6 1l14-2-9 4q-5 5 2 7l13-4q10 1 15-6h7z" fill="#ffdfc6" stroke="#693b34" stroke-width="1.5"/><path d="M77 2h13v17H77z" fill="#79d5bd"/></g></svg>`
 root.innerHTML=`<style>
 :host{color-scheme:dark;position:fixed;right:max(15px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:90;color:#ecf6fb;font:14px/1.45 "Segoe UI",sans-serif;--mint:#99efd1}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -37,17 +24,20 @@ select{max-width:100%;background:#162c3a}.row>*{flex:1}#pet{padding:0;border:non
 textarea,input{width:100%;display:block;background:#040f1b6e}textarea{resize:vertical;min-height:62px;user-select:text}
 #source,#result{font:13px/1.4 Consolas,monospace;min-height:112px}#files>*+*,#game>*+*{margin-top:7px}footer{justify-content:space-between}
 details{font-size:12px;color:#bfd5df}summary{cursor:pointer}pre{white-space:pre-wrap;max-height:130px;overflow:auto;overflow-wrap:anywhere}
-.head,.eyes,.paw{transform-origin:48px 72px}.eyes{transform-origin:48px 52px}.paw{opacity:0}
-.pat .paw{animation:stroke .36s ease-in-out 2}.pat .head{animation:bounce .36s ease-in-out 2}.pat .eyes{transform:scaleY(.16)}
-@keyframes stroke{0%,100%{opacity:0;transform:translate(6px,-16px)}25%,75%{opacity:1}50%{transform:translate(-3px,10px) rotate(-5deg);opacity:1}}
-@keyframes bounce{45%{transform:scale(1.05,.86)}75%{transform:translateY(-4px)}}
-@media(max-width:600px){#open span{display:none}#open{padding:2px}#open svg{width:40px;height:40px}#box{padding:11px;gap:8px}textarea{font-size:16px}}
+#open .miyabi,#pet .miyabi{display:block;width:46px;height:46px;background:url(./miyabi.png) left center/300% 100% no-repeat}
+#pet{position:relative}#pet .miyabi{width:53px;height:53px;background-position:center;transform-origin:50% 92%}
+#pet.pat .miyabi{background-position:right;animation:press .311s ease-in-out 3}
+#pet svg{position:absolute;inset:0;opacity:0;pointer-events:none}
+#pet.pat svg{animation:stroke .311s ease-in-out 3}
+@keyframes stroke{0%,100%{opacity:0;transform:translate(-5px,-10px) rotate(-8deg)}20%{opacity:1}46%{opacity:1;transform:translate(1px,4px) rotate(4deg)}65%{opacity:1;transform:translate(4px,3px)}85%{opacity:1;transform:translate(-1px,-5px)}}
+@keyframes press{20%{transform:none}48%{transform:scale(1.09,.79)}80%{transform:translateY(-2px) scale(.98,1.04)}}
+@media(max-width:600px){#open span{display:none}#open{padding:2px}#open .miyabi{width:40px;height:40px}#box{padding:11px;gap:8px}textarea{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <button id="open" aria-label="Открыть помощника" aria-expanded="false"></button>
 <section id="box" role="dialog" aria-label="Помощник AlexTask" hidden>
 <header><button id="pet" title="Погладить" aria-label="Погладить маскота"></button><div><b>AlexTask</b><small id="model">Gemma 4 · онлайн</small></div>
-<select id="face" aria-label="Маскот"><option>Рысь</option><option>Спутник</option><option>Росток</option></select>
+
 <button id="close" aria-label="Свернуть">×</button></header>
 <nav><button>Чат</button><button>AlexTask</button><button>Файлы</button></nav>
 <section id="game" hidden><div class="row"><select id="title" aria-label="Игра"><option>Zenless</option><option>NTE</option><option>Endfield</option><option>Genshin</option></select>
@@ -65,27 +55,30 @@ details{font-size:12px;color:#bfd5df}summary{cursor:pointer}pre{white-space:pre-
 <div id="status" role="status"></div>
 <footer><button id="clear">Очистить</button><button id="send">Отправить</button></footer>
 </section>`
-let persona=0,audio
-function paint(){
- $('#pet').innerHTML=pet(persona)
- $('#open').innerHTML=pet(persona).replaceAll('fur','launcherFill')+'<span>Помощник</span>'
-}
-paint()
-$('#face').onchange=e=>{persona=e.target.selectedIndex;paint()}
-$('#pet').onclick=()=>{
- const el=$('#pet');el.classList.remove('pat');void el.offsetWidth;el.classList.add('pat')
- clearTimeout(el.timer);el.timer=setTimeout(()=>el.classList.remove('pat'),750)
+let audio
+const head='<span class="miyabi" aria-hidden="true"></span>'
+$('#open').innerHTML=head+'<span>Помощник</span>'
+const pet=$('#pet')
+pet.innerHTML=head+'<svg viewBox="0 0 96 96" aria-hidden="true"><path fill="#edc9b0" stroke="#50373d" stroke-width="2" d="M-5 5Q15 1 32 6L68 16Q80 21 75 29Q73 31 68 28L53 24Q65 29 60 34L40 31Q52 36 45 39L20 34L-5 29"/><path d="M15 10Q32 8 61 19" fill="none" stroke="#ffead5" stroke-width="5" stroke-linecap="round"/></svg>'
+pet.onclick=()=>{
+ const el=pet;el.classList.remove('pat');void el.offsetWidth;el.classList.add('pat')
+ clearTimeout(el.timer);el.timer=setTimeout(()=>el.classList.remove('pat'),950)
  try{
- audio??=new AudioContext();audio.resume()
- for(const dt of [.15,.51]){
- const o=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+dt
- o.frequency.setValueAtTime(340,t);o.frequency.exponentialRampToValueAtTime(96,t+.085)
- gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.065,t+.006);gain.gain.exponentialRampToValueAtTime(.0001,t+.09)
- o.connect(gain).connect(audio.destination);o.start(t);o.stop(t+.1)
- }
+  audio??=new AudioContext();audio.resume()
+  // Пять кадров на касание при 16,07 кадра/с. Короткий шум ладони и низкий удар.
+  const rate=audio.sampleRate,buf=audio.createBuffer(1,Math.ceil(rate*1.16),rate),out=buf.getChannelData(0)
+  for(let n=0;n<3;n++){
+   let noise=0,phase=0
+   for(let j=0;j<rate*.14;j++){
+    const t=j/rate
+    noise=.58*noise+.42*(Math.random()*2-1);phase+=2*Math.PI*(99+170*Math.exp(-t*58))/rate
+    out[Math.round(rate*(.143+n*.311))+j]=(1-n*.07)*(1-Math.exp(-t*1600))*(.26*Math.sin(phase)*Math.exp(-t*38)+noise*.69*Math.exp(-t*63))
+   }
+  }
+  el.sound?.stop();const sound=el.sound=audio.createBufferSource();sound.buffer=buf;sound.connect(audio.destination);sound.start()
  }catch{}
 }
-function show(on){if(on&&mode===1&&!guide)loadGame();$('#open').hidden=on;$('#box').hidden=!on;$('#open').setAttribute('aria-expanded',on);(on?$('#ask'):$('#open')).focus({preventScroll:true})}
+function show(on){if(!on){pet.classList.remove("pat");pet.sound?.stop()}if(on&&mode===1&&!guide)loadGame();$('#open').hidden=on;$('#box').hidden=!on;$('#open').setAttribute('aria-expanded',on);(on?$('#ask'):$('#open')).focus({preventScroll:true})}
 $('#open').onclick=()=>show(true);$('#close').onclick=()=>show(false)
 root.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')show(false)})
 const states=Array.from({length:3},()=>({draft:'',log:[]}))
