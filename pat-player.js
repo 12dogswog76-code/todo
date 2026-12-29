@@ -31,10 +31,15 @@ export async function play(box,portrait,agent=false){
  hand.className='pat-hand'
  hand.setAttribute('aria-hidden','true')
  hand.style.cssText='display:block;position:absolute;pointer-events:none;z-index:20;background:url("./patpat/patpat.png") no-repeat 50% 0 / 500% 100%;'+
-  (agent?'top:-10%;left:0;width:67%;height:44%':'left:-16%;top:-23%;width:122%;height:108%')
+  (agent?'top:-7%;left:0;width:67%;height:44%':'left:-16%;top:-23%;width:122%;height:108%')
+ hand.style.setProperty('display','block','important')
+ hand.style.setProperty('opacity','1','important')
+ hand.style.setProperty('visibility','visible','important')
  box.classList.add('pat')
  box.append(hand)
- const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ let explicit=agent
+ try{explicit||=localStorage.getItem('ax-zzz-pat')==='1'}catch{}
+ const reduced=!explicit&&matchMedia('(prefers-reduced-motion: reduce)').matches
  let moving=portrait,restore=()=>{}
  if(agent&&!reduced){
   const img=portrait.querySelector('img')

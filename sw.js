@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v108';
+const CACHE = 'moi-dela-v109';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -140,7 +140,7 @@ self.addEventListener('fetch', e => {
     // сеть тормозит -> отдаём старую страницу -> в ней старый код, который
     // тормозит ещё сильнее, и новая версия не доезжает вообще никогда.
     e.respondWith((async () => {
-      const net = fetch(e.request).then(r => {
+      const net = fetch(e.request,{cache:'no-cache'}).then(r => {
         if (r && r.ok && !r.redirected && !url.search &&
             !/\b(private|no-store)\b/i.test(r.headers.get('Cache-Control') || '')) {
           const copy = r.clone();
@@ -238,7 +238,7 @@ self.addEventListener('fetch', e => {
     e.respondWith((async()=>{
       const c=await caches.open(CACHE);
       let r;
-      try { r=await fetch(e.request,{signal:AbortSignal.timeout(10000)}); } catch {}
+      try { r=await fetch(e.request,{cache:/\.(js|css)$/.test(url.pathname)?'no-cache':e.request.cache,signal:AbortSignal.timeout(10000)}); } catch {}
       if(!r||r.status>=500)return await c.match(e.request)||await offlineAsset(c,url.pathname)||r||Response.error();
       if(r.ok)await c.put(e.request,r.clone()).catch(()=>{});
       return r;

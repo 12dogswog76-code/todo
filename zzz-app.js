@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v345';
+const APP_VER = 'v346';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -1772,7 +1772,7 @@ function pctGaps(id) {
 let patEnabled=false,patModule
 try{patEnabled=localStorage.getItem('ax-zzz-pat')==='1'}catch{}
 function loadPatModule(){
- return patModule??=import('./pat-player.js?v=1').catch(()=>{patModule=null;return null})
+ return patModule??=import('./pat-player.js?v=2').catch(()=>{patModule=null;return null})
 }
 document.addEventListener('click',e=>{
  if(!patEnabled||e.target.closest('button,a,input,select,[role=button]'))return
@@ -1781,6 +1781,19 @@ document.addEventListener('click',e=>{
  const bounds=art.getBoundingClientRect(),fig=art.querySelector('.hfig')
  if(fig&&e.clientY<bounds.top+bounds.height*.55)loadPatModule().then(m=>{if(patEnabled)m?.play(art,fig,true)})
 })
+function applyAgentPat(on){
+ patEnabled=on
+ if(document.getElementById('agentPat'))refreshPat()
+}
+window.addEventListener('ax-pat-setting',e=>{
+ applyAgentPat(e.detail===true)
+ if(patEnabled)loadPatModule().then(m=>m?.prepare())
+})
+function syncAgentPat(){
+ try{applyAgentPat(localStorage.getItem('ax-zzz-pat')==='1')}catch{}
+}
+window.addEventListener('storage',e=>{if(!e.key||e.key==='ax-zzz-pat')syncAgentPat()})
+window.addEventListener('pageshow',syncAgentPat)
 function refreshPat(){
  const b=document.getElementById('agentPat')
  b.setAttribute('aria-pressed',String(patEnabled))
@@ -1850,8 +1863,7 @@ function renderFilters() {
   $('agentPat').onclick=()=>{
    patEnabled=!patEnabled
    try{localStorage.setItem('ax-zzz-pat',patEnabled?'1':'0')}catch{}
-   refreshPat()
-   if(patEnabled)loadPatModule().then(m=>m?.prepare())
+   window.dispatchEvent(new CustomEvent('ax-pat-setting',{detail:patEnabled}))
   }
   if (previewGlass) {
     const root = $('filters');
@@ -1978,7 +1990,7 @@ function render() {
         pp.fav = !pp.fav; pp.mod = Date.now(); save(id); render();
         return;
       }
-      if(patEnabled&&e.detail>0&&e.clientY<c.getBoundingClientRect().top+c.getBoundingClientRect().height*.57){
+      if(patEnabled&&e.clientY<c.getBoundingClientRect().top+c.getBoundingClientRect().height*.57){
         const ph=c.querySelector('.ph')
         if(ph?.querySelector('img')){
           loadPatModule().then(m=>{if(patEnabled&&c.isConnected)m?m.play(c,ph,true):openAgent(+c.dataset.id)})

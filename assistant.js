@@ -30,7 +30,7 @@ details{font-size:12px;color:#bfd5df}summary{cursor:pointer}pre{white-space:pre-
 #pet.pat .miyabi{background-position:right}
 #pet.pat{cursor:none}
 .msg{white-space:pre-line}
-#compare{width:100%;color:var(--mint);font-size:13px}
+#statSource{margin-bottom:5px}#compare{width:100%;color:var(--mint);font-size:13px}
 @media(max-width:600px){#open span{display:none}#open{padding:2px}#open .miyabi{width:40px;height:40px}#box{padding:11px;gap:8px}textarea{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important}}
 </style>
@@ -42,7 +42,7 @@ details{font-size:12px;color:#bfd5df}summary{cursor:pointer}pre{white-space:pre-
 <nav><button>Чат</button><button>AlexTask</button><button>Файлы</button></nav>
 <section id="game" hidden><div class="row"><select id="title" aria-label="Игра"><option>Zenless</option><option>NTE</option><option>Endfield</option><option>Genshin</option></select>
 <select id="hero" aria-label="Персонаж"></select></div>
-<button id="compare" hidden>Сравнить с моими статами ZZZ</button><details><summary>Что из гайда увидит Gemma</summary><pre id="facts"></pre></details></section>
+<div id="statControls" hidden><small id="statSource"></small><button id="compare">Сравнить с моими статами ZZZ</button></div><details><summary>Что из гайда увидит Gemma</summary><pre id="facts"></pre></details></section>
 <section id="files" hidden><input id="file" type="file" aria-label="Выбрать файл" accept=".txt,.md,.csv,.json,.css,.js,.ts,.html,.py,.xml,.sql,.yaml,.yml,.pdf">
 <small id="filename">Текст, код или PDF с текстовым слоем. До 4 МБ.</small>
 <textarea id="source" placeholder="Текст для правки" aria-label="Исходный текст" readonly hidden></textarea>
@@ -59,9 +59,9 @@ const head='<span class="miyabi" aria-hidden="true"></span>'
 $('#open').innerHTML=head+'<span>Помощник</span>'
 const pet=$('#pet')
 pet.innerHTML=head
-const player=import('./pat-player.js?v=1').catch(()=>null)
+const player=import('./pat-player.js?v=2').catch(()=>null)
 pet.onclick=async()=>{const p=await player;if(p&&!$('#box').hidden)p.play(pet,pet.querySelector('.miyabi'))}
-function show(on){player.then(p=>on?p?.prepare():p?.stop())
+function show(on){if(on)refreshStats();player.then(p=>on?p?.prepare():p?.stop())
  if(on&&mode===1&&!guide)loadGame();$('#open').hidden=on;$('#box').hidden=!on;$('#open').setAttribute('aria-expanded',on);(on?$('#ask'):$('#open')).focus({preventScroll:true})}
 $('#open').onclick=()=>show(true);$('#close').onclick=()=>show(false)
 root.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')show(false)})
@@ -94,19 +94,40 @@ const data=async path=>{const r=await fetch(path,{credentials:'omit',redirect:'e
 const names=a=>(Array.isArray(a)?a:[]).slice(0,4).map(x=>typeof x==='string'?x:x?.n||x?.name).filter(Boolean)
 let selectedZZZ=null
 const labels={atk:'Атака',hp:'HP',def:'Защита',im:'Импульс',cr:'Шанс крита',cd:'Крит. урон',ap:'Знание аномалии',am:'Контроль аномалии',er:'Восст. энергии',pen:'Пробивание',dmg:'Бонус стихии'}
-function compareStats(row){
+function currentStats(row){
  // Same recovery rule as ZZZ. Never mix a missing agent into a non-empty profile.
  const read=key=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
  const current=read('alexey_zzz_v1')
  const p=(Object.keys(current).length?current:read('alexey_zzz_v1_bak'))[row.agent]
- if(!p?.have||!p.cur)return row.персонаж+' — на этом устройстве нет сохранённых характеристик. Открой Zenless, импортируй агента или заполни его статы и повтори сравнение.'
+ if(!p?.have||!p.cur)return null
+ const currentValues={}
+ for(const k of Object.keys(labels)){
+  const value=p.cur[k]
+  if(value==null||value==='')continue
+  const n=typeof value==='number'?value:Number(String(value).replace(',','.').replace('%','').trim())
+  if(Number.isFinite(n))currentValues[k]=n
+ }
+ return Object.keys(currentValues).length?currentValues:null
+}
+function refreshStats(){
+ $('#statControls').hidden=!selectedZZZ
+ if(!selectedZZZ)return
+ const has=!!currentStats(selectedZZZ)
+ $('#statSource').textContent=selectedZZZ.персонаж+' · '+(has?'статы из Zenless на этом устройстве':'нет статов в этом профиле')
+ $('#compare').textContent=has?'Мои статы и разница с гайдом':'Как добавить мои статы'
+}
+addEventListener('storage',e=>{if(!e.key||e.key.startsWith('alexey_zzz_v1'))refreshStats()})
+addEventListener('pageshow',refreshStats)
+function compareStats(row){
+ const cur=currentStats(row)
+ if(!cur)return row.персонаж+' — на этом устройстве нет сохранённых характеристик. Открой Zenless, импортируй агента или заполни его статы и повтори сравнение.'
  const fmt=n=>Number(n.toFixed(2)).toLocaleString('ru-RU')
  const gaps=[],ok=[],missing=[]
  for(const [k,name] of Object.entries(labels)){
   const range=row.цели[k]
   if(!Array.isArray(range)||!Number.isFinite(range[0]))continue
   const lo=range[0],hi=Number.isFinite(range[1])?range[1]:lo
-  const v=p.cur[k],pct=['cr','cd','dmg'].includes(k)
+  const v=cur[k],pct=['cr','cd','dmg'].includes(k)
   if(!Number.isFinite(v)){missing.push(name);continue}
   const unit=pct?'%':'',delta=pct?' п. п.':''
   const text=name+' — '+fmt(v)+unit+' / '+fmt(lo)+(hi>lo?'–'+fmt(hi):'')+unit
@@ -117,13 +138,14 @@ function compareStats(row){
  return [row.персонаж+' · сейчас / цель гайда',...gaps,...(ok.length?['Минимум достигнут',...ok]:[]),...(missing.length?['Нет данных: '+missing.join(', ')]:[])].join('\n')
 }
 function answerStats(q){
- const st=states[1]
+ refreshStats()
+ const st=states[mode]
  st.log.push({role:'user',content:q,local:true},{role:'assistant',content:compareStats(selectedZZZ),local:true})
  status('Расчёт на устройстве. Статы не отправлялись.');render()
 }
 $('#compare').onclick=()=>{if(selectedZZZ&&!busy)answerStats('Сравни мои статы с гайдом')}
 async function loadGame(){
- selectedZZZ=null;$('#compare').hidden=true
+ selectedZZZ=null;refreshStats()
 
  const id=++loadId,game=$('#title').selectedIndex,hero=$('#hero')
  guide='';hero.replaceChildren();$('#facts').textContent='Загрузка…';render()
@@ -138,7 +160,7 @@ async function loadGame(){
  for(let x of rows)hero.add(new Option(x.персонаж))
  hero.onchange=()=>{
  states[1].log=[]
- selectedZZZ=game===0?rows[hero.selectedIndex]:null;$('#compare').hidden=!selectedZZZ
+ selectedZZZ=game===0?rows[hero.selectedIndex]:null;refreshStats()
  guide=$('#title').value+' · '+JSON.stringify(rows[hero.selectedIndex]).slice(0,1700)+'\ncr — шанс критического попадания в %, cd — критический урон в %, atk — атака, hp — здоровье, def — защита. Пара чисел означает границы диапазона.'
  $('#facts').textContent=guide;render()
  }
@@ -299,11 +321,20 @@ function lock(on){
  busy=on
  all('nav button,#title,#hero,#file,#select,#clear,#ask,#send').forEach(el=>el.disabled=on)
 }
+function asksStats(text){
+ const t=text.toLowerCase().replaceAll('ё','е').replace(/[^а-яa-z0-9%]+/g,' ').trim()
+ const stat=/(?:стат(?:ы|а|ов|ам|ами|ах|у|е)?(?: |$)|хар(?:актеристик|ки)|показател|крит|шанс|импульс|атак|защит|сборк|билд|хп|hp|atk|cr(?: |$)|cd(?: |$))/.test(t)
+ const personal=/(?:мои|мо[еюя]|у (?:меня|нее|него)|сейчас|текущ|факт|по сравнению|остал|сколько|слабо|улучш|хвата|добир|прибав|добав|поднят|докач|разниц|дотян|до цел|до мин|до макс|порог|надо|нужно|покаж|какие|что по|норм|провер|посмотр|оцен|достаточ)/.test(t)
+ if(/(?:не ?(?:доста[ею]т|хват|дотяг|добрал)|нехват|скок.{0,30}добрать|недобор|дефицит|добрать|добирать|докрутить|чего мало|что подтянуть|сравни.{0,24}(?:гайд|стат|персонаж|агент|билд|сборк))/.test(t))return true
+ if(!stat)return false
+ if(/по гайду|из гайда|в гайде/.test(t)&&!/(?:мо[ияе]|сравн|сейчас|текущ)/.test(t))return false
+ return personal||/(?:^| )стат(?:ы|ам|ов)?(?: |$)/.test(t)||t.split(' ').length<=4
+}
 async function send(){
  const ask=$('#ask'),q=ask.value.trim()
  if(!q||$('#send').disabled||busy)return
  const st=states[mode]
- if(mode===1&&selectedZZZ&&/(?:не\s*(?:доста[её]т|хватает|дотягивает)|сколько.{0,30}(?:добрать|необходимо добить)|(?:сравн|проверь|оцени|мои|моих|моим|текущ).{0,30}(?:стат|характеристик|сборк|билд)|что.{0,15}добрать)/i.test(q)){
+ if(mode===1&&selectedZZZ&&asksStats(q)){
   ask.value='';st.draft='';answerStats(q);return
  }
  let prompt=q

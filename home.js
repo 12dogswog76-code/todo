@@ -53,6 +53,32 @@
   anchor.insertAdjacentHTML(section==='todo'?'beforeend':'beforebegin','<button type="button" id="weatherBtn" aria-label="Погода и фон" title="Погода и фон" popovertarget="weather"></button>');
   $('#weather .motionRow').firstChild.textContent='Анимации';
  }
+ if(home||section==='zzz'){
+  const key='ax-zzz-pat'
+  const row=document.createElement('div')
+  row.className='motionRow'
+  row.style.alignItems='center'
+  row.innerHTML='<span>PatPat · Zenless<br><small>Нажми на голову агента</small></span><button type="button" aria-label="PatPat в Zenless" id="wxPat"></button>'
+  $('#density').parentElement.after(row)
+  const button=row.querySelector('button')
+  function display(on){
+   button.textContent=on?'Вкл.':'Выкл.'
+   button.setAttribute('aria-pressed',String(on))
+  }
+  function sync(){
+   try{display(localStorage.getItem(key)==='1')}catch{display(false)}
+  }
+  button.onclick=()=>{
+   const on=button.getAttribute('aria-pressed')!=='true'
+   try{localStorage.setItem(key,on?'1':'0')}catch{}
+   display(on)
+   window.dispatchEvent(new CustomEvent('ax-pat-setting',{detail:on}))
+  }
+  addEventListener('ax-pat-setting',e=>display(e.detail))
+  addEventListener('storage',e=>{if(!e.key||e.key===key)sync()})
+  addEventListener('pageshow',sync)
+  sync()
+ }
  const defaults={sound:false,wxVolume:25,season:'auto',palette:'season',density:60,sunX:68,sunY:10,angle:155,light:85,topColor:'#14423e',endColor:'#142441'};
  let w={...defaults};try{Object.assign(w,JSON.parse(localStorage.getItem(storeKey)))}catch{}
  const seasons={auto:'Авто',winter:'Зима',spring:'Весна',summer:'Лето',autumn:'Осень',rain:'Дождь',off:'Без погоды'};
