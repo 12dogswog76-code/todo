@@ -1,0 +1,11 @@
+PatPat by LopyMine and contributors, version 1.3.3+26.4+neoforge
+https://www.curseforge.com/minecraft/mc-mods/patpat
+https://github.com/LopyMine/PatPat
+LGPL-3.0-only (see LICENSE.txt and GPL-3.0.txt).
+Unmodified assets from PatPat-1.3.3-26.4-neoforge.jar:
+assets/patpat/textures/default/patpat.png
+assets/patpat/sounds/pat.ogg
+assets/patpat/sounds/pat1.ogg
+assets/patpat/sounds/pat2.ogg
+The files here are the original, individually replaceable resources.
+The web player is an independent implementation. No mod executable is included.

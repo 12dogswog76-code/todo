@@ -26,13 +26,14 @@ textarea,input{width:100%;display:block;background:#040f1b6e}textarea{resize:ver
 details{font-size:12px;color:#bfd5df}summary{cursor:pointer}pre{white-space:pre-wrap;max-height:130px;overflow:auto;overflow-wrap:anywhere}
 #open .miyabi,#pet .miyabi{display:block;width:46px;height:46px;background:url(./miyabi.png) left center/300% 100% no-repeat}
 #pet{position:relative}#pet .miyabi{width:53px;height:53px;background-position:center;transform-origin:50% 92%}
-#pet.pat .miyabi{background-position:right;animation:press .311s ease-in-out 3}
-#pet svg{position:absolute;inset:0;opacity:0;pointer-events:none}
-#pet.pat svg{animation:stroke .311s ease-in-out 3}
-@keyframes stroke{0%,100%{opacity:0;transform:translate(-5px,-10px) rotate(-8deg)}20%{opacity:1}46%{opacity:1;transform:translate(1px,4px) rotate(4deg)}65%{opacity:1;transform:translate(4px,3px)}85%{opacity:1;transform:translate(-1px,-5px)}}
-@keyframes press{20%{transform:none}48%{transform:scale(1.09,.79)}80%{transform:translateY(-2px) scale(.98,1.04)}}
+/* Five original PatPat frames by LopyMine. See patpat/NOTICE.txt. */
+#pet.pat .miyabi{background-position:right;animation:press 240ms ease-in-out 3}
+#pet::after{content:'';position:absolute;pointer-events:none;left:-9%;top:-20%;width:112%;height:100%;background:url(./patpat/patpat.png) no-repeat 0 0/500% 100%;opacity:0}
+#pet.pat::after{animation:stroke 240ms steps(5,end) 3}
+@keyframes stroke{from{opacity:1;background-position:0 0}to{opacity:1;background-position:125% 0}}
+@keyframes press{0%,100%{transform:none}50%{transform:scale(1.09,.79)}85%{transform:translateY(-2px) scale(.98,1.04)}}
 @media(max-width:600px){#open span{display:none}#open{padding:2px}#open .miyabi{width:40px;height:40px}#box{padding:11px;gap:8px}textarea{font-size:16px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important}}
 </style>
 <button id="open" aria-label="Открыть помощника" aria-expanded="false"></button>
 <section id="box" role="dialog" aria-label="Помощник AlexTask" hidden>
@@ -59,26 +60,43 @@ let audio
 const head='<span class="miyabi" aria-hidden="true"></span>'
 $('#open').innerHTML=head+'<span>Помощник</span>'
 const pet=$('#pet')
-pet.innerHTML=head+'<svg viewBox="0 0 96 96" aria-hidden="true"><path fill="#edc9b0" stroke="#50373d" stroke-width="2" d="M-5 5Q15 1 32 6L68 16Q80 21 75 29Q73 31 68 28L53 24Q65 29 60 34L40 31Q52 36 45 39L20 34L-5 29"/><path d="M15 10Q32 8 61 19" fill="none" stroke="#ffead5" stroke-width="5" stroke-linecap="round"/></svg>'
-pet.onclick=()=>{
- const el=pet;el.classList.remove('pat');void el.offsetWidth;el.classList.add('pat')
- clearTimeout(el.timer);el.timer=setTimeout(()=>el.classList.remove('pat'),950)
- try{
-  audio??=new AudioContext();audio.resume()
-  // Пять кадров на касание при 16,07 кадра/с. Короткий шум ладони и низкий удар.
-  const rate=audio.sampleRate,buf=audio.createBuffer(1,Math.ceil(rate*1.16),rate),out=buf.getChannelData(0)
-  for(let n=0;n<3;n++){
-   let noise=0,phase=0
-   for(let j=0;j<rate*.14;j++){
-    const t=j/rate
-    noise=.58*noise+.42*(Math.random()*2-1);phase+=2*Math.PI*(99+170*Math.exp(-t*58))/rate
-    out[Math.round(rate*(.143+n*.311))+j]=(1-n*.07)*(1-Math.exp(-t*1600))*(.26*Math.sin(phase)*Math.exp(-t*38)+noise*.69*Math.exp(-t*63))
-   }
-  }
-  el.sound?.stop();const sound=el.sound=audio.createBufferSource();sound.buffer=buf;sound.connect(audio.destination);sound.start()
- }catch{}
+pet.innerHTML=head
+let samples,playing=[],generation=0,patTimer
+function stopPat(){
+ generation++;clearTimeout(patTimer);pet.classList.remove('pat')
+ for(const src of playing)src.stop()
+ playing=[]
 }
-function show(on){if(!on){pet.classList.remove("pat");pet.sound?.stop()}if(on&&mode===1&&!guide)loadGame();$('#open').hidden=on;$('#box').hidden=!on;$('#open').setAttribute('aria-expanded',on);(on?$('#ask'):$('#open')).focus({preventScroll:true})}
+function loadPats(){
+ if(!samples)samples=Promise.all(['pat','pat1','pat2'].map(async name=>{
+  const res=await fetch('./patpat/'+name+'.ogg',{credentials:'omit',redirect:'error'})
+  if(!res.ok)throw Error('pat')
+  return audio.decodeAudioData(await res.arrayBuffer())
+ })).catch(()=>{samples=null;return []})
+ return samples
+}
+pet.onclick=async()=>{
+ stopPat()
+ const id=generation
+ let clips=[]
+ try{
+  audio??=new AudioContext()
+  const ready=Promise.all([audio.resume(),loadPats()]).then(([,data])=>data).catch(()=>[])
+  clips=await Promise.race([ready,new Promise(resolve=>setTimeout(()=>resolve([]),220))])
+ }catch{}
+ if(id!==generation)return
+ void pet.offsetWidth
+ pet.classList.add('pat')
+ patTimer=setTimeout(()=>pet.classList.remove('pat'),720)
+ if(!clips.length)return
+ const gain=audio.createGain();gain.gain.value=.38;gain.connect(audio.destination)
+ const start=audio.currentTime+.096
+ clips.forEach((clip,i)=>{
+  const src=audio.createBufferSource();src.buffer=clip;src.connect(gain);src.start(start+i*.24);playing.push(src)
+ })
+}
+function show(on){if(!on)stopPat();else try{audio??=new AudioContext();loadPats()}catch{}
+ if(on&&mode===1&&!guide)loadGame();$('#open').hidden=on;$('#box').hidden=!on;$('#open').setAttribute('aria-expanded',on);(on?$('#ask'):$('#open')).focus({preventScroll:true})}
 $('#open').onclick=()=>show(true);$('#close').onclick=()=>show(false)
 root.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')show(false)})
 const states=Array.from({length:3},()=>({draft:'',log:[]}))
