@@ -103,6 +103,8 @@ function identify(text){
   const name=norm(row.персонаж)
   const aliases=[name,norm(library.info.get(row)?.en)]
   if(name.endsWith('а'))for(const end of ['е','у','ы','и','ой'])aliases.push(name.slice(0,-1)+end)
+  if(library.game===4&&name.endsWith('ия'))aliases.push(name.slice(0,-1)+'и',name.slice(0,-1)+'ю')
+  if(library.game===4&&/[бвгджзклмнпрстфхцчшщ]$/.test(name))for(const end of ['а','у','ом','е'])aliases.push(name+end)
   if(row.agent===1431)aliases.push('ешенгуан','ешуньгуан','е шенгуан','е шуньгуан')
   if(row.agent===1581)aliases.push('ремиела','ремиелы','ремиэлы','ремиэллы')
   for(const a of aliases){
@@ -201,9 +203,38 @@ function silverRows(db,info){
   return row
  })
 }
+function silverLevel(text){
+ const match=norm(text).match(/(?:^| )(\d+) *(?:ур|лвл)|(?:уровень|уровне|лвл|ур) *(\d+)/)
+ return match?Number(match[1]||match[2]):80
+}
+function silverPair(text,hits){
+ const db=library.db,lv=silverLevel(text)
+ const heroes=hits.map(hit=>library.info.get(hit.row))
+ const [a,b]=heroes
+ if(/пачк|отряд|вместе|команд/.test(text)){
+  const teams=Object.values(db.builds).flatMap(x=>x.teams).filter(t=>t.includes(a.id)&&t.includes(b.id))
+  const names=new Map(db.characters.map(x=>[x.id,x.ru]))
+  return teams.length?'Вместе в гайдах\n'+[...new Set(teams.map(t=>t.map(x=>names.get(x)).join(' + ')))].join('\n'):'У '+a.ru+' и '+b.ru+' нет общего отряда в текущих гайдах. Совместимость по одним спискам оценить нельзя.'
+ }
+ const stats=heroes.map(x=>db.reference.heroes[x.id].stats.find(v=>v[0]===lv))
+ if(stats.some(v=>!v))return 'Для сравнения доступны уровни 1, 20, 30, 40, 50, 60, 70 и 80.'
+ return a.ru+' и '+b.ru+' · ур. '+lv+' без экипировки\n'+['Здоровье','Атака','Защита'].map((name,k)=>{
+  const x=stats[0][k+1],y=stats[1][k+1]
+  return name+' · '+x+' / '+y+' · '+(x===y?'поровну':(x>y?a:b).ru+' +'+Math.abs(x-y))
+ }).join('\n')
+}
 function silverAnswer(text){
  const db=library.db
  if(/промо|(?:^| )код(?:ы|ов|а)?(?: |$)|промик/.test(norm(text)))return 'Коды · '+db.promo.asOf+'\n'+Object.entries(db.promo.codes).map(([k,v])=>k+' · '+v.map(([x,n])=>x+' ×'+n).join(', ')).join('\n')
+ if(/опыт|томов|книг|унци/.test(text)&&db.reference.levels){
+  const pair=norm(text).match(/(?:^| )с *(\d+) *(?:уровня |ур )?(?:до|по) *(\d+)/)
+  const target=norm(text).match(/(?:^| )до *(\d+)/)
+  const a=pair?Number(pair[1]):1,b=pair?Number(pair[2]):target?Number(target[1]):80
+  if(a<1||b>80||a>b)return 'Укажи уровни от 1 до 80 по возрастанию.'
+  const xp=db.reference.levels[b-1][0]-db.reference.levels[a-1][0]
+  const fee=db.reference.levels[b-1][1]-db.reference.levels[a-1][1]
+  return 'С '+a+' до '+b+' уровня · '+xp+' опыта, '+fee+' унций за уровни. Только томами III — '+Math.ceil(xp/10000)+' шт. Прорывы и уже набранный опыт не учтены.'
+ }
  if(/баннер|событи|ивент/.test(text)){
   const now=new Date(Date.now()+28800000).toISOString().slice(0,16)
   const rows=(/баннер/.test(text)?db.banners:db.events).filter(([,a,b])=>!b||b>=now.slice(0,b.length))
@@ -216,7 +247,9 @@ function silverAnswer(text){
  const c=library.info.get(row),h=db.reference.heroes[c.id]
  const prefix=c.ru+' · '
  if(/отряд|пачк|команд/.test(text))return prefix+row.отряды.join('\n')
- if(/материал|фарм/.test(text)){
+ if(/протогомункул|эмбрион|материал|фарм/.test(text)){
+  const weekly=db.materials.costs[c.id]['skill-materials']['embryo-in-a-bottle']
+  if(/протогомункул|эмбрион/.test(text))return prefix+(weekly?'Протогомункул ×'+weekly+' на навыки. Узлы характеристик считаются отдельно.':'Протогомункул для навыков не требуется.')
   const total={}
   for(const costs of Object.values(db.materials.costs[c.id]))for(const [id,n] of Object.entries(costs))total[id]=(total[id]||0)+n
   return prefix+'все прорывы и навыки без опыта\n'+Object.entries(total).map(([id,n])=>db.reference.names[id]+' ×'+n).join('\n')
@@ -224,7 +257,7 @@ function silverAnswer(text){
  if(/дублик|копи/.test(text))return prefix+'рекомендованный этап '+h.best+'\n'+h.copies.map((v,i)=>(i+1)+'. '+v).join('\n')
  if(/навык|прокач|умени/.test(text))return prefix+row.навыки.join(' → ')+'\n'+h.skills.map((v,i)=>['Базовая атака','Навык','Ультимейт','Штурм','Пассивный навык'][i]+' · '+v).join('\n')
  if(/стат|атак|здоров|защит|характеристик/.test(text)){
-  const lv=Number(text.match(/(\d{1,2})\s*(?:ур|лвл)|(?:уровень|уровне|лвл)\s*(\d{1,2})/)?.slice(1).find(Boolean)||80)
+  const lv=silverLevel(text)
   const stats=h.stats.find(v=>v[0]===lv)
   return stats?prefix+'ур. '+lv+' без экипировки · здоровье '+stats[1]+' · атака '+stats[2]+' · защита '+stats[3]:prefix+'точные значения есть на уровнях '+h.stats.map(v=>v[0]).join(', ')
  }
@@ -247,6 +280,7 @@ async function gameAnswer(q){
    return reply
   }
  }
+ if(library.game===4&&hits.length===2&&/сравн|выше|больше|сильнее|лучше|пачк|отряд|вместе|команд/.test(text))return silverPair(text,hits)
  if(hits.length>1)return 'Уточни, кого разобрать: '+hits.map(x=>x.row.персонаж).join(', ')+'.'
  if(hits.length){
   const hero=$('#hero')

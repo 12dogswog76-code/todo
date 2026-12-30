@@ -228,3 +228,9 @@ html[data-sec=zzz] #profile #sheet details[open]>summary::after{transform:rotate
 @media(min-width:861px){
  html[data-catalog=sp] body #axDesktop button{padding-inline:clamp(4px,.36vw,7px);font-size:clamp(11px,.8vw,12px)}
 }
+
+.spTransfer{margin-top:12px;padding:12px;background:var(--glass,rgba(255,255,255,.04));border-radius:16px}
+.spTransfer summary{cursor:pointer;font-weight:700}
+.spTransfer input{max-width:100%;color:inherit}
+.spTransfer button,.spTransfer input::file-selector-button{margin:8px 8px 0 0}
+.spTransfer input::file-selector-button{border:0;border-radius:20px;padding:9px 14px;cursor:pointer;background:rgba(127,160,170,.2);color:inherit}

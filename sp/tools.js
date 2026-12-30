@@ -1,30 +1,20 @@
 'use strict'
-const levelCosts=[[1,0,0],[20,93650,22480],[30,234150,56200],[40,560150,134440],[50,1150150,276040],[60,1978900,474940],[70,3136400,752740],[80,4771400,1145140]]
 function levelBudget(id){
- const [a,b]=ranges(id)[0].map(i=>parseInt(levels[i],10))
- if(a===b)return [0,0,0,0]
- const lo=n=>levelCosts.filter(v=>v[0]<=n).at(-1)
- const hi=n=>levelCosts.find(v=>v[0]>=n)
- return [1,2].flatMap(k=>[Math.max(0,lo(b)[k]-hi(a)[k]),hi(b)[k]-lo(a)[k]])
+ const [a,b]=ranges(id)[0].map(i=>spRef.levels[parseInt(levels[i],10)-1])
+ return b.map((v,i)=>v-a[i])
 }
 function experience(ids){
  const box=block('Опыт персонажей')
- const totals=[0,0,0,0]
- let books=0
+ let xp=0,money=0,books=0
  for(const id of ids){
-  const values=levelBudget(id)
-  values.forEach((v,i)=>totals[i]+=v)
-  books+=Math.ceil(values[1]/10000)
+  const [exp,fee]=levelBudget(id)
+  xp+=exp;money+=fee;books+=Math.ceil(exp/10000)
  }
- const show=(a,b)=>a===b?fmt(a):fmt(a)+' – '+fmt(b)
- const [low,high,min,max]=totals
- box.append(node('h4','',show(low,high)+' опыта'),node('p','spEffect','Плата за уровни · '+show(min,max)+' унций'))
- if(min===max){
-  box.append(node('p','spHint','Если использовать только том III · '+fmt(books)+' шт. по 10 000 опыта. Округление для каждого героя отдельно.'))
- }else box.append(node('p','spHint','Диапазон по соседним известным ступеням. Точные значения на уровнях 1, 20, 30, 40, 50, 60, 70 и 80.'))
+ box.append(node('h4','',fmt(xp)+' опыта'),node('p','spEffect','Плата за уровни · '+fmt(money)+' унций'))
+ box.append(node('p','spHint','Если использовать только том III · '+fmt(books)+' шт. по 10 000 опыта. Округление для каждого героя отдельно.'))
  box.append(node('p','spHint','Плата за уровни указана отдельно от прорывов и склада. Считаем от начала текущего уровня.'))
  const a=node('a','spSource','Таблица опыта')
- a.href='https://tooltip.gg/silver-palace/guides/leveling/';a.rel='noopener noreferrer';a.target='_blank';box.append(a)
+ a.href='https://silverpalace.life/ru/tools/level-calculator/';a.rel='noopener noreferrer';a.target='_blank';box.append(a)
  return box
 }
 function heroSelect(id,title){
@@ -39,7 +29,7 @@ function comparison(list){
  const left=heroSelect(characters[0].id,'Первый герой'),right=heroSelect(characters[1].id,'Второй герой')
  const level=node('select','')
  level.setAttribute('aria-label','Уровень сравнения')
- levelCosts.forEach(([n],i)=>level.add(new Option('Ур. '+n,i)))
+ spRef.heroes[characters[0].id].stats.forEach(([n],i)=>level.add(new Option('Ур. '+n,i)))
  level.value='7'
  pick.append(left,right,level)
  const table=node('table','spStats'),faces=node('div','spPair')
@@ -147,6 +137,7 @@ function pullHistory(list){
  form.append(count,result,name,node('button','chip on','Записать'))
  box.append(select,node('h4','',state.left?'До гаранта · не более '+state.left:'Гарантия получена'),meter,node('p','spHint','Записано круток · '+state.total+' · Лимит '+limit),node('p','spEffect',i<2?'Прогресс переносится внутри типа баннера. Сбрасывает только баннерная 5★.':i===4?'Один гарант на первые 50 круток.':'Сбрасывает любая 5★ этого баннера.'))
  box.append(node('p','spHint','Вноси по порядку от последнего сброса. Укажи число круток до выпадения включительно. Расчёт верен при полной записи.'),form,status)
+ box.append(pullTransfer(i,rows,save))
  if(rows.length){
   const undo=node('button','chip','Отменить последнюю запись')
   undo.onclick=()=>save(rows.slice(0,-1))
@@ -154,6 +145,60 @@ function pullHistory(list){
   for(const [n,r,t] of rows.slice().reverse())box.append(node('p','spHint','+'+n+' · '+({none:'Без 5★',other:'Другая 5★',hit:i<2?'Баннерная 5★':'5★'})[r]+(t?' · '+t:'')))
  }
  list.append(box)
+}
+// Silver Palace Lab exports newest first. Never concatenate overlapping logs.
+function labRows(data,i){
+ const key=['limited','motive','standard',null,'novice'][i]
+ const pool=data?.pools?.[key]
+ if(!key||!pool||pool.archivedTotal!==0||!Array.isArray(pool.entries)||!pool.entries.length||pool.entries.length>5000)throw Error()
+ let since=0
+ const rows=pool.entries.slice().reverse().map(e=>{
+  const result=({batch:'none',featured:'hit',offbanner:'other'})[e.kind]
+  if(!result||!Number.isInteger(e.count)||e.count<1||e.count>10)throw Error()
+  since+=e.count
+  if(result!=='none'&&(e.hitAtPity!==since||e.count!==1))throw Error()
+  if(result==='hit')since=0
+  if(since!==e.pityAfter)throw Error()
+  return [e.count,result,'']
+ })
+ const state=tally(rows,i)
+ if(state.total!==pool.total||state.since!==pool.pity||pool.featured!==rows.filter(r=>r[1]==='hit').length||pool.offbanner!==rows.filter(r=>r[1]==='other').length)throw Error()
+ return rows
+}
+function pullTransfer(i,rows,save){
+ const block=node('details','spTransfer'),title=node('summary','','Перенос истории')
+ block.append(title)
+ if(rows.length){
+  const exportBtn=node('button','chip','Скачать JSON')
+  exportBtn.onclick=()=>{
+   const a=node('a','')
+   a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'AlexTask.SP.1',pool:i,rows})],{type:'application/json'}))
+   a.download='silver-palace-'+i+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }
+  block.append(exportBtn)
+ }
+ const picker=node('input',''),preview=node('div','spHint')
+ picker.type='file';picker.accept='.json';picker.setAttribute('aria-label','Файл истории круток')
+ let ticket=0
+ picker.onchange=async()=>{
+  const id=++ticket,file=picker.files[0]
+  preview.replaceChildren()
+  if(!file)return
+  try{
+   if(file.size>2000000)throw Error()
+   const data=JSON.parse(await file.text())
+   if(ticket!==id)return
+   const incoming=data.format==='AlexTask.SP.1'&&data.pool===i?data.rows:labRows(data,i)
+   if(!Array.isArray(incoming)||!incoming.length||incoming.length>5000)throw Error()
+   const state=tally(incoming,i)
+   if(JSON.stringify(rows)===JSON.stringify(incoming)){preview.textContent='История уже совпадает.';return}
+   const apply=node('button','chip on',rows.length?'Заменить историю этого баннера':'Импортировать')
+   preview.append(node('p','',pools[i][0]+' · '+state.total+' круток. '+(rows.length?'Текущие записи будут заменены. Сначала скачай копию.':'')),apply)
+   apply.onclick=()=>save(incoming)
+  }catch{if(id===ticket)preview.textContent='Нужна полная история выбранного баннера без архива и пропусков. Ничего не изменено.'}
+ }
+ block.append(node('p','spHint','Загрузи JSON для выбранного баннера из AlexTask'+(i===3?'':' или Silver Palace Lab')+'. Файл обрабатывается на устройстве.'),picker,preview)
+ return block
 }
 function mapView(list){
  const box=block('Сильверния')
