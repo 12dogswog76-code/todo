@@ -6,6 +6,7 @@ const roster=new Map(characters.map(c=>[c.id,c]))
 let section='',category='motives'
 function switchPage(id){
   section=id
+  el('search').hidden=!id
   el('search').value=''
   el('search').placeholder=({mats:'Материал или персонаж',gear:'Предмет или персонаж',events:'Найти событие',banner:'Найти баннер',codes:'Найти код'})[id]||'Найти персонажа'
   el('search').setAttribute('aria-label',el('search').placeholder)
@@ -78,8 +79,9 @@ function gearLine([name,file],index){
   pic.alt=''
   row.append(pic,node('b','',data.ru))
   if(index!=null)row.append(node('small','',typeof index==='string'?index:index===0?'Основной вариант':'Замена '+index))
-  details.append(row,node('p','spHint',name))
-  const meta=data.role?roles[data.role]+' · '+data.stars+'★ · Ур. 80 · Атака '+data.atk+' · HP '+fmt(data.hp):data.url.startsWith('implements/')?'Комплект из четырёх предметов':'Озарение'
+  row.title=name
+  details.append(row)
+  const meta=data.role?roles[data.role]+' · '+data.stars+'★ · Ур. 80 · Атака '+data.atk+' · Здоровье '+fmt(data.hp):data.url.startsWith('implements/')?'Комплект из четырёх предметов':'Озарение'
   details.append(node('p','spHint',meta),node('p','spEffect',data.effect),reference(data.url,data.role?'Все эффекты мотива · ранг 1 и выше':'Все эффекты предмета'))
   return details
 }
@@ -102,27 +104,55 @@ function drawGuide(c){
     costs.replaceWith(next)
     costs=next
   })
-  body.append(top,controls,costs,...kitPanels(c))
+  const [stats,skills,copies]=kitPanels(c)
+  const overview=[top]
+  const gear=[]
+  const tabs=el('spTabs')
+  tabs.replaceChildren()
+  function panel(label,content){
+    const button=node('button','chip',label)
+    const page=node('div','spPage')
+    page.append(...content)
+    page.hidden=true
+    button.onclick=()=>{
+      for(const child of body.children)child.hidden=child!==page
+      for(const b of tabs.children){
+        b.classList.toggle('on',b===button)
+        b.setAttribute('aria-pressed',b===button)
+      }
+      body.scrollTop=0
+      if(button.offsetLeft<tabs.scrollLeft||button.offsetLeft+button.offsetWidth>tabs.scrollLeft+tabs.clientWidth)tabs.scrollLeft=button.offsetLeft
+    }
+    tabs.append(button)
+    body.append(page)
+  }
   for(const [key,title] of [['stats','Приоритет характеристик'],['skills','Порядок прокачки']]){
     const box=block(title), list=node('ol','priority')
     for(const entry of data[key]){
       const li=node('li','',labels[entry]||entry)
-      li.title=entry
+      li.title=labels[entry]||entry
       list.append(li)
     }
     box.append(list)
-    body.append(box)
+    overview.push(box)
   }
   const teams=block('Отряды')
   teams.append(...spRef.heroes[c.id].teams.map(team))
-  body.append(teams)
+  overview.push(reference('characters/'+c.id+'/build','Гайд на Silver Palace Build'))
   for(const k in categories){
-    if(data[k].length<2)continue
     const box=node('details','spBlock')
     box.append(node('summary','',categories[k]+' · '+data[k].length))
     box.append(...data[k].map(gearLine))
-    body.append(box)
+    gear.push(box)
   }
+  stats.open=controls.open=skills.open=gear[0].open=true
+  panel('Сборка',overview)
+  panel('Прокачка',[controls,costs,stats])
+  panel('Навыки',[skills,copies])
+  panel('Экипировка',gear)
+  panel('Отряды',[teams])
+  tabs.firstChild.click()
+  tabs.scrollLeft=0
 }
 function drawLibrary(q){
   const title=node('div','ztitle')

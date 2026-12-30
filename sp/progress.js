@@ -81,7 +81,7 @@ function editor(c,onChange,showName=false){
 function kitPanels(c){
  const hero=spRef.heroes[c.id]
  const stats=fold('Базовые характеристики'),table=node('table','spStats')
- for(const [i,row] of [['Ур.','HP','Атака','Защита'],...hero.stats].entries()){
+ for(const [i,row] of [['Ур.','Здоровье','Атака','Защита'],...hero.stats].entries()){
   const line=table.insertRow()
   for(const value of row)line.append(node(i?'td':'th','',value))
  }

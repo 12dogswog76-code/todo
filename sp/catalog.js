@@ -1,6 +1,7 @@
 'use strict'
 const el=id=>document.getElementById(id)
 const colors={Ignis:'#fa6656',Glacies:'#73d6fa',Fulmen:'#b7a0ff',Gravitas:'#c88fe0',Radiatio:'#f7bb54',Alba:'#e8e4ba',Ferrugo:'#db9466'}
+const elements={Ignis:'Огонь',Glacies:'Лёд',Fulmen:'Молния',Gravitas:'Гравитация',Radiatio:'Излучение',Alba:'Свет',Ferrugo:'Ржавчина'}
 const roles={Hero:'Герой',Guardian:'Страж',Outlaw:'Изгой',Witness:'Свидетель',Victim:'Жертва',Saviour:'Спаситель'}
 function readSet(suffix){
   try{return new Set(JSON.parse(localStorage.getItem('alextask.silver-palace.'+suffix+'.v1')||'[]'))}catch{return new Set()}
@@ -16,7 +17,7 @@ function icon(element){
   const i=node('img','element')
   i.src='art/'+element.toLowerCase()+(['Alba','Ferrugo'].includes(element)?'.svg':'.png')
   i.alt=''
-  i.title=element
+  i.title=elements[element]
   return i
 }
 let filter='Все'
@@ -28,13 +29,13 @@ function node(tag,cls,text){
   return n
 }
 function openProfile(c){
+  const focus={alf:76,bentham:34,'captain-kaboom':72,cordelia:39,gratia:44,'chief-inspector-lorin':66,morgane:42,skink:40}
+  el('portrait').style.setProperty('--focus',(focus[c.id]??50)+'%')
   el('portrait').src='art/'+c.id+'.webp'
   el('profile').style.setProperty('--el',colors[c.element]+'75')
   el('name').textContent=c.ru
-  el('subtitle').textContent=c.name+' · '+c.element+' · '+spRef.heroes[c.id].stars+'★'
-  el('identity').textContent='Роль — '+roles[c.identity]+' ('+c.identity+')'
-  el('rating').textContent='Рейтинг Silver Palace Build — '+c.tier
-  el('guide').href=c.source
+  el('subtitle').replaceChildren(icon(c.element),node('b','',spRef.heroes[c.id].stars+'★'),node('span','','Тир '+c.tier))
+  el('identity').textContent=elements[c.element]+' · '+roles[c.identity]
   const controls=el('personal')
   controls.replaceChildren()
   for(const [set,suffix,text] of [[owned,'owned','Есть у меня'],[planned,'plan','В плане'],[favorites,'fav','Избранное']]){
@@ -52,7 +53,7 @@ function card(c){
   const n=node('div','card'),ph=node('div','ph'),img=node('img',''),name=node('div','nmb')
   n.tabIndex=0
   n.setAttribute('role','button')
-  n.setAttribute('aria-label',c.ru+' · '+c.element)
+  n.setAttribute('aria-label',c.ru+' · '+elements[c.element])
   n.style.setProperty('--el',colors[c.element])
   img.src='art/'+c.id+'.webp'
   img.alt=''
@@ -66,11 +67,11 @@ function card(c){
     
     render()
   }
-  name.append(node('b','',c.ru),node('span','',c.name+' · '+c.element))
+  name.append(node('b','',c.ru),node('span','',c.name+' · '+elements[c.element]))
   const badge=node('span','rk')
   badge.append(icon(c.element))
   const hover=node('div','hv'),row=node('div','')
-  row.append(node('span','',roles[c.identity]),node('i','a',c.element))
+  row.append(node('span','',roles[c.identity]),node('i','a',elements[c.element]))
   hover.append(row)
   name.append(hover)
   ph.append(img,badge,fav,name)
@@ -88,7 +89,6 @@ function render(){
   el('emptyMsg').hidden=true
   if(section)return drawLibrary(q)
   const rows=characters.filter(c=>matches(c,filter)&&(c.name+' '+c.ru).toLowerCase().includes(q))
-  el('stats').textContent=rows.length+' из '+characters.length
   const title=node('div','ztitle')
   title.append(node('h2','','Персонажи'))
   title.append(node('small','',rows.length+' из '+characters.length))
@@ -96,12 +96,20 @@ function render(){
   for(const f of ['Все','Есть у меня','В плане','Избранное',...Object.keys(colors)]){
     const b=node('button','chip'+(f===filter?' on':''))
     b.setAttribute('aria-pressed',f===filter)
-    if(colors[f])b.append(icon(f))
-    b.append(node('span','chip-label',f),node('em','',characters.filter(c=>matches(c,f)).length))
+    const total=characters.filter(c=>matches(c,f)).length
+    if(colors[f]){
+      b.classList.add('spElement')
+      b.append(icon(f))
+      b.title=elements[f]+' · '+total
+      b.setAttribute('aria-label',elements[f])
+    }else b.append(node('span','chip-label',f),node('em','',total))
     b.onclick=()=>{filter=f;render()}
     el('filters').append(b)
   }
-  el('grid').replaceChildren(...rows.map(card))
+  const pinned=rows.filter(c=>favorites.has(c.id))
+  const rest=rows.filter(c=>!favorites.has(c.id))
+  const divider=pinned.length&&rest.length?[node('hr','spDivider')]:[]
+  el('grid').replaceChildren(...pinned.map(card),...divider,...rest.map(card))
   el('emptyMsg').hidden=!!rows.length
 }
 el('search').oninput=render
