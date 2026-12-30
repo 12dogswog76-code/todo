@@ -237,6 +237,6 @@ $('clear').onclick = очистить;
 // Панель помощника загружается отдельно от инициализации офлайн-пакетов.
 if (location.pathname.endsWith('/app.html')) {
   const assistantModule=document.createElement('script');
-  assistantModule.src='./assistant.js?v=8';
+  assistantModule.src='./assistant.js?v=9';
   document.head.appendChild(assistantModule);
 }

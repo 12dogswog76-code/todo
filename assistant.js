@@ -41,7 +41,7 @@ details{font-size:12px;color:#bfd5df}summary{cursor:pointer}pre{white-space:pre-
 <button id="close" aria-label="Свернуть">×</button></header>
 <nav><button>Чат</button><button>AlexTask</button><button>Файлы</button></nav>
 <section id="game" hidden><div class="row"><select id="title" aria-label="Игра"><option>Zenless</option><option>NTE</option><option>Endfield</option><option>Genshin</option></select>
-<select id="hero" aria-label="Персонаж"></select></div>
+</div><details id="manual"><summary>Указать персонажа вручную</summary><select id="hero" aria-label="Персонаж"></select></details>
 <div id="statControls" hidden><small id="statSource"></small><button id="compare">Сравнить с моими статами ZZZ</button></div><details><summary>Что из гайда увидит Gemma</summary><pre id="facts"></pre></details></section>
 <section id="files" hidden><input id="file" type="file" aria-label="Выбрать файл" accept=".txt,.md,.csv,.json,.css,.js,.ts,.html,.py,.xml,.sql,.yaml,.yml,.pdf">
 <small id="filename">Текст, код или PDF с текстовым слоем. До 4 МБ.</small>
@@ -68,7 +68,7 @@ root.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')show
 const states=Array.from({length:3},()=>({draft:'',log:[]}))
 let mode=0,busy=false,guide='',loadId=0,doc=null,fragment=null,fileId=0
 const status=s=>$('#status').textContent=s
-const start=['Спроси о чём угодно. Этот диалог хранится до перезагрузки страницы.','Выбери персонажа. Я покажу данные его гайда и отвечу по ним.','Файл открывается на устройстве. В Gemma отправятся только инструкция и выбранный текст.']
+const start=['Спроси о чём угодно. Этот диалог хранится до перезагрузки страницы.','Выбери игру и напиши вопрос. Например, «Сколько Рине нужно восстановления?» или «Какие сейчас промокоды?»','Файл открывается на устройстве. В Gemma отправятся только инструкция и выбранный текст.']
 function render(){
  const log=$('#log');log.replaceChildren()
  const rows=states[mode].log
@@ -90,10 +90,146 @@ function switchTo(i){
  if(i===1&&!guide&&!$('#box').hidden)loadGame()
 }
 all('nav button').forEach((b,i)=>b.onclick=()=>switchTo(i))
-const data=async path=>{const r=await fetch(path,{credentials:'omit',redirect:'error'});if(!r.ok)throw Error();return r.json()}
+const data=async path=>{const r=await fetch(path,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();return r.json()}
 const names=a=>(Array.isArray(a)?a:[]).slice(0,4).map(x=>typeof x==='string'?x:x?.n||x?.name).filter(Boolean)
 let selectedZZZ=null
-const labels={atk:'Атака',hp:'HP',def:'Защита',im:'Импульс',cr:'Шанс крита',cd:'Крит. урон',ap:'Знание аномалии',am:'Контроль аномалии',er:'Восст. энергии',pen:'Пробивание',dmg:'Бонус стихии'}
+let library=null
+const norm=s=>String(s||'').toLowerCase().replaceAll('ё','е').replace(/[^а-яa-z0-9]+/g,' ').trim()
+const roleNames={attack:'Нападение',support:'Поддержка',anomaly:'Аномалия',defense:'Оборона',stun:'Устрашение',rupture:'Разрушение'}
+function identify(text){
+ const words=' '+norm(text)+' '
+ const found=[]
+ for(const [index,row] of library.rows.entries()){
+  const name=norm(row.персонаж)
+  const aliases=[name,norm(library.info.get(row)?.en)]
+  if(name.endsWith('а'))for(const end of ['е','у','ы','и','ой'])aliases.push(name.slice(0,-1)+end)
+  if(row.agent===1431)aliases.push('ешенгуан','ешуньгуан','е шенгуан','е шуньгуан')
+  if(row.agent===1581)aliases.push('ремиела','ремиелы','ремиэлы','ремиэллы')
+  for(const a of aliases){
+   if(!a)continue
+   const at=words.indexOf(' '+a+' ')
+   if(at>=0)found.push({at,end:at+a.length,index,row})
+  }
+ }
+ return found.sort((a,b)=>a.at-b.at||b.end-a.end).filter((x,i,all)=>!all.slice(0,i).some(y=>y.end>=x.end||y.row===x.row))
+}
+function targets(row,keys=Object.keys(labels),extra=true){
+ const cur=currentStats(row),lines=[]
+ for(const k of keys){
+  const n=cur?.[k],goal=row.цели[k],unit=['cr','cd','dmg','penp'].includes(k)?'%':''
+  const range=[...new Set((Array.isArray(goal)?goal:[]).filter(Number.isFinite))]
+  const format=n=>Number(n.toFixed(2)).toLocaleString('ru-RU')
+  if(!range.length&&n==null&&keys.length>2)continue
+  let s=labels[k]+' — '
+  if(n!=null)s+='сейчас '+format(n)+unit+' · '
+  s+=range.length?'цель '+range.map(format).join('–')+unit:'в гайде нет числовой цели'
+  if(n!=null&&range.length&&n<range[0])s+=' · не хватает '+format(range[0]-n)+(unit?' п. п.':'')
+  lines.push(s)
+ }
+ if(extra&&keys.length<=2&&!keys.some(k=>row.цели[k])&&!keys.some(k=>cur?.[k]!=null)){
+  const other=Object.keys(labels).filter(k=>row.цели[k]&&!['hp','def'].includes(k))
+  if(other.length)lines.push('Ориентиры гайда',...targets(row,other,false))
+ }
+ return lines
+}
+function equipment(text,hits){
+ const sig=norm(text).search(/сигн|фирменн/)
+ const engines=Object.values(library.db.engines)
+ const weapon=engines.find(w=>w.ru&&(' '+norm(text)+' ').includes(' '+norm(w.ru)+' '))
+ if(sig<0&&!weapon)return
+ const owner=hits.find(x=>x.at>sig)||hits.at(-1)
+ const w=weapon||engines.find(w=>w.id===library.info.get(owner?.row||selectedZZZ)?.weapon)
+ if(!w)return 'Не нашёл подтверждённый амплификатор. Уточни имя агента или название оружия.'
+ const target=hits.find(x=>weapon||x.row!==owner?.row)?.row||(/подойд|постав|дать|носить/.test(text)?selectedZZZ:null)||owner?.row||selectedZZZ
+ const role=roleNames[w.prof]||w.prof
+ if(!target)return w.ru+' · '+role+'. Для какого агента проверить совместимость?'
+ const agent=library.info.get(target)
+ const own=agent.weapon===w.id
+ const group=roleNames[agent.prof]||agent.prof
+ const line=w.ru+' · '+role+'\n'+target.персонаж+' · '+group+'\n'
+ if(!w.prof||!agent.prof)return line+'Не хватает данных о специальности.'
+ if(w.prof!==agent.prof)return line+'Специальности различаются. Базовые характеристики останутся, но пассивный эффект амплификатора не активируется.'
+ return line+(own?'Это сигнатурный амплификатор агента. ':'')+'Специальности совпадают. Пассивный эффект доступен при выполнении его условий.'
+}
+async function liveAnswer(text){
+ const game=library?.game
+ if(game!==0&&game!==1)return
+ const codes=/промо.?код|промик|(?:^| )код(?:ы|ов|а|ик)?(?: |$)/.test(norm(text))
+ const events=/событи|ивент|эндгейм/.test(text)
+ const banners=/баннер/.test(text)
+ const mats=/материал|фарм|ресурс.*прокач/.test(text)
+ if(!codes&&!events&&!banners&&!(game===0&&mats))return
+ if(/где (?:открыть|ввести|вводить)|как (?:открыть|ввести|активир)/.test(text))return
+ const api='https://api.alextask.ru/api/'+(game===0?'zzz/':'nte/')
+ const now=Date.now(),day=new Date(now).toISOString().slice(0,10)
+ const active=x=>(!x.from||x.from<=day)&&(!x.to||x.to>=day)
+ if(banners&&!codes&&!events){
+  const b=library.build?.banners
+  const lines=(b?.list||b||[]).filter(x=>x.from&&x.to&&active(x)).map(x=>(library.byId.get(x.id)?.персонаж||x.name)+' · до '+x.to)
+  return lines.length?'Баннеры на '+day+'\n'+[...new Set(lines)].join('\n'):'В загруженном расписании нет баннеров с подтверждёнными датами на '+day+'.'
+ }
+ if(mats&&!codes&&!events&&!selectedZZZ)return 'Назови агента, для которого нужны материалы.'
+ const path=codes?api+'codes':events?(game?'https://api.alextask.ru/api/nte/events':'zzz-events.json'):'zzz-mats.json'
+ lock(true);status('Проверяю данные игры…')
+ try{
+  const r=await fetch(path,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7500)})
+  if(!r.ok)throw Error()
+  const d=await r.json()
+  if(codes){
+   const lines=d.list.filter(x=>x.code&&!/expired|истёк/i.test(x.note||'')).map(x=>[x.code,x.rew,x.note].filter(Boolean).join(' · '))
+   return lines.length?'Промокоды · '+(d.updated||day)+'\n'+lines.join('\n'):'Источник не вернул промокодов.'
+  }
+  if(events){
+   const lines=(d.events||d.list).filter(x=>game?x.from&&x.to&&active(x):x.start*1000<=now&&now<x.end*1000).filter(x=>!/эндгейм/.test(text)||x.kind==='Эндгейм').map(x=>(x.n||x.name)+' · до '+(x.to||new Date(x.end*1000).toLocaleDateString('ru-RU')))
+   return lines.length?'События на '+day+'\n'+lines.join('\n'):'В загруженном расписании нет подходящих событий на '+day+'.'
+  }
+  const names=(d.a[selectedZZZ.agent]||[]).map(id=>d.items[id]).filter(Boolean)
+  return selectedZZZ.персонаж+' · '+(names.length?'материалы прокачки\n'+names.join('\n'):'список материалов пока недоступен.')
+ }catch{return 'Не удалось получить свежие данные. Проверь подключение и повтори запрос.'}
+ finally{lock(false)}
+}
+async function gameAnswer(q){
+ if(!library||library.game>1)return
+ const text=q.toLowerCase().replaceAll('ё','е')
+ const hits=identify(text)
+ if(!library.game&&/сигн(?:а|у|ы|ой|атур)|амплификатор|оружи|подойд/.test(text)&&!/сигнал/.test(text)){
+  const reply=equipment(text,hits)
+  if(reply){
+   const recipient=hits.find(x=>reply.includes('\n'+x.row.персонаж+' · '))
+   if(recipient){$('#hero').selectedIndex=recipient.index+1;$('#hero').onchange()}
+   return reply
+  }
+ }
+ if(hits.length>1)return 'Уточни, кого разобрать: '+hits.map(x=>x.row.персонаж).join(', ')+'.'
+ if(hits.length){
+  const hero=$('#hero')
+  if(hero.selectedIndex!==hits[0].index+1){hero.selectedIndex=hits[0].index+1;hero.onchange()}
+ }
+ const info=await liveAnswer(text)
+ if(info)return info
+ const row=selectedZZZ
+ if(!row){
+  if(!library.game&&/стат|крита|восстан|гайд|сборк|прокач/.test(text))return 'Назови агента в вопросе. Дальше можно спрашивать про него без имени.'
+  return
+ }
+ if(/прокач|навык|скилл/.test(text)&&Array.isArray(row.навыки)){
+  const tr={'Chain Attack':'Цепочка атак','Special Attack':'Особая атака','Basic Attack':'Базовая атака','Assist':'Помощь','Dodge':'Уклонение'}
+  return row.персонаж+' · приоритет навыков по гайду\n'+row.навыки.map((x,i)=>(i+1)+'. '+(tr[x]||x)).join('\n')
+ }
+ if(/команд|отряд|пачк/.test(text)){
+  const teams=library.build.agents[row.agent]?.teams||{}
+  const lines=Object.values(teams).flat().filter(x=>x?.ids?.every(id=>library.byId.has(id))).map(x=>x.ids.map(id=>library.byId.get(id).персонаж).join(' · '))
+  if(lines.length)return 'Примеры отрядов из гайда\n'+[...new Set(lines)].slice(0,4).join('\n')
+ }
+ const keys=/восстан|реген|energy regen/.test(text)?['er']:/знани.*аномал/.test(text)?['ap']:/контрол.*аномал/.test(text)?['am']:/шанс|вероятност/.test(text)?['cr']:/крит.*урон|крит.*дамаг/.test(text)?['cd']:/крит/.test(text)?['cr','cd']:/пробив/.test(text)?['penp']:/атак/.test(text)?['atk']:/импульс/.test(text)?['im']:/защит/.test(text)?['def']:/здоров|хп/.test(text)?['hp']:null
+ if(keys&&(/восстан|реген|по гайду|сколько|какой|какая|покажи|надо|нужно|крит/.test(text)||text.length<22)){
+  const lines=targets(row,keys)
+  if(/не хватает|еще нужно|добрат/.test(text)&&currentStats(row))return compareStats(row)
+  return [row.персонаж,...lines].join('\n')
+ }
+}
+
+const labels={atk:'Атака',hp:'HP',def:'Защита',im:'Импульс',cr:'Шанс крита',cd:'Крит. урон',ap:'Знание аномалии',am:'Контроль аномалии',er:'Восст. энергии',penp:'Процент пробивания',pen:'Пробивание',dmg:'Бонус стихии'}
 function currentStats(row){
  // Same recovery rule as ZZZ. Never mix a missing agent into a non-empty profile.
  const read=key=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
@@ -120,12 +256,15 @@ addEventListener('storage',e=>{if(!e.key||e.key.startsWith('alexey_zzz_v1'))refr
 addEventListener('pageshow',refreshStats)
 function compareStats(row){
  const cur=currentStats(row)
- if(!cur)return row.персонаж+' — на этом устройстве нет сохранённых характеристик. Открой Zenless, импортируй агента или заполни его статы и повтори сравнение.'
+ if(!cur)return [row.персонаж+' — нет сохранённых характеристик. Ориентиры гайда',...targets(row)].join('\n')
  const fmt=n=>Number(n.toFixed(2)).toLocaleString('ru-RU')
  const gaps=[],ok=[],missing=[]
  for(const [k,name] of Object.entries(labels)){
   const range=row.цели[k]
-  if(!Array.isArray(range)||!Number.isFinite(range[0]))continue
+  if(!Array.isArray(range)||!Number.isFinite(range[0])){
+   if(k==='er'&&Number.isFinite(cur[k]))ok.push(name+' — сейчас '+fmt(cur[k])+' · цель в гайде не указана')
+   continue
+  }
   const lo=range[0],hi=Number.isFinite(range[1])?range[1]:lo
   const v=cur[k],pct=['cr','cd','dmg'].includes(k)
   if(!Number.isFinite(v)){missing.push(name);continue}
@@ -135,7 +274,7 @@ function compareStats(row){
   else ok.push(text+(hi>v?' · до верхней границы '+fmt(hi-v)+delta:''))
  }
  if(!gaps.length&&!ok.length)return row.персонаж+' — нет сопоставимых значений в гайде и карточке. Проверь сохранённые статы в Zenless.'
- return [row.персонаж+' · сейчас / цель гайда',...gaps,...(ok.length?['Минимум достигнут',...ok]:[]),...(missing.length?['Нет данных: '+missing.join(', ')]:[])].join('\n')
+ return [row.персонаж+' · сейчас / цель гайда',...gaps,...(ok.length?['Другие показатели',...ok]:[]),...(missing.length?['Нет данных: '+missing.join(', ')]:[])].join('\n')
 }
 function answerStats(q){
  refreshStats()
@@ -165,7 +304,7 @@ const help=[
  [/офлайн|без сети/i,'В обычном приложении дождись статуса готовности офлайн-копии на главной. Без сети доступны сохранённые данные. Для чата Gemma нужен интернет.']
 ]
 function zenlessAnswer(q){
- if(!selectedZZZ)return
+ if(library?.game!==0)return
  const text=q.toLowerCase().replaceAll('ё','е')
  if(/(?:сколько|остаток|остал|баланс|покажи|какой|мои|у меня)/.test(text)&&/гарант|до s\b|до эс|полихром|крутк|шифрокоп/.test(text)){
   let wallet
@@ -184,20 +323,7 @@ function zenlessAnswer(q){
   return rows.length?['Zenless · сохранено на устройстве',...rows,'Свежесть данных можно проверить в «Крутках».'].join('\n'):'Открой Zenless → Крутки и загрузи историю для выбранного UID. Локальных счётчиков пока нет.'
  }
  if(!/гайд|крит|стат|характеристик|атак|импульс|защит|сборк|билд|дис[кч]|хват|добра|прокач/.test(text))return
- const hero=$('#hero')
- const norm=s=>' '+s.toLowerCase().replaceAll('ё','е').replace(/[^а-яa-z0-9]+/g,' ').trim()+' '
- const hits=[...hero.options].filter(o=>norm(text).includes(norm(o.text)))
- const names=hits.filter(o=>!hits.some(other=>other!==o&&norm(other.text).includes(norm(o.text))))
- if(names.length>1)return 'Укажи одного агента для сравнения с его гайдом.'
- if(names.length===1&&names[0].index!==hero.selectedIndex){hero.selectedIndex=names[0].index;hero.onchange()}
- if(/мои|у меня|хват|добра|разниц|мне|сейчас|сравни/.test(text))return
- if(/по гайду|из гайда|по сборке|целев|сколько нужно|сколько надо|рекоменду/.test(text)){
-  const stat=/шанс|крит.*вероят/.test(text)?'cr':/крит.*урон|крит.*дамаг/.test(text)?'cd':/атак/.test(text)?'atk':/импульс/.test(text)?'im':/защит/.test(text)?'def':/здоров|хп/.test(text)?'hp':null
-  if(!stat)return
-  const range=selectedZZZ.цели[stat]
-  const values=Array.isArray(range)?[...new Set(range.filter(Number.isFinite))]:[]
-  return selectedZZZ.персонаж+' · '+labels[stat]+' по гайду — '+(values.length?values.join('–')+(['cr','cd'].includes(stat)?'%':''):'нет подтверждённой цели')
- }
+
 }
 function localHelp(q){
  if(!/где|как |куда|открыть|включить|покажи|найти|перейти|выключить|что умеешь/i.test(q))return
@@ -205,24 +331,30 @@ function localHelp(q){
  return help.find(([rx])=>rx.test(q))?.[1]
 }
 async function loadGame(){
- selectedZZZ=null;refreshStats()
+ library=null;states[1].log=[];selectedZZZ=null;refreshStats()
 
  const id=++loadId,game=$('#title').selectedIndex,hero=$('#hero')
  guide='';hero.replaceChildren();$('#facts').textContent='Загрузка…';render()
  try{
  const paths=[['zzz-db.json','zzz-guide.json'],['nte/nte-db.json','nte/nte-guide.json'],['ef/data/ef-db.json'],['gen/db.json']][game]
  const [db,build]=await Promise.all(paths.map(data));if(id!==loadId)return
+ const info=new Map()
  const rows=Object.values(db.agents||db.персонажи).map(x=>{
  const name=x.ru||x.имяРу||x.name||x.en
  const b=build?.agents[game===0?x.id:x.slug]||x.builds?.[0]||x
- return {agent:game===0?x.id:null,персонаж:name,цели:b.goals||{},оружие:names(b.engines||b.arcs||b.weapons||b.лучшееОружие),комплекты:names(b.set4||b.carts||b.artifacts||b.лучшиеНаборы),позиции:[b.disk4,b.disk5,b.disk6].filter(Boolean),
+ const row={agent:game===0?x.id:null,персонаж:name,цели:b.goals||{},оружие:names(b.engines||b.arcs||b.weapons||b.лучшееОружие),комплекты:names(b.set4||b.carts||b.artifacts||b.лучшиеНаборы),позиции:[b.disk4,b.disk5,b.disk6].filter(Boolean),
  ...(game<2?{стихия:x.element||x.el,роль:x.prof||x.role,фракция:b.faction,приоритет:b.substats||b.subs,навыки:b.skills,команды:b.teams?.slice?.(0,2),примечания:b.goalNotes}:{})}
+ info.set(row,x);return row
  }).filter(x=>x.персонаж).sort((a,b)=>a.персонаж.localeCompare(b.персонаж,'ru'))
+ library={game,rows,info,db,build,byId:new Map(rows.map(r=>[r.agent,r]))}
+ $('#manual').open=game>1
+ if(game<2)hero.add(new Option('Из вопроса'))
  for(let x of rows)hero.add(new Option(x.персонаж))
  hero.onchange=()=>{
- states[1].log=[]
- selectedZZZ=game===0?rows[hero.selectedIndex]:null;refreshStats()
- guide=$('#title').value+' · '+guideText(rows[hero.selectedIndex])+'\ncr — шанс критического попадания в %, cd — критический урон в %, atk — атака, hp — здоровье, def — защита. Пара чисел означает границы диапазона.'
+ const active=rows[hero.selectedIndex-(game<2?1:0)]
+ selectedZZZ=game===0?active:null;refreshStats()
+ if(!active){guide=$('#title').value+' · Персонаж не указан. Для персонального вопроса уточни имя.';$('#facts').textContent=guide;render();return}
+ guide=$('#title').value+' · '+guideText(active)+'\ncr — шанс критического попадания в %, cd — критический урон в %, atk — атака, hp — здоровье, def — защита. Пара чисел означает границы диапазона.'
  $('#facts').textContent=guide;render()
  }
  if(!rows.length)throw Error()
@@ -289,11 +421,27 @@ function positionedPages(raw,streams,lines){
    }
    return i===source.length?'':'!'
   })
-  const rest=ops.replace(/([\d.]{1,10})\s+([\d.]{1,10})\s+(?:m\s+)?([\d.]{1,10})\s+([\d.]{1,10})\s+(re|l)\s+S\b/g,(whole,a,b,c,d,op)=>{
-   if(![a,b,c,d].every(v=>+v>=0&&+v<=1200)||rules.length>=2000||/\sm\s/.test(whole)!==(op==='l'))return '!'
-   rules.push([+a,+b,+c,+d,op]);return ''
-  })
-  if(rest.trim()||!items.length)return
+  // Поддерживаем и общую обводку нескольких ячеек одним S.
+  const path=ops.trim().split(/\s+/).filter(Boolean)
+  let point=null,pending=false,weight=1
+  const args=[]
+  for(const token of path){
+   if(/^-?\d{1,5}(?:\.\d{1,6})?$/.test(token)){
+    if(args.length>=4||Math.abs(+token)>1200)return
+    args.push(+token);continue
+   }
+   if(token==='w'&&args.length===1&&args[0]>0&&args[0]<=12&&!pending)weight=args[0]
+   else if(token==='m'&&args.length===2)point=args.slice()
+   else if(token==='l'&&args.length===2&&point){
+    rules.push([...point,...args,'l',weight]);point=args.slice();pending=true
+   }else if(token==='re'&&args.length===4){
+    rules.push([...args,'re',weight]);point=null;pending=true
+   }else if(token==='S'&&!args.length&&pending){pending=false;point=null}
+   else return
+   if(rules.length>2000)return
+   args.length=0
+  }
+  if(pending||point||args.length||!items.length)return
   pages.push({w,h,items,rules})
  }
  if(index===lines.length&&lines.every(Boolean))return pages
@@ -482,7 +630,8 @@ $('#pdf').onclick=()=>{
   canvas.width=Math.ceil(2*w);canvas.height=Math.ceil(2*h)
   ctx.scale(canvas.width/w,canvas.height/h)
   ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.fillStyle=positioned?'black':'#132031'
-  for(const [x,y,a,b,op] of rules){
+  for(const [x,y,a,b,op,weight] of rules){
+   ctx.lineWidth=weight
    if(op==='re')ctx.strokeRect(x,h-y-b,a,b)
    else {ctx.beginPath();ctx.moveTo(x,h-y);ctx.lineTo(a,h-b);ctx.stroke()}
   }
@@ -508,6 +657,7 @@ $('#pdf').onclick=()=>{
  status(positioned?'Позиции строк и размер страниц сохранены. Проверь шрифты.':'Новая копия сформирована с текстовым слоем и новой разбивкой страниц.')
 }
 $('#clear').onclick=()=>{
+ if(mode===1&&library?.game<2){$('#hero').selectedIndex=0;$('#hero').onchange()}
  states[mode]={log:[],draft:''};$('#ask').value='';status('')
  if(mode===2){resetFile();$('#file').value=''}
  render()
@@ -529,7 +679,7 @@ async function send(){
  const ask=$('#ask'),q=ask.value.trim()
  if(!q||$('#send').disabled||busy)return
  const st=states[mode]
- const hint=mode===1&&(zenlessAnswer(q)||localHelp(q))
+ const hint=mode===1&&(await gameAnswer(q)||zenlessAnswer(q)||localHelp(q))
  if(hint){
   ask.value='';st.draft=''
   st.log.push({role:'user',content:q,local:true},{role:'assistant',content:hint,local:true})
@@ -549,7 +699,7 @@ async function send(){
   messages.unshift(...pair)
  }
  lock(true);status('Gemma отвечает…')
- const control=new AbortController(),timer=setTimeout(()=>control.abort(),55000)
+ const control=new AbortController(),timer=setTimeout(()=>control.abort(),25000)
  try{
  const r=await fetch('https://api.alextask.ru/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:control.signal,body:JSON.stringify({messages})})
  const v=await r.json()
@@ -558,7 +708,7 @@ async function send(){
  if(mode===2){fragment.done=true;$('#result').value=v.content;status('Проверь текст перед сохранением. Ответ модели может быть неполным.')}
  else{st.log.push({role:'user',content:q},{role:'assistant',content:v.content});status('')}
  st.draft='';ask.value=''
- }catch{status('Нет ответа сервера. Текст остался в поле.')}
+ }catch{status(control.signal.aborted?'Сервер не ответил за 25 секунд. Запрос сохранён.':'Нет ответа сервера. Текст остался в поле.')}
  finally{clearTimeout(timer);lock(false);render();if(!$('#box').hidden)ask.focus({preventScroll:true})}
 }
 $('#send').onclick=send

@@ -57,7 +57,8 @@ const icons=[
  function sizeDesktop(){
   if(!desktop?.isConnected)return
   const factor=desktop.getBoundingClientRect().width/desktop.offsetWidth||1
-  const room=Math.min(innerWidth*.94/factor,1880)
+  const frame=game==='nte'&&select('body > .wrap:has(#body)')
+  const room=frame?(frame.clientWidth-parseFloat(getComputedStyle(frame).paddingLeft)-parseFloat(getComputedStyle(frame).paddingRight)):Math.min(innerWidth*.94/factor,1880)
   desktop.style.width=room+'px'
   desktop.style.marginLeft=(desktop.parentElement.clientWidth-room)/2+'px'
   desktop.style.setProperty('--bar-font',Math.max(11,Math.min(15,room/127))+'px')
@@ -75,6 +76,7 @@ const icons=[
     const before=desktop.scrollLeft;desktop.scrollLeft+=e.deltaY;if(before!==desktop.scrollLeft)e.preventDefault()
    },{passive:false});
   }
+  if(desktop.previousElementSibling!==head)head.after(desktop);
   const items=state.items.slice();
   if(game==='zzz')items.sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));
   const signature=JSON.stringify(items);
