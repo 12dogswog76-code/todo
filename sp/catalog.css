@@ -72,3 +72,16 @@ body:has(#profile[open]){overflow:hidden}
 }
 .spBack{color:var(--acc);text-decoration:none;font-weight:650;font-size:14px;padding:10px}
 @media(max-width:860px){.spBack{display:none}#search{width:45%}.top.ax-compact #weatherBtn{flex:0 0 34px}}
+.spNote{grid-column:1/-1;color:var(--tx2);font-size:14px;line-height:1.55;padding:6px 0}
+.spSource,.dates{color:var(--acc)}
+.schedule .state{display:block;color:var(--tx2);margin-bottom:5px}
+.schedule p,.coupon p{font-size:14px;line-height:1.5;color:#d4e2eb;margin-top:8px}
+.dates{font-size:13px;font-variant-numeric:tabular-nums}
+.schedule .member{max-width:108px;margin-top:12px}
+.coupon p{display:flex;justify-content:space-between;gap:12px}
+.coupon b{color:var(--acc);white-space:nowrap}
+.coupon h3{letter-spacing:.06em;font-size:19px}
+.coupon.used .names button:last-child{color:var(--acc)}
+.coupon.used h3{color:var(--tx2)}
+#personal .chip,.names .chip{min-height:34px}
+@media(max-width:860px){#axGameBar button{white-space:nowrap}}

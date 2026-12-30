@@ -2,7 +2,16 @@
 const el=id=>document.getElementById(id)
 const colors={Ignis:'#fa6656',Glacies:'#73d6fa',Fulmen:'#b7a0ff',Gravitas:'#c88fe0',Radiatio:'#f7bb54',Alba:'#e8e4ba',Ferrugo:'#db9466'}
 const roles={Hero:'Герой',Guardian:'Страж',Outlaw:'Изгой',Witness:'Свидетель',Victim:'Жертва',Saviour:'Спаситель'}
-const key='alextask.silver-palace.fav.v1'
+function readSet(suffix){
+  try{return new Set(JSON.parse(localStorage.getItem('alextask.silver-palace.'+suffix+'.v1')||'[]'))}catch{return new Set()}
+}
+const marked=readSet('codes'),owned=readSet('owned'),planned=readSet('plan'),favorites=readSet('fav')
+function toggleSet(set,id,suffix){
+  if(set.has(id))set.delete(id)
+  else set.add(id)
+  try{localStorage.setItem('alextask.silver-palace.'+suffix+'.v1',JSON.stringify([...set]))}
+  catch{el('storageWarning').hidden=false}
+}
 function icon(element){
   const i=node('img','element')
   i.src='art/'+element.toLowerCase()+(['Alba','Ferrugo'].includes(element)?'.svg':'.png')
@@ -10,8 +19,8 @@ function icon(element){
   i.title=element
   return i
 }
-let favorites=new Set(), filter='Все'
-try{favorites=new Set(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
+let filter='Все'
+
 function node(tag,cls,text){
   const n=document.createElement(tag)
   n.className=cls
@@ -26,6 +35,15 @@ function openProfile(c){
   el('identity').textContent='Роль — '+roles[c.identity]+' ('+c.identity+')'
   el('rating').textContent='Рейтинг Silver Palace Build — '+c.tier
   el('guide').href=c.source
+  const controls=el('personal')
+  controls.replaceChildren()
+  for(const [set,suffix,text] of [[owned,'owned','Есть у меня'],[planned,'plan','В плане'],[favorites,'fav','Избранное']]){
+    const b=node('button','chip',text)
+    const update=()=>{b.classList.toggle('on',set.has(c.id));b.setAttribute('aria-pressed',set.has(c.id))}
+    b.onclick=()=>{toggleSet(set,c.id,suffix);update();render()}
+    update()
+    controls.append(b)
+  }
   drawGuide(c)
   if(!el('profile').open)el('profile').showModal()
   el('profile').scrollTop=0
@@ -43,9 +61,9 @@ function card(c){
   fav.setAttribute('aria-pressed',favorites.has(c.id))
   fav.onclick=e=>{
     e.stopPropagation()
-    if(favorites.has(c.id))favorites.delete(c.id)
-    else favorites.add(c.id)
-    try{localStorage.setItem(key,JSON.stringify([...favorites]))}catch{}
+    toggleSet(favorites,c.id,'fav')
+    
+    
     render()
   }
   name.append(node('b','',c.ru),node('span','',c.name+' · '+c.element))
@@ -61,7 +79,7 @@ function card(c){
   n.onkeydown=e=>{if(e.target===n&&['Enter',' '].includes(e.key)){e.preventDefault();openProfile(c)}}
   return n
 }
-function matches(c,f){return f==='Все'||(f==='Избранное'?favorites.has(c.id):c.element===f)}
+function matches(c,f){const set=({'Избранное':favorites,'Есть у меня':owned,'В плане':planned})[f];return f==='Все'||(set?set.has(c.id):c.element===f)}
 function render(){
   const q=el('search').value.toLowerCase().trim()
   el('library').replaceChildren()
@@ -75,7 +93,7 @@ function render(){
   title.append(node('h2','','Персонажи'))
   title.append(node('small','',rows.length+' из '+characters.length))
   el('filters').replaceChildren(title)
-  for(const f of ['Все','Избранное',...Object.keys(colors)]){
+  for(const f of ['Все','Есть у меня','В плане','Избранное',...Object.keys(colors)]){
     const b=node('button','chip'+(f===filter?' on':''))
     b.setAttribute('aria-pressed',f===filter)
     if(colors[f])b.append(icon(f))

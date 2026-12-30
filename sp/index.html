@@ -17,6 +17,7 @@
     <input type="search" id="search" placeholder="Найти персонажа" aria-label="Поиск по русскому или английскому имени">
   </div>
   <div class="fil" id="filters"></div>
+  <p id="storageWarning" role="status" hidden>Не удалось сохранить отметку. Она останется только до перезагрузки.</p>
   <div class="grid" id="grid"></div>
   <div id="library"></div>
   <div class="empty" id="emptyMsg" hidden>Под эти фильтры никто не подходит</div>
@@ -26,11 +27,14 @@
   <form method="dialog"><button class="chip" aria-label="Закрыть">×</button></form>
   <div class="profileLayout"><div class="artBox"><img id="portrait" alt="">
   <div class="details"><h2 id="name"></h2><p id="subtitle"></p><p id="identity"></p><p id="rating"></p>
+    <div id="personal" class="names"></div>
     <a class="chip on" id="guide" target="_blank" rel="noopener noreferrer">Открыть гайд</a>
   </div></div><div id="guideBody"></div></div>
 </dialog>
 <script src="characters.js"></script>
 <script src="builds.js"></script>
+<script src="codes.js"></script>
+<script src="schedule.js"></script>
 <script src="../game-bar.js"></script>
 <script src="../home.js"></script>
 <script src="library.js"></script>
