@@ -50,8 +50,8 @@ function openProfile(c){
   const sources=el('spSources')
   sources.replaceChildren(...[['build','Silver Palace Build'],['kit','Навыки'],['materials','Материалы']].map(([page,title])=>reference('characters/'+c.id+'/'+page,title)))
   const rosterLink=node('a','','Prydwen')
-  rosterLink.href='https://www.prydwen.gg/silver-palace/characters'
-  rosterLink.title='Список персонажей на Prydwen'
+  rosterLink.href='https://www.prydwen.gg/silver-palace/characters/'+({'chief-inspector-lorin':'lorin',cinderella:'ashley'}[c.id]||c.id)
+  rosterLink.title=c.ru+' · гайд Prydwen'
   rosterLink.target='_blank'
   rosterLink.rel='noopener noreferrer'
   sources.append(rosterLink)

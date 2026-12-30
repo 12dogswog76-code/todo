@@ -125,10 +125,33 @@ function block(title){
   box.append(node('h3','',title))
   return box
 }
+function prydwenBuild(c){
+  const rec=spRef.prydwen[c.id]
+  if(!rec)return node('p','spHint','Prydwen пока не опубликовал сборку для этого персонажа.')
+  const changed=Object.keys(categories).filter((k,i)=>builds[c.id][k][0][0]!==rec.items[i])
+  const description=changed.length?'Отличия · '+changed.map(k=>({motives:'мотив',implements:'комплект',epiphany:'озарение'}[k])).join(', '):'Экипировка совпадает'
+  const box=fold('Prydwen · '+description)
+  box.classList.add('spPryd')
+  for(const [i,k] of Object.keys(categories).entries()){
+    const item=Object.values(builds).flatMap(b=>b[k]).find(x=>x[0]===rec.items[i])
+    box.append(gearLine(item,changed.includes(k)?'Другой вариант':categories[k]))
+  }
+  for(const [key,value] of [['Катализаторы',rec.catalyst],['Характеристики',rec.stats],['Навыки',rec.skills]]){
+    const text=node('p','spEffect',value)
+    if(key==='Катализаторы')text.title=rec.original
+    box.append(node('b','spPrydTitle',key),text)
+  }
+  if(rec.team.length){
+    const group=node('div','spPrydTeam')
+    group.append(...rec.team.map(id=>face(roster.get(id))))
+    box.append(node('b','spPrydTitle','Отряд'),group)
+  }else box.append(node('p','spHint','Prydwen пока не указал отряд.'))
+  return box
+}
 function drawGuide(c){
   const data=builds[c.id],body=el('guideBody')
   body.replaceChildren()
-  const top=block('Рекомендуемая сборка')
+  const top=block('Сборка · Silver Palace Build')
   for(const k in categories){
     top.append(gearLine(data[k][0],categories[k]))
   }
@@ -141,7 +164,7 @@ function drawGuide(c){
     costs=next
   })
   const [stats,skills,copies]=kitPanels(c)
-  const overview=[top]
+  const overview=[top,prydwenBuild(c)]
   const gear=[]
   const tabs=el('spTabs')
   tabs.replaceChildren()

@@ -246,6 +246,12 @@ function silverAnswer(text){
  if(!row)return 'Назови персонажа или выбери его вручную. Могу показать сборку, статы, прокачку, отряды, события, баннеры и коды.'
  const c=library.info.get(row),h=db.reference.heroes[c.id]
  const prefix=c.ru+' · '
+ if(/prydwen|прайдвен|придвен|катализатор/.test(text)){
+  const pr=db.reference.prydwen?.[c.id]
+  if(!pr)return prefix+'сборки Prydwen пока нет.'
+  const team=pr.team.map(id=>db.characters.find(x=>x.id===id).ru)
+  return prefix+'Prydwen\n'+pr.items.map(it=>db.reference.gear[it].ru).join(' · ')+'\nКатализаторы · '+pr.catalyst+'\n'+pr.stats+'\n'+pr.skills+'\n'+(team.length?team.join(' + '):'Отряд пока не указан.')
+ }
  if(/отряд|пачк|команд/.test(text))return prefix+row.отряды.join('\n')
  if(/протогомункул|эмбрион|материал|фарм/.test(text)){
   const weekly=db.materials.costs[c.id]['skill-materials']['embryo-in-a-bottle']
