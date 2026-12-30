@@ -15,26 +15,35 @@
 <main class="wrap">
   <div class="top">
     <a class="dz-back" href="../app.html" aria-label="К разделам">← Разделы</a>
-    <div class="logo"><button class="logo-btn" id="homeBtn" aria-label="Silver Palace · К персонажам"><span class="mark"><img src="art/logo.svg" alt=""></span></button><span class="ver" id="ver">v5</span></div>
+    <div class="logo"><button class="logo-btn" id="homeBtn" aria-label="Silver Palace · К персонажам"><span class="mark"><img src="art/logo.svg" alt=""></span></button><span class="ver" id="ver">v6</span></div>
     <input hidden type="search" id="search" aria-label="Поиск">
   </div>
   <div class="fil" id="filters"></div>
   <p id="storageWarning" role="status" hidden>Не удалось сохранить отметку. Она останется только до перезагрузки.</p>
+  <details id="collection" hidden><summary>Отметить своих персонажей</summary><div class="names"></div></details>
   <div class="grid" id="grid"></div>
   <div id="library"></div>
   <div class="empty" id="emptyMsg" hidden>Под эти фильтры никто не подходит</div>
   <footer id="foot">Имена и названия в рабочем переводе. Рейтинг и портреты из <a href="https://www.silverpalacebuild.com/characters">Silver Palace Build</a>. Состав сверен с <a href="https://www.prydwen.gg/silver-palace/characters">Prydwen</a>.</footer>
 </main>
 <dialog id="profile" aria-labelledby="name">
-  <div class="profileLayout">
+  <div id="sheet">
+  <div class="profileLayout hero">
     <div class="artBox"><img id="portrait" alt="">
       <div class="details"><div id="subtitle"></div><h2 id="name"></h2><p id="identity"></p></div>
     </div>
     <div class="spRight">
-      <div class="spHead"><div id="personal" class="names"></div><form method="dialog"><button class="chip" autofocus aria-label="Закрыть">×</button></form></div>
-      <nav id="spTabs" aria-label="Карточка персонажа"></nav>
+      <div class="spHead hhead">
+        <nav class="hseg" id="spTabs" aria-label="Карточка персонажа"></nav>
+        <button id="spStar" type="button" aria-label="Избранное" aria-pressed="false">☆</button>
+      </div>
       <div id="guideBody"></div>
     </div>
+  </div>
+  <form class="foot2" method="dialog">
+    <div id="spSources" role="group" aria-label="Источники"></div>
+    <button class="pri" autofocus>Закрыть</button>
+  </form>
   </div>
 </dialog>
 <script src="characters.js"></script>

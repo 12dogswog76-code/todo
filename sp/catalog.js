@@ -32,19 +32,27 @@ function openProfile(c){
   const focus={alf:76,bentham:34,'captain-kaboom':72,cordelia:39,gratia:44,'chief-inspector-lorin':66,morgane:42,skink:40}
   el('portrait').style.setProperty('--focus',(focus[c.id]??50)+'%')
   el('portrait').src='art/'+c.id+'.webp'
-  el('profile').style.setProperty('--el',colors[c.element]+'75')
+  el('profile').style.setProperty('--el',colors[c.element])
   el('name').textContent=c.ru
   el('subtitle').replaceChildren(icon(c.element),node('b','',spRef.heroes[c.id].stars+'★'),node('span','','Тир '+c.tier))
   el('identity').textContent=elements[c.element]+' · '+roles[c.identity]
-  const controls=el('personal')
-  controls.replaceChildren()
-  for(const [set,suffix,text] of [[owned,'owned','Есть у меня'],[planned,'plan','В плане'],[favorites,'fav','Избранное']]){
-    const b=node('button','chip',text)
-    const update=()=>{b.classList.toggle('on',set.has(c.id));b.setAttribute('aria-pressed',set.has(c.id))}
-    b.onclick=()=>{toggleSet(set,c.id,suffix);update();render()}
-    update()
-    controls.append(b)
+  const star=el('spStar')
+  const syncStar=()=>{
+    const active=favorites.has(c.id)
+    star.setAttribute('aria-pressed',active)
+    star.title=active?'Убрать из избранного':'Добавить в избранное'
+    star.textContent=active?'★':'☆'
   }
+  star.onclick=()=>{toggleSet(favorites,c.id,'fav');syncStar();render()}
+  syncStar()
+  const sources=el('spSources')
+  sources.replaceChildren(...[['build','Silver Palace Build'],['kit','Навыки'],['materials','Материалы']].map(([page,title])=>reference('characters/'+c.id+'/'+page,title)))
+  const rosterLink=node('a','','Prydwen')
+  rosterLink.href='https://www.prydwen.gg/silver-palace/characters'
+  rosterLink.title='Список персонажей на Prydwen'
+  rosterLink.target='_blank'
+  rosterLink.rel='noopener noreferrer'
+  sources.append(rosterLink)
   drawGuide(c)
   if(!el('profile').open)el('profile').showModal()
   el('profile').scrollTop=0
@@ -87,6 +95,17 @@ function render(){
   el('grid').replaceChildren()
   el('filters').replaceChildren()
   el('emptyMsg').hidden=true
+  const picker=el('collection')
+  picker.hidden=!!section||filter!=='Есть у меня'
+  if(!picker.hidden){
+    const choices=picker.querySelector('.names')
+    choices.replaceChildren(...characters.map(c=>{
+      const button=node('button','chip'+(owned.has(c.id)?' on':''),c.ru)
+      button.setAttribute('aria-pressed',owned.has(c.id))
+      button.onclick=()=>{toggleSet(owned,c.id,'owned');render()}
+      return button
+    }))
+  }
   if(section)return drawLibrary(q)
   const rows=characters.filter(c=>matches(c,filter)&&(c.name+' '+c.ru).toLowerCase().includes(q))
   const title=node('div','ztitle')

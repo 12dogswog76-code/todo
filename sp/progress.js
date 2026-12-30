@@ -89,6 +89,5 @@ function kitPanels(c){
  const skills=fold('Способности'),copies=fold('Дубликаты · рекомендуемый этап '+hero.best)
  hero.skills.forEach((text,i)=>skills.append(node('h4','',skillNames[i]),node('p','spEffect',text)))
  hero.copies.forEach((text,i)=>copies.append(node('h4','',String(i+1)+(i+1===hero.best?' · Выбор Silver Palace Build':'')),node('p','spEffect',text)))
- skills.append(reference('characters/'+c.id+'/kit','Подробные коэффициенты'))
  return [stats,skills,copies]
 }

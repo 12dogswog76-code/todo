@@ -81,7 +81,6 @@ function drawCosts(c){
   for(const row of rows)details.append(matLine(row,false))
   if(!rows.length)details.append(node('p','spHint','Цель достигнута'))
  }
- details.append(reference('characters/'+c.id+'/materials','Материалы на Silver Palace Build'))
  return details
 }
 function drawFarm(q,list){

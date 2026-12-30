@@ -100,6 +100,7 @@ function drawGuide(c){
   let costs=drawCosts(c)
   const controls=editor(c,()=>{
     const next=drawCosts(c)
+    next.classList.add('upg')
     next.open=costs.open
     costs.replaceWith(next)
     costs=next
@@ -110,8 +111,9 @@ function drawGuide(c){
   const tabs=el('spTabs')
   tabs.replaceChildren()
   function panel(label,content){
-    const button=node('button','chip',label)
+    const button=node('button','htab',label)
     const page=node('div','spPage')
+    for(const box of content)box.classList.add(box.tagName==='DETAILS'?'upg':'sect')
     page.append(...content)
     page.hidden=true
     button.onclick=()=>{
@@ -138,7 +140,6 @@ function drawGuide(c){
   }
   const teams=block('Отряды')
   teams.append(...spRef.heroes[c.id].teams.map(team))
-  overview.push(reference('characters/'+c.id+'/build','Гайд на Silver Palace Build'))
   for(const k in categories){
     const box=node('details','spBlock')
     box.append(node('summary','',categories[k]+' · '+data[k].length))

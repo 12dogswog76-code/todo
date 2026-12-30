@@ -16,7 +16,12 @@ html[data-catalog=sp] #ver{display:inline-flex!important;align-items:center;font
  #filters .spElement{flex:none}
  #filters:has(.spElement)::before{content:'';flex-basis:100%;order:1}
  #filters .spElement{order:2}
- #profile #spTabs .chip{font-size:11px;padding:8px 6px}
+ html[data-sec=zzz] #sheet #spTabs .htab{font-size:12px!important;padding:7px 10px!important}
+ html[data-sec=zzz] #profile #sheet .foot2 :is(a,button){padding:8px 10px!important;font-size:12px!important}
+ html[data-sec=zzz] #profile #sheet .foot2{padding:9px!important}
+ html[data-sec=zzz] #profile #sheet .sect{padding:12px!important}
+ #profile #sheet .gearLine small{font-size:10px}
+ #profile #sheet .gearLine{font-size:12px}
  #profile .gearLine{font-size:13px;gap:5px}
  #profile .gearLine small{font-size:10px;overflow-wrap:normal}
  #profile .gearLine img{width:42px;height:42px}
@@ -43,7 +48,7 @@ html[data-catalog=sp] #ver{display:inline-flex!important;align-items:center;font
 .chip{font-family:inherit}
 footer{margin-top:32px;color:var(--tx2);font-size:13px;line-height:1.6}
 footer a{color:var(--acc)}
-#profile{margin:auto;position:fixed;inset:0;width:min(96%,1120px);height:min(92%,780px);max-height:92%;max-width:96%;overflow:hidden;overscroll-behavior:contain;padding:0;border-radius:22px;border:1px solid #ffffff26;color:var(--tx);background:linear-gradient(135deg,#162833ed,#091421f7);box-shadow:0 18px 90px #0009}
+#profile{margin:auto;position:fixed;inset:0;width:min(96%,1120px);height:min(92%,780px);max-height:92%;max-width:96%;overflow:hidden;overscroll-behavior:contain;padding:0;border-radius:30px;border:0;color:var(--tx);background:transparent;box-shadow:0 18px 90px #0009}
 @media(min-width:2000px){#profile{width:min(96%,1400px);height:min(92%,920px)}}
 #profile::backdrop{background:#050a10b8;backdrop-filter:blur(8px)}
 body:has(#profile[open]){overflow:hidden}
@@ -55,14 +60,39 @@ body:has(#profile[open]){overflow:hidden}
 #subtitle{display:flex;align-items:center;gap:10px;font-size:14px;color:#ffe1a1}
 #identity{font-size:14px;color:#c9dce6}
 .spRight{display:flex;flex-direction:column;min-height:0;min-width:0;padding:16px 0 0}
-.spHead,#spTabs{display:flex;align-items:center;gap:6px;margin:0 16px;flex:none}
-.spHead{justify-content:space-between}
-.spHead #personal{margin:0;gap:5px}
-#profile form button{height:34px;width:34px;justify-content:center;font-size:22px}
-#spTabs{margin-block:12px;position:relative;overflow:auto;scrollbar-width:thin}
-#spTabs button{flex:none;font-weight:650}
-#guideBody{overflow:auto;min-height:0;padding:0 16px 16px;overscroll-behavior:contain;scrollbar-width:thin}
-.spPage,#library{display:grid;gap:12px;min-width:0}
+#sheet{height:100%;display:flex;flex-direction:column;--el:inherit}
+#sheet .profileLayout{height:auto;flex:1;min-height:0;min-width:0}
+#sheet .spHead{flex:none;flex-wrap:nowrap;min-width:0;margin:0 14px}
+#spTabs{position:relative;min-width:0;overscroll-behavior-x:contain}
+#spTabs button{flex:none}
+#spStar{display:grid;place-items:center;flex:none;margin-left:auto;background:none;border:0;color:var(--tx2);width:36px;height:36px;font:26px/1 system-ui;cursor:pointer;border-radius:50%}
+#spStar[aria-pressed=true],#spStar:hover{color:#ffd54a;text-shadow:0 0 12px #ffd54a50}
+#guideBody{overflow:auto;min-height:0;padding:1px 14px 6px;overscroll-behavior:contain;scrollbar-width:thin}
+#library{display:grid;gap:12px;min-width:0}
+#collection{margin-bottom:14px}
+#collection summary{cursor:pointer;color:var(--acc)}
+#sheet .foot2{flex:none;flex-wrap:nowrap;position:relative;z-index:2;min-width:0}
+#spSources{display:flex;align-items:center;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
+#spSources a{white-space:nowrap;flex:none}
+#sheet .foot2 .pri{margin-left:auto;cursor:pointer;flex:none}
+#profile #sheet .spBlock>h3{margin:0 0 9px;color:var(--tx2);font:600 12px/1.35 var(--dz-sys);letter-spacing:.02em}
+#sheet .priority{display:flex;gap:6px}
+#sheet .priority li{display:flex;align-items:center;gap:7px;padding:6px 10px 6px 6px;border-radius:16px;background:#ffffff0b;font:500 13px/1.35 var(--dz-sys)}
+#sheet .priority li::before{display:grid;place-items:center;min-width:21px;height:21px;margin:0;font:700 12px var(--dz-mono);background:#0003;border-radius:50%;color:var(--el)}
+#sheet .spBlock h4{font:600 13px var(--dz-sys);margin:0 0 4px;color:var(--tx);border-top:1px solid #ffffff14;padding-top:12px}
+#sheet .spEffect{color:var(--tx2);margin:0 0 12px;font:400 13px/1.55 var(--dz-sys)}
+#sheet .gearLine{display:flex;font:500 14px/1.3 var(--dz-sys);padding:8px 0}
+#sheet .gearLine b{font-weight:600}
+#sheet .gearLine small{font-weight:500;color:var(--tx2);font-size:12px}
+#sheet .gearLine img{border-radius:16px;background:#0002}
+#profile #sheet .spBlock>summary,#profile #sheet .spGear>summary{display:flex;align-items:center;font-weight:600}
+html[data-sec=zzz] #profile #sheet .spBlock>summary::after,#profile #sheet .spGear>summary::after{content:'';flex:none;float:none;display:block;width:24px;height:24px;margin-left:auto;border-radius:50%;background:#79edcc17 url("art/open.svg") no-repeat center/13px;transition:transform .18s}
+#profile #sheet .spGear>summary::after{margin-left:2px}
+html[data-sec=zzz] #profile #sheet details[open]>summary::after{transform:rotate(180deg)}
+#sheet .spLevels select,#sheet .spSwap select{border:1px solid #ffffff1f;border-radius:14px;background:#ffffff0d}
+#sheet option{background:#15232f}
+#sheet .artBox{background:linear-gradient(180deg,transparent 60%,#0004)}
+#sheet .details{background:#08142380;backdrop-filter:blur(18px) saturate(1.8);box-shadow:inset 0 1px #ffffff50,inset 0 0 0 1px #ffffff15;border:0;border-radius:22px}
 #library{grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr))}
 #library[data-view=end]{grid-template-columns:1fr}
 .spBlock{padding:16px;border:1px solid #d5faff1a;border-radius:20px;background:#16273499;box-shadow:inset 0 1px #ffffff0f;min-width:0}
@@ -99,8 +129,7 @@ body:has(#profile[open]){overflow:hidden}
  #identity,#subtitle{font-size:12px}
  #guideBody{padding:0 9px 10px}
  .spRight{padding-top:8px}
- .spHead,#spTabs{margin-inline:9px}
- #spTabs{margin-block:7px}
+ #sheet .spHead{margin-inline:9px}
  #profile .chip{padding:7px 8px;font-size:12px}
  .spBlock{padding:12px}
  .fil .chip .chip-label{display:inline!important}
