@@ -186,7 +186,8 @@ function mapView(list){
 }
 function initSPPat(){
  const box=el('portrait').parentElement,art=el('portrait')
- let player,enabled=false
+ let player,loading,enabled=false,epoch=0
+ const stop=()=>{epoch++;player?.stop()}
  const row=node('div','motionRow'),toggle=node('button','')
  toggle.id='spPat';toggle.type='button';toggle.setAttribute('aria-label','Pat Pat в Silver Palace')
  row.append(node('span','','Pat Pat · Silver Palace'),toggle)
@@ -197,8 +198,8 @@ function initSPPat(){
   toggle.setAttribute('aria-pressed',String(on))
   art.style.cursor=on?'pointer':''
   art.title=on?'Нажми на голову персонажа':''
-  if(!on)player?.stop()
-  else if(!player)import('../pat-player.js').then(m=>player=m).catch(()=>{set(false);toggle.title='Модуль недоступен'})
+  if(!on)stop()
+  else if(!player)loading??=import('../pat-player.js').then(m=>player=m).catch(()=>{loading=null;set(false);toggle.title='Модуль недоступен'})
  }
  toggle.onclick=()=>{
   set(!enabled)
@@ -206,11 +207,14 @@ function initSPPat(){
  }
  try{set(localStorage.getItem('ax-sp-pat')==='1')}catch{set(false)}
  art.onpointerdown=()=>{if(enabled)player?.prepare()}
- art.onclick=e=>{
-  if(!enabled||!player)return
+ art.onclick=async e=>{
+  if(!enabled)return
   const r=art.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height
-  if(y<=.55)player.play(box,box,{x,y})
+  if(y>.55)return
+  const request=++epoch
+  if(!player)await loading
+  if(enabled&&player&&request===epoch&&el('profile').open)player.play(box,box,{x,y})
  }
- el('profile').addEventListener('close',()=>player?.stop())
- return ()=>player?.stop()
+ el('profile').addEventListener('close',stop)
+ return stop
 }
