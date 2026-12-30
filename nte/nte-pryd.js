@@ -42,6 +42,16 @@
  */
 
 (async () => {
+  // При отказе источника не отправляем десятки повторов и не сохраняем неполный результат.
+  async function guideFetch(url, options) {
+    const response = await fetch(url, options);
+    const challenge = response.headers.get('cf-mitigated') === 'challenge';
+    if (challenge || [401,403,429].includes(response.status)) {
+      const reason = challenge ? 'проверка Cloudflare' : 'HTTP ' + response.status;
+      throw Object.assign(new Error('Prydwen: ' + reason + ' · ' + new URL(url, location.href).pathname), {stopGuide:true});
+    }
+    return response;
+  }
   const VER = 'v2.0';
   const PAUSE = 4000;                 // пауза между страницами
   const BASE = '/neverness-to-everness';
@@ -69,11 +79,11 @@
     let last;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const r = await fetch(url, { credentials: 'include', cache: 'no-store' });
+        const r = await guideFetch(url, { credentials: 'include', cache: 'no-store' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const text=await r.text();
         return raw ? text : new DOMParser().parseFromString(text, 'text/html');
-      } catch (e) {
+      } catch (e) { if (e?.stopGuide) throw e;
         last = e;
         if (attempt < 3) await sleep(1500 * attempt);
       }
@@ -393,7 +403,7 @@
     return { updated: (s.match(/"lastUpdated":"([^"]+)"/) || [])[1] || '', list: out };
   }
   async function readCodes() {
-    const r = await fetch(BASE + '/codes', { credentials: 'include' });
+    const r = await guideFetch(BASE + '/codes', { credentials: 'include' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return parseCodes(await r.text());
   }
@@ -493,7 +503,7 @@
   const stripTags = s => (s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
   async function readBanners() {
-    const r = await fetch(BASE + '/banners', { credentials: 'include' });
+    const r = await guideFetch(BASE + '/banners', { credentials: 'include' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const src = unescapeNext(await r.text());
     const out = [], seen = new Set();
@@ -542,6 +552,7 @@
     ? document : await getDoc(BASE + '/characters');
   const list = readList(listDoc);
   if (!list.length) {
+    window.__alextaskErr = 'Prydwen: пустой список эсперов';
     console.error('Список эсперов не прочитался. Разметка изменилась — пришли мне вывод ' +
       'document.querySelectorAll(".avatar-card").length');
     return;
@@ -550,26 +561,26 @@
 
   let tiers = {};
   try { tiers = readTiers(await getDoc(BASE + '/tier-list')); console.log('тир-лист: ' + Object.keys(tiers).length); }
-  catch (e) { console.warn('тир-лист не забрался: ' + e.message); }
+  catch (e) { if (e?.stopGuide) throw e; console.warn('тир-лист не забрался: ' + e.message); }
 
   let banners = [];
   try {
     banners = await readBanners();
     console.log('баннеров: ' + banners.length + ' (' +
       [...new Set(banners.map(b => b.group))].filter(Boolean).length + ' подборок)');
-  } catch (e) { console.warn('баннеры не забрались: ' + e.message); }
+  } catch (e) { if (e?.stopGuide) throw e; console.warn('баннеры не забрались: ' + e.message); }
 
   let teams = [];
   try {
     teams = readTeamTiers(await getDoc(BASE + '/team-tier-list'));
     console.log('команд в тир-листе: ' + teams.length);
-  } catch (e) { console.warn('тир-лист команд не забрался: ' + e.message); }
+  } catch (e) { if (e?.stopGuide) throw e; console.warn('тир-лист команд не забрался: ' + e.message); }
 
   let codes = { updated: '', list: [] };
   try {
     codes = await readCodes();
     console.log('кодов: ' + codes.list.length + (codes.updated ? ' (обновлены ' + codes.updated + ')' : ''));
-  } catch (e) { console.warn('коды не забрались: ' + e.message); }
+  } catch (e) { if (e?.stopGuide) throw e; console.warn('коды не забрались: ' + e.message); }
 
   const agents = {};
   const thin = [];
@@ -591,7 +602,7 @@
         ' сетка ' + String(a.grid || '·').padEnd(2) +
         ' синерг ' + String(a.synergy.length || '·').padEnd(2) +
         ' команд ' + (a.teams.length || '·'));
-    } catch (e) {
+    } catch (e) { if (e?.stopGuide) throw e;
       console.warn('  ' + (i + 1) + '/' + list.length + '  ' + b.slug + '  — ' + e.message);
     }
     if (i < list.length - 1) await sleep(PAUSE);
@@ -620,8 +631,11 @@
   window.__nte = JSON.stringify(outObj);
   try { copy(window.__nte); console.log('%cГотово. JSON в буфере — сохрани как nte-guide.json',
     'color:#4ade80;font-size:14px;font-weight:700'); }
-  catch (e) { console.log('%cГотово, но буфер не сработал. Выполни:  copy(__nte)',
+  catch (e) { if (e?.stopGuide) throw e; console.log('%cГотово, но буфер не сработал. Выполни:  copy(__nte)',
     'color:#fbbf24;font-size:14px'); }
   console.log('размер: ' + Math.round(window.__nte.length / 1024) + ' КБ, эсперов: ' +
     Object.keys(agents).length);
-})();
+})().catch(error => {
+  window.__alextaskErr = String(error?.message || error).slice(0,200);
+  console.warn(window.__alextaskErr);
+});

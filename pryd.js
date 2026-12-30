@@ -59,6 +59,16 @@
  */
 
 (async () => {
+  // При отказе источника не отправляем десятки повторов и не сохраняем неполный результат.
+  async function guideFetch(url, options) {
+    const response = await fetch(url, options);
+    const challenge = response.headers.get('cf-mitigated') === 'challenge';
+    if (challenge || [401,403,429].includes(response.status)) {
+      const reason = challenge ? 'проверка Cloudflare' : 'HTTP ' + response.status;
+      throw Object.assign(new Error('Prydwen: ' + reason + ' · ' + new URL(url, location.href).pathname), {stopGuide:true});
+    }
+    return response;
+  }
   // Версия печатается первой строкой. Скрипт подтягивают с сайта одной
   // строкой в консоли, и браузер спокойно отдаёт его из кэша — прогон на пять
   // минут уходил впустую на старом коде, а понять это было можно только по
@@ -102,11 +112,11 @@
     let last;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const r = await fetch(url, { credentials: 'include', cache: 'no-store' });
+        const r = await guideFetch(url, { credentials: 'include', cache: 'no-store' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const text=await r.text();
         return raw ? text : new DOMParser().parseFromString(text, 'text/html');
-      } catch (e) {
+      } catch (e) { if (e?.stopGuide) throw e;
         last = e;
         if (attempt < 3) await sleep(1500 * attempt);
       }
@@ -631,7 +641,7 @@
           '(его видно в zzz-db.json) и прогони скрипт заново.',
           'color:#fbbf24;font-size:13px');
       }
-    } catch (e) { /* каталог не открылся — не беда, сбор всё равно пойдёт */ }
+    } catch (e) { if (e?.stopGuide) throw e; /* каталог не открылся — не беда, сбор всё равно пойдёт */ }
   }
 
   // ── поехали ───────────────────────────────────────────────────────────────
@@ -669,7 +679,7 @@
         ', меток тиров найдено: ' + ((tierRes.marks || []).join(' ') || 'ни одной') +
         '\n    Разметка изменилась — пришли мне эту строку.');
     }
-  } catch (e) {
+  } catch (e) { if (e?.stopGuide) throw e;
     console.warn('  тир-лист не собрался: ' + e.message);
   }
   await sleep(PAUSE);
@@ -709,7 +719,7 @@
                   '  движки ' + (a.engines.length || '·') +
                   '  шиюй/DA ' + tm +
                   '  фракция ' + (a.faction || '·'));
-    } catch (e) {
+    } catch (e) { if (e?.stopGuide) throw e;
       fail++;
       console.warn('  ' + (i + 1) + '/' + slugs.length + '  ' + slug + '  — ' + e.message);
     }
@@ -738,7 +748,7 @@
     } else {
       console.warn('  баннеры не разобрались — разметка страницы изменилась');
     }
-  } catch (e) {
+  } catch (e) { if (e?.stopGuide) throw e;
     console.warn('  баннеры не собрались: ' + e.message);
   }
 
@@ -758,7 +768,7 @@
       } else {
         console.warn('  ' + name + ' не разобрался — разметка изменилась');
       }
-    } catch (e) {
+    } catch (e) { if (e?.stopGuide) throw e;
       console.warn('  ' + name + ' не собрался: ' + e.message);
     }
   }
@@ -783,7 +793,7 @@
       console.log('%c  бангбу пропущены: скрипт был запущен не на странице бангбу',
                   'color:#8ab4f8');
     }
-  } catch (e) {
+  } catch (e) { if (e?.stopGuide) throw e;
     console.warn('  бангбу не собрались: ' + e.message);
   }
 
@@ -807,7 +817,10 @@
   try {
     await navigator.clipboard.writeText(json);
     console.log('%cСкопировано в буфер — сохрани как zzz-guide.json', 'color:#4ade80;font-size:13px');
-  } catch (e) {
+  } catch (e) { if (e?.stopGuide) throw e;
     console.log('%cБуфер недоступен. Выполни:  copy(__pryd)', 'color:#fbbf24;font-size:13px');
   }
-})();
+})().catch(error => {
+  window.__alextaskErr = String(error?.message || error).slice(0,200);
+  console.warn(window.__alextaskErr);
+});
