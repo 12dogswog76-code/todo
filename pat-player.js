@@ -1,7 +1,7 @@
 // PatPat by LopyMine, assets and license in patpat/NOTICE.txt
 let audio,samples,playing=[],generation=0,cleanup
 const handImage=new Image()
-handImage.src='./patpat/patpat.png'
+handImage.src=new URL('./patpat/patpat.png',import.meta.url).href
 export function stop(){
  generation++;cleanup?.();cleanup=null
  for(const src of playing)src.stop()
@@ -11,7 +11,7 @@ export function prepare(){
  try{
   audio??=new AudioContext()
   if(!samples)samples=Promise.all(['pat','pat1','pat2'].map(async name=>{
-   const res=await fetch('./patpat/'+name+'.ogg',{credentials:'omit',redirect:'error'})
+   const res=await fetch(new URL('./patpat/'+name+'.ogg',import.meta.url),{credentials:'omit',redirect:'error'})
    if(!res.ok)throw Error('pat')
    return audio.decodeAudioData(await res.arrayBuffer())
   })).catch(()=>{samples=null;return []})
@@ -30,7 +30,7 @@ export async function play(box,portrait,agent=null){
  const hand=document.createElement('span')
  hand.className='pat-hand'
  hand.setAttribute('aria-hidden','true')
- hand.style.cssText='display:block;position:absolute;pointer-events:none;z-index:20;background:url("./patpat/patpat.png") no-repeat 50% 0 / 500% 100%;'+
+ hand.style.cssText='display:block;position:absolute;pointer-events:none;z-index:20;background:url("'+handImage.src+'") no-repeat 50% 0 / 500% 100%;'+
   (agent?'':'left:-16%;top:-23%;width:122%;height:108%')
  if(agent){
   // Привязка к точке касания учитывает смещённые головы и масштаб WebView.

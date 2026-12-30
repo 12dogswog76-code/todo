@@ -28,7 +28,9 @@ function node(tag,cls,text){
   if(text!=null)n.textContent=text
   return n
 }
+const stopSPPat=initSPPat()
 function openProfile(c){
+  stopSPPat()
   const focus={alf:76,bentham:34,'captain-kaboom':72,cordelia:39,gratia:44,'chief-inspector-lorin':66,morgane:42,skink:40}
   el('portrait').style.setProperty('--focus',(focus[c.id]??50)+'%')
   el('portrait').src='art/'+c.id+'.webp'
@@ -134,4 +136,26 @@ function render(){
 el('search').oninput=render
 el('homeBtn').onclick=()=>{filter='Все';switchPage('')}
 el('profile').onclick=e=>{if(e.target===el('profile'))el('profile').close()}
-switchPage('')
+async function startSP(){
+ if(location.protocol!=='file:'){
+  try{
+   const response=await fetch('snapshot.json',{cache:'no-cache',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000)})
+   if(!response.ok)throw Error()
+   const data=await response.json()
+   if(data.schema!==1||!data.events?.length||!data.banners?.length||!Object.keys(data.promo?.codes||{}).length||
+      data.characters?.length!==characters.length||!data.characters.every(c=>roster.has(c.id)&&data.reference?.heroes[c.id]&&data.builds[c.id]&&data.materials?.costs[c.id]))throw Error()
+   for(const c of data.characters)Object.assign(roster.get(c.id),c)
+   Object.assign(spRef,data.reference)
+   Object.assign(materials,data.materials)
+   Object.assign(builds,data.builds)
+   Object.assign(promo,data.promo)
+   events.splice(0,events.length,...data.events)
+   banners.splice(0,banners.length,...data.banners)
+   document.documentElement.dataset.spFeed='ok'
+  }catch{
+   el('foot').prepend(node('p','spHint','Загружена встроенная копия справочника.'))
+  }
+ }
+ switchPage('')
+}
+startSP()

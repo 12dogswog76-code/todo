@@ -75,7 +75,7 @@ function editor(c,onChange,showName=false){
   }
   sync()
  })
- panel.append(grid,node('p','spHint','Знак «+» после уровня означает, что прорыв уже пройден. Опыт героя в расчёт не входит.'))
+ panel.append(grid,node('p','spHint','Знак «+» после уровня означает, что прорыв уже пройден. Опыт указан в материалах отдельно.'))
  return panel
 }
 function kitPanels(c){

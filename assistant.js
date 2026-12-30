@@ -40,7 +40,7 @@ details{font-size:12px;color:#bfd5df}summary{cursor:pointer}pre{white-space:pre-
 
 <button id="close" aria-label="Свернуть">×</button></header>
 <nav><button>Чат</button><button>AlexTask</button><button>Файлы</button></nav>
-<section id="game" hidden><div class="row"><select id="title" aria-label="Игра"><option>Zenless</option><option>NTE</option><option>Endfield</option><option>Genshin</option></select>
+<section id="game" hidden><div class="row"><select id="title" aria-label="Игра"><option>Zenless</option><option>NTE</option><option>Endfield</option><option>Genshin</option><option>Silver Palace</option></select>
 </div><details id="manual"><summary>Указать персонажа вручную</summary><select id="hero" aria-label="Персонаж"></select></details>
 <div id="statControls" hidden><small id="statSource"></small><button id="compare">Сравнить с моими статами ZZZ</button></div><details><summary>Что из гайда увидит Gemma</summary><pre id="facts"></pre></details></section>
 <section id="files" hidden><input id="file" type="file" aria-label="Выбрать файл" accept=".txt,.md,.csv,.json,.css,.js,.ts,.html,.py,.xml,.sql,.yaml,.yml,.pdf">
@@ -188,8 +188,55 @@ async function liveAnswer(text){
  }catch{return 'Не удалось получить свежие данные. Проверь подключение и повтори запрос.'}
  finally{lock(false)}
 }
+function silverRows(db,info){
+ const names=Object.fromEntries(db.characters.map(c=>[c.id,c.ru]))
+ const tr={'Basic Attack':'Базовая атака','Skill':'Навык','Ultimate':'Ультимейт','Tactical Assault':'Штурм','Passive':'Пассивный навык'}
+ return db.characters.map(c=>{
+  const build=db.builds[c.id],hero=db.reference.heroes[c.id]
+  const row={персонаж:c.ru,тир:c.tier,роль:c.identity,стихия:c.element,
+   сборка:['motives','implements','epiphany'].map(k=>db.reference.gear[build[k][0][0]].ru),
+   навыки:build.skills.map(k=>tr[k]),отряды:build.teams.map(t=>t.map(id=>names[id]).join(' + ')),
+   характеристики:hero.stats.at(-1),способности:hero.skills,дубликаты:hero.copies}
+  info.set(row,{...c,en:c.name})
+  return row
+ })
+}
+function silverAnswer(text){
+ const db=library.db
+ if(/промо|(?:^| )код(?:ы|ов|а)?(?: |$)|промик/.test(norm(text)))return 'Коды · '+db.promo.asOf+'\n'+Object.entries(db.promo.codes).map(([k,v])=>k+' · '+v.map(([x,n])=>x+' ×'+n).join(', ')).join('\n')
+ if(/баннер|событи|ивент/.test(text)){
+  const now=new Date(Date.now()+28800000).toISOString().slice(0,16)
+  const rows=(/баннер/.test(text)?db.banners:db.events).filter(([,a,b])=>!b||b>=now.slice(0,b.length))
+  return 'Расписание UTC+8\n'+rows.map(([name,start,end,desc])=>name+' · '+start+(end?' — '+end:' · конец не указан')+' · '+desc).join('\n')
+ }
+ if(/крутк|гарант/.test(text))return 'Крутки → выбери баннер и запиши результаты. Лимитный персонаж — 100, лимитный мотив — 80, стандарт — 80, новичок — 50. В лимитных баннерах счётчик сбрасывает только баннерная 5★.'
+ if(/карт[ауые]|где искать/.test(text))return 'Silver Palace → Карта → Загрузить карту. Справа или ниже показаны недостающие материалы из плана.'
+ const row=library.rows[$('#hero').selectedIndex-1]
+ if(!row)return 'Назови персонажа или выбери его вручную. Могу показать сборку, статы, прокачку, отряды, события, баннеры и коды.'
+ const c=library.info.get(row),h=db.reference.heroes[c.id]
+ const prefix=c.ru+' · '
+ if(/отряд|пачк|команд/.test(text))return prefix+row.отряды.join('\n')
+ if(/материал|фарм/.test(text)){
+  const total={}
+  for(const costs of Object.values(db.materials.costs[c.id]))for(const [id,n] of Object.entries(costs))total[id]=(total[id]||0)+n
+  return prefix+'все прорывы и навыки без опыта\n'+Object.entries(total).map(([id,n])=>db.reference.names[id]+' ×'+n).join('\n')
+ }
+ if(/дублик|копи/.test(text))return prefix+'рекомендованный этап '+h.best+'\n'+h.copies.map((v,i)=>(i+1)+'. '+v).join('\n')
+ if(/навык|прокач|умени/.test(text))return prefix+row.навыки.join(' → ')+'\n'+h.skills.map((v,i)=>['Базовая атака','Навык','Ультимейт','Штурм','Пассивный навык'][i]+' · '+v).join('\n')
+ if(/стат|атак|здоров|защит|характеристик/.test(text)){
+  const lv=Number(text.match(/(\d{1,2})\s*(?:ур|лвл)|(?:уровень|уровне|лвл)\s*(\d{1,2})/)?.slice(1).find(Boolean)||80)
+  const stats=h.stats.find(v=>v[0]===lv)
+  return stats?prefix+'ур. '+lv+' без экипировки · здоровье '+stats[1]+' · атака '+stats[2]+' · защита '+stats[3]:prefix+'точные значения есть на уровнях '+h.stats.map(v=>v[0]).join(', ')
+ }
+ if(/мотив|сборк|билд|оружи|экипиров|гайд/.test(text)){
+  const item=db.reference.gear[db.builds[c.id].motives[0][0]]
+  const rank=Number(text.match(/ранг[ае]?\s*([1-5])/)?.[1]||1)
+  let k=0
+  return prefix+row.сборка.join(' · ')+'\nМотив, ранг '+rank+' · '+item.effect.replaceAll('@',()=>item.values[rank-1][k++].replace('.',','))
+ }
+}
 async function gameAnswer(q){
- if(!library||library.game>1)return
+ if(!library||library.game>1&&library.game!==4)return
  const text=q.toLowerCase().replaceAll('ё','е')
  const hits=identify(text)
  if(!library.game&&/сигн(?:а|у|ы|ой|атур)|амплификатор|оружи|подойд/.test(text)&&!/сигнал/.test(text)){
@@ -205,6 +252,7 @@ async function gameAnswer(q){
   const hero=$('#hero')
   if(hero.selectedIndex!==hits[0].index+1){hero.selectedIndex=hits[0].index+1;hero.onchange()}
  }
+ if(library.game===4)return silverAnswer(text)
  const info=await liveAnswer(text)
  if(info)return info
  const row=selectedZZZ
@@ -336,10 +384,10 @@ async function loadGame(){
  const id=++loadId,game=$('#title').selectedIndex,hero=$('#hero')
  guide='';hero.replaceChildren();$('#facts').textContent='Загрузка…';render()
  try{
- const paths=[['zzz-db.json','zzz-guide.json'],['nte/nte-db.json','nte/nte-guide.json'],['ef/data/ef-db.json'],['gen/db.json']][game]
+ const paths=[['zzz-db.json','zzz-guide.json'],['nte/nte-db.json','nte/nte-guide.json'],['ef/data/ef-db.json'],['gen/db.json'],['sp/snapshot.json']][game]
  const [db,build]=await Promise.all(paths.map(data));if(id!==loadId)return
  const info=new Map()
- const rows=Object.values(db.agents||db.персонажи).map(x=>{
+ const rows=game===4?silverRows(db,info):Object.values(db.agents||db.персонажи).map(x=>{
  const name=x.ru||x.имяРу||x.name||x.en
  const b=build?.agents[game===0?x.id:x.slug]||x.builds?.[0]||x
  const row={agent:game===0?x.id:null,персонаж:name,цели:b.goals||{},оружие:names(b.engines||b.arcs||b.weapons||b.лучшееОружие),комплекты:names(b.set4||b.carts||b.artifacts||b.лучшиеНаборы),позиции:[b.disk4,b.disk5,b.disk6].filter(Boolean),
@@ -347,13 +395,14 @@ async function loadGame(){
  info.set(row,x);return row
  }).filter(x=>x.персонаж).sort((a,b)=>a.персонаж.localeCompare(b.персонаж,'ru'))
  library={game,rows,info,db,build,byId:new Map(rows.map(r=>[r.agent,r]))}
- $('#manual').open=game>1
- if(game<2)hero.add(new Option('Из вопроса'))
+ $('#manual').open=game>1&&game!==4
+ if(game<2||game===4)hero.add(new Option('Из вопроса'))
  for(let x of rows)hero.add(new Option(x.персонаж))
  hero.onchange=()=>{
- const active=rows[hero.selectedIndex-(game<2?1:0)]
+ const active=rows[hero.selectedIndex-(game<2||game===4?1:0)]
  selectedZZZ=game===0?active:null;refreshStats()
  if(!active){guide=$('#title').value+' · Персонаж не указан. Для персонального вопроса уточни имя.';$('#facts').textContent=guide;render();return}
+ if(game===4){guide='Silver Palace · '+guideText(active);$('#facts').textContent=guide;render();return}
  guide=$('#title').value+' · '+guideText(active)+'\ncr — шанс критического попадания в %, cd — критический урон в %, atk — атака, hp — здоровье, def — защита. Пара чисел означает границы диапазона.'
  $('#facts').textContent=guide;render()
  }
@@ -679,7 +728,7 @@ async function send(){
  const ask=$('#ask'),q=ask.value.trim()
  if(!q||$('#send').disabled||busy)return
  const st=states[mode]
- const hint=mode===1&&(await gameAnswer(q)||zenlessAnswer(q)||localHelp(q))
+ const hint=mode===1&&(await gameAnswer(q)||zenlessAnswer(q)||(library?.game!==4&&localHelp(q)))
  if(hint){
   ask.value='';st.draft=''
   st.log.push({role:'user',content:q,local:true},{role:'assistant',content:hint,local:true})

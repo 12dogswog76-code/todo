@@ -74,7 +74,7 @@ function matLine(row,editable){
 }
 function drawCosts(c){
  const details=node('details','spBlock')
- details.append(node('summary','','Материалы до цели'))
+ details.append(node('summary','','Материалы до цели'),experience([c.id]))
  for(const [k,title] of Object.entries(matLabels)){
   details.append(node('h4','',title))
   const rows=required([c.id],{[k]:true})
@@ -84,7 +84,7 @@ function drawCosts(c){
  return details
 }
 function drawFarm(q,list){
- const note=node('div','spNote','Задай уровни каждого героя. По умолчанию выбран путь с первого уровня до максимума. Расходы на опыт не входят. Общий запас вычитается один раз.')
+ const note=node('div','spNote','Задай уровни каждого героя. По умолчанию выбран путь с первого уровня до максимума. Опыт и плата за уровни показаны отдельно. Общий запас вычитается один раз.')
  list.append(note)
  for(const [k,title] of Object.entries(matLabels)){
   const b=node('button','chip'+(matMode[k]?' on':''),title)
@@ -107,14 +107,17 @@ function drawFarm(q,list){
  list.append(picker)
  const selected=characters.filter(c=>planned.has(c.id))
  if(!selected.length){
-  list.append(node('p','spNote','Выбери персонажей выше или отметь «В плане» в карточке.'))
+  list.append(node('p','spNote','Выбери персонажей выше или в разделе «Кого качать».'))
   return
  }
+ const xp=node('div','')
  const box=block('Материалы и склад')
  for(const c of selected)list.append(editor(c,refresh,true))
- list.append(box)
+ list.append(xp,box)
  refresh()
  function refresh(){
+ xp.hidden=!matMode.ascension
+ xp.replaceChildren(experience(selected.map(c=>c.id)))
  box.replaceChildren(node('h3','','Материалы и склад'))
  const entries=required(planned,matMode)
  if(!entries.length){

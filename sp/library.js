@@ -1,12 +1,12 @@
 'use strict'
-const pages=[['','Персонажи'],['events','События'],['banner','Баннеры'],['codes','Коды'],['end','Тир-лист'],['mats','Что фармить'],['gear','Экипировка'],['squad','Отряды']]
+const pages=[['','Персонажи'],['events','События'],['banner','Баннеры'],['codes','Коды'],['end','Тир-лист'],['pull','Крутки'],['todo','Кого качать'],['mats','Что фармить'],['gear','Экипировка'],['squad','Отряды'],['cmp','Сравнение'],['map','Карта']]
 const categories={motives:'Мотивы',implements:'Комплекты',epiphany:'Озарения'}
 const labels={'ATK':'Сила атаки','Break Exploit':'Эффект пробития','CRIT DMG':'Крит. урон','CRIT Rate':'Шанс крита','DEF':'Защита','HP':'Здоровье','Healing Bonus':'Бонус лечения','Resonance CRIT':'Крит. шанс резонанса','Resonance CRIT Multiplier':'Множитель крита резонанса','Stun Buildup Bonus':'Накопление оглушения','Ultimate Charge Efficiency':'Заряд ультимейта','Basic Attack':'Базовая атака','Passive':'Пассивный навык','Skill':'Навык','Tactical Assault':'Тактический штурм','Ultimate':'Ультимейт'}
 const roster=new Map(characters.map(c=>[c.id,c]))
 let section='',category='motives'
 function switchPage(id){
   section=id
-  el('search').hidden=!id
+  el('search').hidden=!id||['pull','cmp','map'].includes(id)
   el('search').value=''
   el('search').placeholder=({mats:'Материал или персонаж',gear:'Предмет или персонаж',events:'Найти событие',banner:'Найти баннер',codes:'Найти код'})[id]||'Найти персонажа'
   el('search').setAttribute('aria-label',el('search').placeholder)
@@ -197,6 +197,10 @@ function drawLibrary(q){
   const list=el('library')
   list.dataset.view=section
   if(section==='banner'||section==='events')return drawSchedule(q,list)
+  if(section==='pull')return pullHistory(list)
+  if(section==='todo')return priorityList(list,q)
+  if(section==='cmp')return comparison(list)
+  if(section==='map')return mapView(list)
   if(section==='mats')return drawFarm(q,list)
   if(section==='codes')return drawCodes(q,list)
   const matches=c=>(c.name+' '+c.ru).toLowerCase().includes(q)
