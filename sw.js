@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v119';
+const CACHE = 'moi-dela-v120';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -33,7 +33,7 @@ const IMG_CACHE = 'moi-dela-img';
 // пополняет агент (агент.ps1) при выкладке, когда меняется существующая
 // картинка; вместе с ним поднимается CACHE, иначе активации не будет.
 const IMG_STALE = [];
-const ASSETS = ['./sp/index.html','./sp/catalog.css','./sp/zzz-base.css','./sp/characters.js','./sp/builds.js','./sp/schedule.js','./sp/codes.js','./sp/catalog.js','./sp/library.js','./sp/art/cinderella.webp','./', './index.html', './money.html', './zzz.html', './zzz-db.json',
+const ASSETS = ['./sp/index.html','./sp/catalog.css','./sp/zzz-base.css','./sp/characters.js','./sp/builds.js','./sp/schedule.js','./sp/materials.js','./sp/farm.js','./sp/codes.js','./sp/catalog.js','./sp/library.js','./sp/art/cinderella.webp','./', './index.html', './money.html', './zzz.html', './zzz-db.json',
                 './zzz-extra.json', './zzz-guide.json', './zzz-tier.json', './zzz-mats.json', './zzz-mat-icons.json', './manifest.json', './icon.svg',
                 './manifest-zzz.json',
                 './todo-app.js', './money-app.js', './zzz-app.js',

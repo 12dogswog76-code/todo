@@ -85,3 +85,20 @@ body:has(#profile[open]){overflow:hidden}
 .coupon.used h3{color:var(--tx2)}
 #personal .chip,.names .chip{min-height:34px}
 @media(max-width:860px){#axGameBar button{white-space:nowrap}}
+#library[data-view=mats]{grid-template-columns:1fr}
+.matLine{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:60px;font-size:14px;padding:8px 0}
+.matLine+.matLine{border-top:1px solid #ffffff0f}
+.matLine img{width:44px;height:44px;object-fit:contain;background:#ffffff0b;border-radius:12px}
+.matLine strong,.matLine.enough .totals b{color:var(--acc)}
+.matLine:has(.stock){grid-template-columns:44px minmax(0,1fr) 145px 186px}
+.matLine small,.stock{display:block;color:var(--tx2);font-size:12px;margin:3px 0}
+.stock input{display:block;margin-top:3px;box-sizing:border-box;width:100%;border-radius:11px;border:1px solid #ffffff20;background:#06141a80;padding:8px;color:var(--tx);font:inherit;font-size:15px}
+.stock input:focus{outline:2px solid var(--acc)}
+.totals{text-align:right;font-variant-numeric:tabular-nums}
+.totals b{color:#ffd78b}
+.spBlock h4{margin:18px 0 6px;color:var(--acc)}
+@media(max-width:620px){
+ .matLine:has(.stock){grid-template-columns:44px minmax(0,1fr) 108px;gap:8px}
+ .matLine .totals{grid-column:2/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px}
+ .matLine{font-size:13px;overflow-wrap:anywhere}
+}
