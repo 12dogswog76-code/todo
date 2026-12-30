@@ -7,7 +7,7 @@
 
 'use strict';
 // Номер сборки. Поднимать при каждом деплое — по нему видно, доехало обновление или нет.
-const APP_VER = 'v351';
+const APP_VER = 'v352';
 const previewGlass = new URLSearchParams(location.search).get('design') === '12';
 let rosterQuery = '';
 if (previewGlass) {
@@ -6152,13 +6152,16 @@ function scheduleSync() {
   pushTimer = setTimeout(()=>cloudSync(true,true), 1500);
 }
 // адрес и заголовки для текущего хранилища
-function cloudUrl(forWrite) {
-  if (sync && sync.np) return NP + '/' + sync.np;
-  return JB + '/' + sync.bin + (forWrite ? '' : '/latest?meta=false');
+function cloudUrl(forWrite,cfg=sync) {
+  const valid=id=>typeof id==='string'&&/^[a-z0-9]{6,64}$/i.test(id);
+  if(valid(cfg?.np)&&!cfg.key&&!cfg.bin)return NP+'/'+cfg.np;
+  if(!cfg?.np&&valid(cfg?.bin)&&typeof cfg.key==='string'&&cfg.key.trim())
+    return JB+'/'+cfg.bin+(forWrite?'':'/latest?meta=false');
+  throw Error('Некорректный код подключения');
 }
-function cloudHead() {
-  return (sync && sync.np) ? { 'Content-Type': 'application/json' }
-                           : { 'Content-Type': 'application/json', 'X-Master-Key': sync.key };
+function cloudHead(cfg=sync) {
+  return cfg?.np ? { 'Content-Type': 'application/json' }
+                 : { 'Content-Type': 'application/json', 'X-Master-Key': cfg.key };
 }
 async function cloudPush(current) {
   if (!current()) return false;
@@ -6381,7 +6384,7 @@ async function cloudRound(quiet,cfg,startUid) {
   const remoteN = progCount(rec && rec.prog);
   const localN  = progCount(prog);
 
-  if (!rec?.prog || typeof rec.prog !== 'object' || Array.isArray(rec.prog)) {
+  if (!rec?.prog || typeof rec.prog !== 'object' || Array.isArray(rec.prog) || 'tasks' in rec || 'periods' in rec || 'data' in rec) {
     setCloud('cloud-err', 'в облаке не данные трекера');
     cloudLog('В этом хранилище нет прогресса ZZZ. Похоже, вставлен код подключения ' +
              'от задач или денег — у ZZZ свой отдельный код.');
@@ -6445,19 +6448,34 @@ $('cloudConnect').onclick = async () => {
   }
   // ссылка на npoint или просто его идентификатор
   if (!conf) {
-    const m = v.match(/npoint\.io\/(?:docs\/)?([0-9a-zA-Z]{6,})/);
+    const m = v.match(/^(?:https:\/\/)?(?:(?:api|www)\.)?npoint\.io\/(?:docs\/)?([0-9a-zA-Z]{6,64})\/?(?:[?#].*)?$/i);
     if (m) conf = { np: m[1] };
     else if (/^[0-9a-f]{16,40}$/i.test(v)) conf = { np: v };
   }
+  const initialUid=localStorage.getItem(LS+'_uid'),initialSync=localStorage.getItem(LS+'_sync');
+  const current=()=>!staleCloudTab&&localStorage.getItem(LS+'_uid')===initialUid&&localStorage.getItem(LS+'_sync')===initialSync;
   if (conf) {
-    sync = conf;
-    localStorage.setItem(LS + '_sync', JSON.stringify(sync));
+    $('cloudMsg').textContent='Проверяю данные Zenless…';
+    try {
+      const r=await cloudFetch(cloudUrl(false,conf),{headers:cloudHead(conf)},current);
+      const data=await r.json();
+      const rec=conf.np?data:data?.record??data;
+      if(!current())throw Error('Профиль изменился');
+      if(!rec?.prog||typeof rec.prog!=='object'||Array.isArray(rec.prog)||'periods' in rec||'tasks' in rec||'data' in rec)
+        throw Error('Нужен снимок Zenless');
+      if(initialUid&&rec.uid&&String(rec.uid)!==initialUid)throw Error('UID облака не совпадает');
+      localStorage.setItem(LS+'_sync',JSON.stringify(conf));
+      sync=conf;
+    } catch(e) {
+      $('cloudMsg').textContent='Подключение не изменено. '+e.message;
+      return;
+    }
     cloudUI(); $('cloudMsg').textContent = 'Подключаюсь…';
     await cloudSync(); render();
     $('cloudMsg').textContent = $('cloudDot').title;
     return;
   }
-  const initialUid=localStorage.getItem(LS+'_uid'),initialSync=localStorage.getItem(LS+'_sync');
+  if(!v.startsWith('$')){$('cloudMsg').textContent='Проверь адрес или код подключения.';return}
   $('cloudMsg').textContent = 'Создаю хранилище…';
   try {
     const r = await fetch(JB, {
@@ -6476,8 +6494,10 @@ $('cloudConnect').onclick = async () => {
       $('cloudMsg').textContent='Профиль изменился. Новое хранилище не подключено.';
       return;
     }
-    sync = { key: v, bin: d.metadata.id };
-    localStorage.setItem(LS + '_sync', JSON.stringify(sync));
+    const created={key:v,bin:d.metadata.id};
+    cloudUrl(false,created);
+    localStorage.setItem(LS+'_sync',JSON.stringify(created));
+    sync=created;
     cloudUI();
     $('cloudMsg').textContent = 'Готово ✓ Теперь нажми «Скопировать код подключения» и вставь его на телефоне.';
   } catch (e) {

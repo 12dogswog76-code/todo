@@ -9,7 +9,7 @@
 // Загружается с defer: к моменту выполнения разметка уже разобрана, поэтому
 // обращения к элементам в конце файла безопасны.
 
-const APP_VER = 'v147';
+const APP_VER = 'v148';
 const $ = id => document.getElementById(id);
 
 // GitHub Pages не обслуживает /api/*: такие запросы гарантированно дают 404.
@@ -6484,29 +6484,36 @@ function syncCfg() {
   catch (e) { return {}; }
 }
 function syncCfgSave(v) {
-  try { localStorage.setItem('nte-sync', JSON.stringify(v)); } catch (e) {}
+  localStorage.setItem('nte-sync', JSON.stringify(v));
+}
+function syncAllowed(k) {
+  return typeof k==='string' && k.startsWith(SYNC_PREFIX) && !SYNC_SKIP.includes(k) &&
+    /^nte-(?:team-pick|map-found|map-mine|map-off|pin-notes|codes-used|rem|rem-sent|pulls|(?:awk|my|lv|stock)-[a-zA-Z0-9._-]{1,160})$/.test(k);
 }
 function syncCollect() {
   const out = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (!k || k.indexOf(SYNC_PREFIX) !== 0 || SYNC_SKIP.indexOf(k) >= 0) continue;
+    if (!syncAllowed(k)) continue;
     try { out[k] = JSON.parse(localStorage.getItem(k)); }
     catch (e) { out[k] = localStorage.getItem(k); }
   }
   return out;
 }
-function syncApply(data, at) {
-  const mine = syncCollect();
+function syncMerged(data, at, previousTime, mine) {
+  const merged={...mine};
   Object.keys(data || {}).forEach(k => {
+    if (!syncAllowed(k)) throw Error('Несовместимые данные NTE');
+    if(SYNC_MERGE.includes(k)&&(!data[k]||typeof data[k]!=='object'||Array.isArray(data[k])))throw Error('Неверные отметки NTE');
     let v = data[k];
     if (SYNC_MERGE.indexOf(k) >= 0 && mine[k] && typeof mine[k] === 'object' && typeof v === 'object') {
-      v = Object.assign({}, v, mine[k]);   // отметки складываем
-    } else if (at < (syncCfg().at || 0)) {
+      v = {...v,...mine[k]};   // отметки складываем
+    } else if (at < previousTime) {
       return;                              // наше свежее — облачное не берём
     }
-    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+    merged[k]=v;
   });
+  return merged;
 }
 // npoint не отдаёт CORS-заголовки на запись, поэтому идём через свой воркер —
 // тот же путь, что у трекера ZZZ. Прямой запрос пробуем первым: если сеть
@@ -6518,46 +6525,70 @@ function syncUrls(id, write) {
   // работает и он быстрее.
   return write ? via : ['https://api.npoint.io/' + id].concat(via);
 }
-async function syncTry(id, opt) {
+async function syncTry(id, opt, current) {
   let last = null;
   for (const u of syncUrls(id, !!(opt && opt.method === 'POST'))) {
     try {
-      const r = await fetch(u, Object.assign({ cache: 'no-store' }, opt || {}));
+      if (!current()) throw Error('Подключение изменилось');
+      const r = await fetch(u, {...opt, cache:'no-store', redirect:'error', credentials:'omit', referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r;
-    } catch (e) { last = e; }
+    } catch (e) { if(/^HTTP 4/.test(e.message)||!current())throw e;last = e; }
   }
   throw last || new Error('нет связи');
 }
 // Из ссылки «https://api.npoint.io/abc123» или кода подключения достаём id
 function syncId(raw) {
   const t = String(raw || '').trim();
-  const m = t.match(/npoint\.io\/([A-Za-z0-9]+)/);
+  const m = t.match(/^(?:https:\/\/)?(?:(?:api|www)\.)?npoint\.io\/(?:docs\/)?([a-z0-9]{6,64})\/?(?:[?#].*)?$/i);
   if (m) return m[1];
-  if (/^[A-Za-z0-9]{8,40}$/.test(t)) return t;
-  return '';
+  return /^[a-z0-9]{6,64}$/i.test(t)?t:'';
 }
-async function syncNow(say) {
+let syncBusy=false;
+async function syncNow(say, candidate) {
+  if(syncBusy){say('Синхронизация уже идёт',1);return false}
   const cfg = syncCfg();
-  if (!cfg.np) { say('Сначала подключи хранилище', 1); return; }
+  const id=candidate||cfg.np;
+  if (!id||syncId(id)!==id) { say('Проверь код подключения', 1); return false; }
+  const initial=localStorage.getItem('nte-sync');
+  const current=()=>localStorage.getItem('nte-sync')===initial;
+  syncBusy=true;
   say('синхронизирую…');
   try {
-    let cloud = null;
-    try {
-      const r = await syncTry(cfg.np);
-      cloud = await r.json();
-    } catch (e) { cloud = null; }        // пустое хранилище — это нормально
-    if (cloud && cloud.data) syncApply(cloud.data, +cloud.at || 0);
-    const body = JSON.stringify({ v: 1, at: Date.now(), data: syncCollect() });
-    await syncTry(cfg.np, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body });
-    cfg.at = Date.now();
-    syncCfgSave(cfg);
-    say('готово: отметки сведены ' + new Date(cfg.at).toLocaleString('ru'));
+    const cloud=await (await syncTry(id,null,current)).json();
+    if(!current())throw Error('Подключение изменилось');
+    if(!cloud||typeof cloud!=='object'||Array.isArray(cloud))throw Error('Неверный формат хранилища');
+    const remote=Object.keys(cloud).length>0;
+    if(remote && (cloud.v!==1||!Number.isSafeInteger(cloud.at)||cloud.at<0||!cloud.data||
+        typeof cloud.data!=='object'||Array.isArray(cloud.data)||!Object.keys(cloud.data).every(syncAllowed)||
+        Object.keys(cloud).some(k=>!['v','at','data'].includes(k)))) throw Error('Это не хранилище NTE. Запись отменена');
+    const mine=syncCollect();
+    const merged=syncMerged(cloud.data,cloud.at,cfg.np===id?cfg.at||0:0,mine);
+    const at=Date.now();
+    const body=JSON.stringify({v:1,at,data:merged});
+    await syncTry(id,{method:'POST',headers:{'Content-Type':'application/json'},body},current);
+    if(!current()||JSON.stringify(mine)!==JSON.stringify(syncCollect()))throw Error('Данные изменились во время запроса. Повтори синхронизацию');
+    const before=new Map();
+    try{
+      for(const k of Object.keys(cloud.data||{})){
+        const v=merged[k];
+        if(JSON.stringify(v)===JSON.stringify(mine[k]))continue;
+        before.set(k,localStorage.getItem(k));
+        localStorage.setItem(k,k.startsWith('nte-awk-')&&typeof v==='string'?v:JSON.stringify(v));
+      }
+      syncCfgSave({np:id,at});
+    }catch(error){
+      for(const [k,v] of before)if(v==null)localStorage.removeItem(k);
+      for(const [k,v] of before)if(v!=null)localStorage.setItem(k,v);
+      throw error;
+    }
+    say('готово: отметки сведены '+new Date(at).toLocaleString('ru'));
     draw();
-  } catch (e) {
-    say('не вышло: ' + (e && e.message ? e.message : e) +
-        '. Мешать может VPN или блокировщик.', 1);
-  }
+    return true;
+  }catch(e){
+    say('Синхронизация остановлена. '+(e.name==='TimeoutError'?'Нет ответа сервера.':e.message),1);
+    return false;
+  }finally{syncBusy=false}
 }
 function showSync() {
   const cfg = syncCfg();
@@ -6604,9 +6635,7 @@ function showSync() {
   if ($('syncOn')) $('syncOn').onclick = () => {
     const id = syncId($('syncKey').value);
     if (!id) { say('Не разобрал адрес. Нужна ссылка вида api.npoint.io/xxxxxxxx', 1); return; }
-    syncCfgSave({ np: id, at: 0 });
-    say('подключено, свожу отметки…');
-    syncNow(say).then(() => открытьИнструмент('cloud'));
+    syncNow(say,id).then(ok=>{if(ok)открытьИнструмент('cloud')});
   };
   if ($('syncGo')) $('syncGo').onclick = () => syncNow(say);
   if ($('syncShow')) $('syncShow').onclick = () => {
@@ -6614,7 +6643,7 @@ function showSync() {
     say('код в поле выше — скопируй и вставь на другом устройстве');
   };
   if ($('syncOff')) $('syncOff').onclick = () => {
-    syncCfgSave({});
+    try{syncCfgSave({})}catch{say('Не удалось отключить синхронизацию',1);return}
     открытьИнструмент('cloud');
   };
 }
