@@ -6,7 +6,7 @@
  const parent=()=>select({zzz:'.wrap > .top',gen:'body > header',nte:'.top .top-in',ef:'.ehead .top-in'}[game]);
  let state,rail,back,frame;
  // Start the first visible portraits while the game's databases are still loading.
- if(mq.matches && !location.hash && !navigator.connection?.saveData && ['zzz','nte'].includes(game)){
+ if(!document.documentElement.dataset.catalog && mq.matches && !location.hash && !navigator.connection?.saveData && ['zzz','nte'].includes(game)){
   const key='ax-grid-art-'+game;
   const pattern=game==='zzz'?/^img\/zzz\/agents\/card_\d+\.webp$/:/^img\/art\/[a-z0-9-]+\.png\?v=v\d+$/;
   try{
@@ -112,7 +112,7 @@ const icons=[
   if(!state?.items.length)return;
   if(!rail){
    back=document.createElement('a');
-   back.className='ax-home-link';back.href='/app.html';back.title='К разделам';
+   back.className='ax-home-link';back.href=document.documentElement.dataset.catalog==='sp'?'../app.html':'/app.html';back.title='К разделам';
    back.setAttribute('aria-label',back.title);
    back.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 3l9 8v9H15v-6H9v6H3Z"/></svg>';
    rail=document.createElement('div');rail.id='axGameBar';rail.setAttribute('role','navigation');

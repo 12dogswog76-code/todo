@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v116';
+const CACHE = 'moi-dela-v117';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -33,11 +33,11 @@ const IMG_CACHE = 'moi-dela-img';
 // пополняет агент (агент.ps1) при выкладке, когда меняется существующая
 // картинка; вместе с ним поднимается CACHE, иначе активации не будет.
 const IMG_STALE = [];
-const ASSETS = ['./', './index.html', './money.html', './zzz.html', './zzz-db.json',
+const ASSETS = ['./sp/index.html','./sp/catalog.css','./sp/zzz-base.css','./sp/characters.js','./sp/builds.js','./sp/catalog.js','./sp/library.js','./sp/art/cinderella.webp','./', './index.html', './money.html', './zzz.html', './zzz-db.json',
                 './zzz-extra.json', './zzz-guide.json', './zzz-tier.json', './zzz-mats.json', './zzz-mat-icons.json', './manifest.json', './icon.svg',
                 './manifest-zzz.json',
                 './todo-app.js', './money-app.js', './zzz-app.js',
-                './app.html', './app-shell.js', './assistant.js', './miyabi.png','./pat-player.js','./patpat/patpat.png','./patpat/pat.ogg','./patpat/pat1.ogg','./patpat/pat2.ogg','./patpat/LICENSE.txt','./patpat/GPL-3.0.txt','./patpat/NOTICE.txt', './game-bar.js','./game-bar.css', './app-news.js', './inbox-binding.js', './local-profile.js', './sync-storage.js', './home.js', './home.css','./weather.css','./disclosure.css','./home-events.json', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
+                './app.html', './app-shell.js', './assistant.js', './miyabi.png','./pat-player.js','./patpat/patpat.png','./patpat/pat.ogg','./patpat/pat1.ogg','./patpat/pat2.ogg','./patpat/LICENSE.txt','./patpat/GPL-3.0.txt','./patpat/NOTICE.txt', './app-update.js','./game-bar.js','./game-bar.css', './app-news.js', './inbox-binding.js', './local-profile.js', './sync-storage.js', './home.js', './home.css','./weather.css','./disclosure.css','./home-events.json', './focus.css', './focus.js', './zzz-events.json', './work.js', './zxing.js', './finance.js', './manifest-app.json',
                 // оболочка: арты плиток и шрифты (берутся из NTE)
                 './img/app/zzz.webp', './img/app/nte.webp', './img/app/ef.webp', './img/app/mark.svg', './img/app/favicon.svg', './img/app/icon.svg', './img/app/icon-192.png',
                 './nte/fonts/oswald-cyr.woff2', './nte/fonts/oswald-latin.woff2',
@@ -158,6 +158,7 @@ self.addEventListener('fetch', e => {
         // которая ближе по адресу: с /nte/ логично показать справочник, а не
         // список дел.
         return net.catch(() => caches.match(
+          url.pathname.indexOf('/sp/') === 0 ? './sp/index.html' :
           url.pathname.indexOf('/gen/') === 0 ? './gen/index.html' :
           url.pathname.indexOf('/nte/') === 0 ? './nte/index.html' :
           url.pathname.indexOf('/ef/') === 0 ? './ef/index.html' : './index.html'));
@@ -190,7 +191,7 @@ self.addEventListener('fetch', e => {
   }
   // Картинки ZZZ: кэш в приоритете (их много, они не меняются) и живут в своём
   // кэше, который не сбрасывается при обновлении сайта.
-  if (url.pathname.indexOf('/img/zzz/') !== -1 || url.pathname.indexOf('/gen/img/') !== -1 || url.pathname.indexOf('/nte/img/') !== -1 ||
+  if (/^\/sp\/(art|items)\//.test(url.pathname) || url.pathname.indexOf('/img/zzz/') !== -1 || url.pathname.indexOf('/gen/img/') !== -1 || url.pathname.indexOf('/nte/img/') !== -1 ||
       url.pathname.indexOf('/ef/img/') === 0 || url.pathname.indexOf('/ef/map/') === 0) {
     e.respondWith(
       caches.open(IMG_CACHE).then(c => c.match(e.request).then(hit => {

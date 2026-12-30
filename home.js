@@ -1,9 +1,9 @@
 (()=>{
  const $=s=>document.querySelector(s);
  const doc=document.documentElement,storeKey='ax-weather';
- const section=doc.dataset.sec,home=section==='app';
+ const section=doc.dataset.catalog||doc.dataset.sec,home=section==='app';
  // Общая навигация вне карточек и служебных ссылок.
- const games={zzz:['Zenless','zzz.html'],nte:['NTE','nte/'],gen:['Genshin','gen/'],ef:['Endfield','ef/']};
+ const games={zzz:['Zenless','zzz.html'],nte:['NTE','nte/'],gen:['Genshin','gen/'],ef:['Endfield','ef/'],sp:['Silver Palace','sp/index.html']};
  if(Object.hasOwn(games,section)){
   const anchor=$(section==='gen'?'#layout':section==='ef'?'#src':'#foot');
   if(anchor){
@@ -49,7 +49,7 @@
 <div class="between end"><button id="weatherReset" class="quiet">Сбросить</button><button class="done" popovertarget="weather" popovertargetaction="hide">Готово</button></div>
 </div>`);
  if(!home){
-  const anchor=$({gen:'#menu',zzz:'#urgentZ',nte:'#tools',ef:'#opsBack',todo:'.wrap > h1',money:'#editModeBtn'}[section]);
+  const anchor=$({sp:'#search',gen:'#menu',zzz:'#urgentZ',nte:'#tools',ef:'#opsBack',todo:'.wrap > h1',money:'#editModeBtn'}[section]);
   anchor.insertAdjacentHTML(section==='todo'?'beforeend':'beforebegin','<button type="button" id="weatherBtn" aria-label="Погода и фон" title="Погода и фон" popovertarget="weather"></button>');
   $('#weather .motionRow').firstChild.textContent='Анимации';
  }
@@ -109,7 +109,7 @@
  $('#presets').innerHTML=Object.keys(palettes).map(k=>'<button data-palette="'+k+'"><i></i>'+palettes[k][0]+'</button>').join('');
  // Формируем снежную кромку в пикселях по ширине каждой карточки.
  const selector=home?'.game,.tilex,.event,.nc':{
-  zzz:'.top > .logo,#menuBtn,#modal.open .hart .who',
+  sp:'.top > .logo',zzz:'.top > .logo,#menuBtn,#modal.open .hart .who',
   nte:'.top-in .logo,#toolsBtn',ef:'.top-in .logo,#toolsBox > button',
   gen:'#account',todo:'.addbox',money:'.tabs'
  }[section];

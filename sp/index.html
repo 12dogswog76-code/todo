@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru" data-sec="zzz" data-catalog="sp">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>Silver Palace · AlexTask</title>
+<link rel="stylesheet" href="zzz-base.css">
+<link rel="stylesheet" href="../design.css">
+<link rel="stylesheet" href="../focus.css">
+<link rel="stylesheet" href="../game-bar.css">
+<link rel="stylesheet" href="../weather.css">
+<link rel="stylesheet" href="catalog.css">
+<body class="zzzPage">
+<main class="wrap">
+  <div class="top">
+    <a class="spBack" href="../app.html">К играм</a><div class="logo"><button class="logo-btn" id="homeBtn"><span class="mark">SP</span><span>Silver Palace<small id="stats"></small></span></button></div>
+    <input type="search" id="search" placeholder="Найти персонажа" aria-label="Поиск по русскому или английскому имени">
+  </div>
+  <div class="fil" id="filters"></div>
+  <div class="grid" id="grid"></div>
+  <div id="library"></div>
+  <div class="empty" id="emptyMsg" hidden>Под эти фильтры никто не подходит</div>
+  <footer id="foot">Имена в рабочем переводе. Рейтинг и портреты из <a href="https://www.silverpalacebuild.com/characters">Silver Palace Build</a>. Состав сверен с <a href="https://www.prydwen.gg/silver-palace/characters">Prydwen</a>.</footer>
+</main>
+<dialog id="profile" aria-labelledby="name">
+  <form method="dialog"><button class="chip" aria-label="Закрыть">×</button></form>
+  <div class="profileLayout"><div class="artBox"><img id="portrait" alt="">
+  <div class="details"><h2 id="name"></h2><p id="subtitle"></p><p id="identity"></p><p id="rating"></p>
+    <a class="chip on" id="guide" target="_blank" rel="noopener noreferrer">Открыть гайд</a>
+  </div></div><div id="guideBody"></div></div>
+</dialog>
+<script src="characters.js"></script>
+<script src="builds.js"></script>
+<script src="../game-bar.js"></script>
+<script src="../home.js"></script>
+<script src="library.js"></script>
+<script src="catalog.js"></script>
+</body>
+</html>
