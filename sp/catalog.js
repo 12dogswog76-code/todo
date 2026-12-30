@@ -31,7 +31,7 @@ function openProfile(c){
   el('portrait').src='art/'+c.id+'.webp'
   el('profile').style.setProperty('--el',colors[c.element]+'75')
   el('name').textContent=c.ru
-  el('subtitle').textContent=c.name+' · '+c.element
+  el('subtitle').textContent=c.name+' · '+c.element+' · '+spRef.heroes[c.id].stars+'★'
   el('identity').textContent='Роль — '+roles[c.identity]+' ('+c.identity+')'
   el('rating').textContent='Рейтинг Silver Palace Build — '+c.tier
   el('guide').href=c.source

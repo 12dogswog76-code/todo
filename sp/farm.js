@@ -10,15 +10,15 @@ try{
 const matLabels={ascension:'Продвижение','skill-materials':'Навыки'}
 const matMode={ascension:true,'skill-materials':true}
 const fmt=n=>n.toLocaleString('ru-RU')
-const matTitle=id=>id==='ounce'?'Унции':materials.names[id]
+const matTitle=id=>spRef.names[id]
 function required(ids,mode){
  const sums=new Map()
  for(const id of new Set(ids)){
   const costs=materials.costs[id]
   if(!costs)continue
-  for(const [key,items] of Object.entries(costs)){
+  for(const key of Object.keys(costs)){
    if(!mode[key])continue
-   for(const [item,count] of Object.entries(items)){
+   for(const [item,count] of Object.entries(remaining(id,key))){
     if(!sums.has(item))sums.set(item,{item,count:0,users:new Set()})
     const row=sums.get(item)
     row.count+=count
@@ -36,6 +36,7 @@ function matLine(row,editable){
  icon.alt=''
  const info=node('div','')
  info.append(node('b','',matTitle(item)))
+ info.title=materials.names[item]
  const usersText=[...users].map(id=>roster.get(id).ru).join(', ')
  if(editable)info.append(node('small','',usersText))
  line.append(icon,info)
@@ -73,16 +74,18 @@ function matLine(row,editable){
 }
 function drawCosts(c){
  const details=node('details','spBlock')
- details.append(node('summary','','Материалы для полной прокачки'))
+ details.append(node('summary','','Материалы до цели'))
  for(const [k,title] of Object.entries(matLabels)){
   details.append(node('h4','',title))
-  for(const row of required([c.id],{[k]:true}))details.append(matLine(row,false))
+  const rows=required([c.id],{[k]:true})
+  for(const row of rows)details.append(matLine(row,false))
+  if(!rows.length)details.append(node('p','spHint','Цель достигнута'))
  }
  details.append(reference('characters/'+c.id+'/materials','Материалы на Silver Palace Build'))
  return details
 }
 function drawFarm(q,list){
- const note=node('div','spNote','Расчёт с нуля до максимума. Продвижение включает шесть этапов, навыки — все узлы. Расходы на опыт не входят. Общий запас вычитается один раз.')
+ const note=node('div','spNote','Задай уровни каждого героя. По умолчанию выбран путь с первого уровня до максимума. Расходы на опыт не входят. Общий запас вычитается один раз.')
  list.append(note)
  for(const [k,title] of Object.entries(matLabels)){
   const b=node('button','chip'+(matMode[k]?' on':''),title)
@@ -103,16 +106,26 @@ function drawFarm(q,list){
  }
  picker.append(options)
  list.append(picker)
- const entries=required(planned,matMode)
- if(!entries.length){
+ const selected=characters.filter(c=>planned.has(c.id))
+ if(!selected.length){
   list.append(node('p','spNote','Выбери персонажей выше или отметь «В плане» в карточке.'))
   return
  }
  const box=block('Материалы и склад')
+ for(const c of selected)list.append(editor(c,refresh,true))
+ list.append(box)
+ refresh()
+ function refresh(){
+ box.replaceChildren(node('h3','','Материалы и склад'))
+ const entries=required(planned,matMode)
+ if(!entries.length){
+  box.append(node('p','spNote','Для выбранных целей материалы не нужны'))
+  return
+ }
  for(const row of entries){
   if(!(matTitle(row.item)+' '+materials.names[row.item]+' '+[...row.users].map(id=>roster.get(id).ru).join(' ')).toLowerCase().includes(q))continue
   box.append(matLine(row,true))
  }
  if(box.children.length===1)box.append(node('p','spNote','Совпадений нет'))
- list.append(box)
+ }
 }

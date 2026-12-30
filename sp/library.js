@@ -22,19 +22,66 @@ function face(c){
   button.onclick=()=>openProfile(c)
   return button
 }
-function team(ids){
-  const box=node('div','team')
-  box.append(...ids.map(id=>face(roster.get(id))))
-  return box
+const duties={'Resonance Striker':'Урон резонанса','Skill Striker':'Урон навыков','Resonance Breaker':'Пробитие резонансом','Skill Breaker':'Пробитие навыками','Universal Support':'Поддержка','Resonance Support':'Усиление резонанса','Skill Support':'Усиление навыков','Sustain Healer':'Лечение'}
+function team(slots){
+  const wrap=node('div','spParty'),box=node('div','team'),hint=node('p','spHint')
+  const ids=slots.map(s=>s[0])
+  const swaps=fold('Замены по позициям')
+  const controls=[]
+  slots.forEach(([id,role,alts],i)=>{
+    if(!alts.length)return
+    const row=node('label','spSwap',duties[role])
+    const select=node('select','')
+    select.setAttribute('aria-label','Замена · '+roster.get(id).ru)
+    for(const key of new Set([id,...alts]))select.add(new Option(roster.get(key).ru,key))
+    select.onchange=()=>{
+      if(!ids.includes(select.value))ids[i]=select.value
+      refresh()
+    }
+    controls.push([select,i])
+    row.append(select)
+    swaps.append(row)
+  })
+  function refresh(){
+    box.replaceChildren()
+    const lines=[]
+    slots.forEach(([,role],i)=>{
+      const c=roster.get(ids[i]),btn=face(c)
+      btn.append(node('small','',duties[role]))
+      box.append(btn)
+      if(role.endsWith('Striker'))lines.push(c.ru+' наносит основной урон '+(role.startsWith('Skill')?'навыками':'резонансом'))
+      if(role.endsWith('Breaker'))lines.push(c.ru+' отвечает за пробитие')
+      if(role.endsWith('Healer'))lines.push(c.ru+' лечит отряд')
+      if(role.endsWith('Support'))lines.push(c.ru+' '+({'Skill Support':'усиливает навыки','Resonance Support':'усиливает резонанс','Universal Support':'поддерживает отряд'})[role])
+    })
+    hint.textContent=lines.join('. ')+'.'
+    for(const [select,i] of controls){
+      select.value=ids[i]
+      for(const opt of select.options)opt.disabled=opt.value!==ids[i]&&ids.includes(opt.value)
+    }
+  }
+  refresh()
+  wrap.append(box,hint)
+  if(controls.length){
+    const reset=node('button','chip','Вернуть состав')
+    reset.onclick=()=>{slots.forEach(([id],i)=>ids[i]=id);refresh()}
+    swaps.append(node('p','spHint','Варианты для отдельных позиций. Совместимость нескольких замен не проверена.'),reset)
+    wrap.append(swaps)
+  }
+  return wrap
 }
 function gearLine([name,file],index){
-  const row=node('div','gearLine')
+  const data=spRef.gear[name],details=node('details','spGear')
+  const row=node('summary','gearLine')
   const pic=node('img','')
   pic.src='items/'+file
   pic.alt=''
-  row.append(pic,node('b','',name))
-  if(index!=null)row.append(node('small','',index===0?'Основной вариант':'Замена '+index))
-  return row
+  row.append(pic,node('b','',data.ru))
+  if(index!=null)row.append(node('small','',typeof index==='string'?index:index===0?'Основной вариант':'Замена '+index))
+  details.append(row,node('p','spHint',name))
+  const meta=data.role?roles[data.role]+' · '+data.stars+'★ · Ур. 80 · Атака '+data.atk+' · HP '+fmt(data.hp):data.url.startsWith('implements/')?'Комплект из четырёх предметов':'Озарение'
+  details.append(node('p','spHint',meta),node('p','spEffect',data.effect),reference(data.url,data.role?'Все эффекты мотива · ранг 1 и выше':'Все эффекты предмета'))
+  return details
 }
 function block(title){
   const box=node('section','spBlock')
@@ -46,11 +93,16 @@ function drawGuide(c){
   body.replaceChildren()
   const top=block('Рекомендуемая сборка')
   for(const k in categories){
-    const row=gearLine(data[k][0])
-    row.append(node('small','',categories[k]))
-    top.append(row)
+    top.append(gearLine(data[k][0],categories[k]))
   }
-  body.append(top)
+  let costs=drawCosts(c)
+  const controls=editor(c,()=>{
+    const next=drawCosts(c)
+    next.open=costs.open
+    costs.replaceWith(next)
+    costs=next
+  })
+  body.append(top,controls,costs,...kitPanels(c))
   for(const [key,title] of [['stats','Приоритет характеристик'],['skills','Порядок прокачки']]){
     const box=block(title), list=node('ol','priority')
     for(const entry of data[key]){
@@ -62,8 +114,8 @@ function drawGuide(c){
     body.append(box)
   }
   const teams=block('Отряды')
-  teams.append(...data.teams.map(team))
-  body.append(drawCosts(c),teams)
+  teams.append(...spRef.heroes[c.id].teams.map(team))
+  body.append(teams)
   for(const k in categories){
     if(data[k].length<2)continue
     const box=node('details','spBlock')
@@ -91,7 +143,7 @@ function drawLibrary(q){
     }
     const items=new Map()
     for(const c of characters)for(const item of builds[c.id][category]){
-      if(!matches(c)&&!item[0].toLowerCase().includes(q))continue
+      if(!matches(c)&&!(item[0]+' '+spRef.gear[item[0]].ru+' '+spRef.gear[item[0]].effect).toLowerCase().includes(q))continue
       if(!items.has(item[0]))items.set(item[0],{item,users:[]})
       items.get(item[0]).users.push(c)
     }
@@ -109,12 +161,13 @@ function drawLibrary(q){
     }
   }else if(section==='squad'){
     const seen=new Set()
-    for(const data of Object.values(builds))for(const ids of data.teams){
+    for(const data of Object.values(spRef.heroes))for(const slots of data.teams){
+      const ids=slots.map(s=>s[0])
       const id=[...ids].sort().join(',')
       if(seen.has(id)||!ids.some(i=>matches(roster.get(i))))continue
       seen.add(id)
       const box=node('section','spBlock')
-      box.append(team(ids))
+      box.append(team(slots))
       list.append(box)
     }
   }else{

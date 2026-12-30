@@ -102,3 +102,24 @@ body:has(#profile[open]){overflow:hidden}
  .matLine .totals{grid-column:2/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px}
  .matLine{font-size:13px;overflow-wrap:anywhere}
 }
+.spBlock[open]>summary::after,.spGear[open]>summary::after{content:'⌃'}
+.spBlock .spGear:not([open])>summary::after{content:'⌄'}
+.spBlock .gearLine{font-size:14px;gap:8px;overflow-wrap:anywhere}
+.spGear+.spGear,.spParty+.spParty{border-top:1px solid #ffffff18}
+.spParty+.spParty{margin-top:16px;padding-top:16px}
+.spParty small{color:var(--acc);padding:0 3px 8px;overflow-wrap:anywhere;font-size:11px}
+.spParty details{margin-top:9px;padding:12px}
+.spParty summary{font-size:14px}
+.spGear[open]{padding-bottom:10px}
+.spHint,.spEffect{font-size:13px;line-height:1.55;margin:7px 0;color:#bbceda}
+.spEffect{color:#ebf6ff;font-size:14px}
+.spStats{width:100%;margin-top:14px;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+.spStats :is(td,th){padding:5px;border-bottom:1px solid #ffffff0f}
+.spStats th,.spLevels b{color:var(--acc)}
+.spStats :first-child{text-align:left}
+.spLevels,.spSwap{display:grid;align-items:center;gap:8px;font-size:13px;margin:12px 0;grid-template-columns:1fr repeat(2,minmax(64px,18%))}
+.spSwap{grid-template-columns:1fr minmax(0,55%)}
+.spLevels select,.spSwap select{border:1px solid #ffffff29;background:#102633;color:#eefafa;font:inherit;min-width:0;width:100%;padding:8px 4px;min-height:40px;border-radius:10px;cursor:pointer}
+.spLevels select:focus,.spSwap select:focus{outline:2px solid var(--acc)}
+.spLevels span{overflow-wrap:anywhere}
+#library[data-view=mats]{grid-template-columns:minmax(0,1fr)}
