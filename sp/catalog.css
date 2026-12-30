@@ -195,3 +195,15 @@ html[data-sec=zzz] #profile #sheet details[open]>summary::after{transform:rotate
 .spLevels select:focus,.spSwap select:focus{outline:2px solid var(--acc)}
 .spLevels span{overflow-wrap:anywhere}
 #library[data-view=mats]{grid-template-columns:minmax(0,1fr)}
+.spWeaponStats,.spRanks,.spRankButtons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spWeaponStats span{display:grid;gap:4px;padding:9px 12px;border-radius:14px;flex:1;background:#ffffff0b;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.spWeaponStats small,.spRanks>b{font:500 12px var(--dz-sys);color:var(--tx2)}
+.spRole{font-size:13px;font-weight:600;color:var(--acc);margin:14px 0 8px}
+.spRanks{margin:8px 0 12px}
+.spRankButtons{border-radius:24px;padding:3px;gap:2px;background:#0003;flex:none}
+.spRankButtons button{width:34px;height:34px;font:600 14px var(--dz-sys);color:var(--tx);background:none;border-radius:50%;border:0;cursor:pointer}
+.spRankButtons button:hover{background:#ffffff18}
+.spRankButtons button[aria-pressed=true]{color:#10242a;background:var(--acc)}
+.spRanks .spHint{margin:0}
+#sheet .spGear>.spEffect{color:var(--tx);line-height:1.55}
+.spGear>.spSource{display:inline-block;font-size:12px;padding:6px 0}

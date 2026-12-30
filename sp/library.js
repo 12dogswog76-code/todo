@@ -81,8 +81,43 @@ function gearLine([name,file],index){
   if(index!=null)row.append(node('small','',typeof index==='string'?index:index===0?'Основной вариант':'Замена '+index))
   row.title=name
   details.append(row)
-  const meta=data.role?roles[data.role]+' · '+data.stars+'★ · Ур. 80 · Атака '+data.atk+' · Здоровье '+fmt(data.hp):data.url.startsWith('implements/')?'Комплект из четырёх предметов':'Озарение'
-  details.append(node('p','spHint',meta),node('p','spEffect',data.effect),reference(data.url,data.role?'Все эффекты мотива · ранг 1 и выше':'Все эффекты предмета'))
+  const effect=node('p','spEffect')
+  if(data.role){
+    const controls=node('div','spRanks')
+    const buttons=node('div','spRankButtons')
+    buttons.setAttribute('role','group')
+    buttons.setAttribute('aria-label','Ранг · '+data.ru)
+    const copies=node('span','spHint')
+    controls.append(node('b','','Ранг'),buttons,copies)
+    const pick=i=>{
+      for(const [j,button] of [...buttons.children].entries()){
+        button.setAttribute('aria-pressed',j===i)
+      }
+      copies.textContent=(i+1)+(i===0?' копия':i===4?' копий':' копии')
+      let k=0
+      effect.textContent=data.effect.replaceAll('@',()=>data.values[i][k++].replace('.',','))
+    }
+    data.values.forEach((v,i)=>{
+      const b=node('button','',i+1)
+      b.type='button'
+      b.onclick=()=>pick(i)
+      buttons.append(b)
+    })
+    pick(0)
+    const stats=node('div','spWeaponStats')
+    for(const [label,start,end] of [['Атака',data.atk1,data.atk],['Здоровье',data.hp1,data.hp]]){
+      const stat=node('span','')
+      stat.append(node('small','',label),node('b','',fmt(start)+' → '+fmt(end)))
+      stats.append(stat)
+    }
+    effect.setAttribute('aria-live','polite')
+    details.append(node('p','spHint',data.stars+'★ · Ур. 1 → 80'),stats,node('p','spRole','Эффект только для роли «'+roles[data.role]+'»'),controls)
+  }else{
+    effect.textContent=data.effect
+    const text=data.main?'Озарение · '+data.main:'Бонус за четыре предмета'
+    details.append(node('p','spHint',text))
+  }
+  details.append(effect,reference(data.url,'Silver Palace Build ↗'))
   return details
 }
 function block(title){
