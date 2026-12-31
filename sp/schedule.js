@@ -22,26 +22,69 @@ function reference(path,text){
  a.target='_blank';a.rel='noopener noreferrer'
  return a
 }
+const eventColors={'Эндгейм':'#ffa951','События':'#73caff','Мини-игры':'#f1cb65','Пропуск':'#bb93ff','Вход':'#55e4af','Коллаборации':'#ff9fc6','Испытания':'#ff8976','Внешнее':'#90a4ff','Сюжет':'#bbd2e0'}
+function kind([title,,,desc]){
+ if(title==='Twitch Drops')return 'Внешнее'
+ if(/пропуск/i.test(title))return 'Пропуск'
+ if(/вход/i.test(title+desc))return 'Вход'
+ if(/Анипоп/.test(title))return 'Мини-игры'
+ if(/коллаборац/i.test(title+desc))return 'Коллаборации'
+ if(/сюжет/i.test(desc))return 'Сюжет'
+ if(/Режим/.test(desc))return 'Эндгейм'
+ if(/испытан/i.test(desc+title))return 'Испытания'
+ return 'События'
+}
+function roadmap(rows){
+ const box=block('Календарь событий'),date=s=>Date.parse(s.slice(0,10))/86400000
+ const a=Math.min(...rows.map(r=>date(r[1]))),b=Math.max(...rows.map(r=>date(r[2]||r[1])))+1
+ box.classList.add('wide')
+ for(const row of rows){
+  const [name,start,end]=row,bar=node('div','road'),track=node('div','trackTime'),fill=node('i','')
+  bar.append(node('span','',name),track,node('small','',dayLabel(start).slice(0,5)+(end?' – '+dayLabel(end).slice(0,5):'')))
+  fill.style.background=eventColors[kind(row)]
+  fill.style.left=100*(date(start)-a)/(b-a)+'%'
+  fill.style.width=100*(date(end||start)+1-date(start))/(b-a)+'%'
+  track.append(fill);box.append(bar)
+ }
+ return box
+}
 function drawSchedule(q,list){
- const isBanner=section==='banner'
- const rows=isBanner?banners:events
- const note=node('div','spNote','Время сервера UTC+8. Если часы не указаны, в день смены сверь расписание в игре. ')
- note.append(reference(isBanner?'banners':'events','Календарь источника'))
+ const banner=section==='banner'
+ const rows=(banner?banners:events).filter(([name,,,desc,id])=>(name+' '+desc+' '+(roster.get(id)?.name||'')).toLowerCase().includes(q)).sort((a,b)=>a[1].localeCompare(b[1]))
+ const note=node('div','spNote','UTC+8 · Для событий без даты окончания отмечен только старт. ')
+ note.append(reference(banner?'banners':'events','Календарь источника'))
  list.append(note)
- for(const state of ['Идёт','День смены','Скоро','Дата начала','Постоянно','Завершено']){
-  for(const row of rows){
+ if(!rows.length){list.append(node('p','spNote','По запросу ничего не найдено'));return}
+ if(!banner)list.append(roadmap(rows))
+ for(const group of banner?['Сейчас','Скоро','Дата начала','Постоянно','Завершено']:Object.keys(eventColors)){
+  const current=rows.filter(row=>group===(banner?({'Идёт':'Сейчас','День смены':'Сейчас'}[phase(row)]||phase(row)):kind(row)))
+  if(!current.length)continue
+  list.append(node('h3','wide',group))
+  for(const row of current){
    const [name,start,end,desc,id]=row
-   if(phase(row)!==state||!(name+' '+desc+' '+(roster.get(id)?.name||'')).toLowerCase().includes(q))continue
    const box=block(name)
    box.classList.add('schedule')
+   box.style.setProperty('--tone',eventColors[group]||'var(--acc)')
    const date=node('div','dates',dayLabel(start)+(end?' — '+dayLabel(end):row[6]?'':' · окончание не указано'))
-   box.prepend(node('small','state',state))
-   box.append(date,node('p','',desc))
-   if(id)box.append(face(roster.get(id)))
-   list.append(box)
+   const time=group==='Скоро'?start:end
+   if(banner){
+    const type=desc.startsWith('Мотив')?'Мотив':'Персонаж'
+    const version=({'2026-12-14':'1.0 · Фаза 1','2027-01-04':'1.0 · Фаза 2','2027-01-25':'1.1'}[start.slice(0,10)])
+    const days=time?Math.ceil((Date.parse(time+(time.includes('T')?':00':'T00:00:00')+'+08:00')-Date.now())/86400000):0
+    box.prepend(node('small','state',[type,!row[6]&&version,days>0&&(group==='Скоро'?'До старта ':'Осталось ')+days+' дн.'].filter(Boolean).join(' · ')))
+    if(id&&type==='Персонаж')box.prepend(face(roster.get(id)))
+    if(type==='Мотив'&&id){
+     const item=builds[id].motives.find(([key])=>spRef.gear[key].ru===name)
+     if(item)box.append(gearLine(item))
+    }
+   }else{
+    box.prepend(node('small','state',phase(row)))
+    if(name==='Twitch Drops')box.prepend(asset('twitch',name))
+    if(name==='Две недели дедукции')box.append(face(roster.get('cynthia-ii')))
+   }
+   box.append(date,node('p','',desc));list.append(box)
   }
  }
- if(list.children.length===1)list.append(node('p','spNote','По запросу ничего не найдено'))
 }
 function drawCodes(q,list){
  const note=node('div','spNote','Проверка источника от '+promo.asOf+'. Сроки действия не указаны. В игре открой настройки → аккаунт → Redemption Code. ')
@@ -52,7 +95,9 @@ function drawCodes(q,list){
   const box=block(code)
   box.classList.add('coupon')
   for(const [item,count] of rewards){
-   const line=node('p','',item)
+   const line=node('p','')
+   const file={'Унции':'mat-ounce','Наука обо всём, том III':'book','Золотая закладка симуляции':'ticket'}[item]
+   line.append(file?asset(file,item):item)
    line.append(node('b','',count.toLocaleString('ru-RU')))
    box.append(line)
   }

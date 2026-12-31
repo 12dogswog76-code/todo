@@ -41,53 +41,14 @@ function fold(text){
  panel.append(node('summary','',text))
  return panel
 }
-function editor(c,onChange,showName=false){
- const panel=fold(''), pairs=ranges(c.id)
- const grid=node('div','spLevels')
- grid.append(node('b','','Прокачка'),node('b','','Сейчас'),node('b','','Цель'))
- const describe=()=>{
-  const [a,b]=pairs[0]
-  panel.firstChild.textContent=(showName?c.ru:'Прокачка')+' · ур. '+levels[a]+' → '+levels[b]
+function rangeBar(label,max,value,action){
+ const input=node('input','levelRange')
+ input.type='range';input.min=0;input.max=max;input.value=value
+ input.setAttribute('aria-label',label)
+ input.oninput=()=>{
+  input.style.setProperty('--fill',100*input.value/max+'%')
+  action(Number(input.value))
  }
- describe()
- scales.forEach((s,i)=>{
-  const title=i?skillNames[i-1]:'Уровень'
-  grid.append(node('span','',title))
-  const fields=[0,1].map(side=>{
-   const field=node('select','')
-   field.setAttribute('aria-label',c.ru+' · '+title+' · '+(side?'Цель':'Сейчас'))
-   s.forEach((label,j)=>field.add(new Option(label,j)))
-   field.value=pairs[i][side]
-   field.onchange=()=>{
-    pairs[i][side]=Number(field.value)
-    if(pairs[i][0]>pairs[i][1])pairs[i][1]=pairs[i][0]
-    sync()
-    describe()
-    try{localStorage.setItem(progressKey,JSON.stringify(progress))}catch{el('storageWarning').hidden=false}
-    onChange()
-   }
-   grid.append(field)
-   return field
-  })
-  function sync(){
-   fields[1].value=pairs[i][1]
-   for(const option of fields[1].options)option.disabled=Number(option.value)<pairs[i][0]
-  }
-  sync()
- })
- panel.append(grid,node('p','spHint','Знак «+» после уровня означает, что прорыв уже пройден. Опыт указан в материалах отдельно.'))
- return panel
-}
-function kitPanels(c){
- const hero=spRef.heroes[c.id]
- const stats=fold('Базовые характеристики'),table=node('table','spStats')
- for(const [i,row] of [['Ур.','Здоровье','Атака','Защита'],...hero.stats].entries()){
-  const line=table.insertRow()
-  for(const value of row)line.append(node(i?'td':'th','',value))
- }
- stats.append(table,node('p','spHint','Без экипировки и усилений отряда'))
- const skills=fold('Способности'),copies=fold('Дубликаты · рекомендуемый этап '+hero.best)
- hero.skills.forEach((text,i)=>skills.append(node('h4','',skillNames[i]),node('p','spEffect',text)))
- hero.copies.forEach((text,i)=>copies.append(node('h4','',String(i+1)+(i+1===hero.best?' · Выбор Silver Palace Build':'')),node('p','spEffect',text)))
- return [stats,skills,copies]
+ input.oninput()
+ return input
 }

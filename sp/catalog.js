@@ -6,6 +6,7 @@ const roles={Hero:'Герой',Guardian:'Страж',Outlaw:'Изгой',Witness
 function readSet(suffix){
   try{return new Set(JSON.parse(localStorage.getItem('alextask.silver-palace.'+suffix+'.v1')||'[]'))}catch{return new Set()}
 }
+const tracked=readSet('tracking')
 const marked=readSet('codes'),owned=readSet('owned'),planned=readSet('plan'),favorites=readSet('fav')
 function toggleSet(set,id,suffix){
   if(set.has(id))set.delete(id)
@@ -35,6 +36,7 @@ function openProfile(c){
   el('portrait').style.setProperty('--focus',(focus[c.id]??50)+'%')
   el('portrait').src='art/'+c.id+'.webp'
   el('profile').style.setProperty('--el',colors[c.element])
+  el('profile').dataset.hero=c.id
   el('name').textContent=c.ru
   el('subtitle').replaceChildren(icon(c.element),node('b','',spRef.heroes[c.id].stars+'★'),node('span','','Тир '+c.tier))
   el('identity').textContent=elements[c.element]+' · '+roles[c.identity]
@@ -136,7 +138,9 @@ function render(){
 el('search').oninput=render
 el('homeBtn').onclick=()=>{filter='Все';switchPage('')}
 el('profile').onclick=e=>{if(e.target===el('profile'))el('profile').close()}
+el('profile').addEventListener('close',()=>{if(section==='mats'||section==='map')render()})
 async function startSP(){
+ switchPage('')
  if(location.protocol!=='file:'){
   try{
    const response=await fetch('snapshot.json',{cache:'no-cache',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000)})
@@ -152,10 +156,10 @@ async function startSP(){
    events.splice(0,events.length,...data.events)
    banners.splice(0,banners.length,...data.banners)
    document.documentElement.dataset.spFeed='ok'
+   if(!section&&!el('profile').open)render()
   }catch{
    el('foot').prepend(node('p','spHint','Загружена встроенная копия справочника.'))
   }
  }
- switchPage('')
 }
 startSP()

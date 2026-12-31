@@ -1,133 +1,73 @@
 'use strict'
-const stockKey='alextask.silver-palace.stock.v1'
-const stock=Object.create(null)
-try{
- const saved=JSON.parse(localStorage.getItem(stockKey)||'{}')
- for(const [key,value] of Object.entries(saved)){
-  if(Object.hasOwn(materials.names,key)&&Number.isSafeInteger(value)&&value>=0&&value<=999999999)stock[key]=value
- }
-}catch{}
-const matLabels={ascension:'Продвижение','skill-materials':'Навыки'}
-const matMode={ascension:true,'skill-materials':true}
 const fmt=n=>n.toLocaleString('ru-RU')
-const matTitle=id=>spRef.names[id]
-function required(ids,mode){
- const sums=new Map()
- for(const id of new Set(ids)){
-  const costs=materials.costs[id]
-  if(!costs)continue
-  for(const key of Object.keys(costs)){
-   if(!mode[key])continue
-   for(const [item,count] of Object.entries(remaining(id,key))){
-    if(!sums.has(item))sums.set(item,{item,count:0,users:new Set()})
-    const row=sums.get(item)
-    row.count+=count
-    row.users.add(id)
-   }
-  }
- }
- return [...sums.values()]
-}
-function matLine(row,editable){
- const {item,count,users}=row
- const line=node('div','matLine')
- const icon=node('img','')
- icon.src='items/mat-'+item+'.webp'
- icon.alt=''
- const info=node('div','')
- info.append(node('b','',matTitle(item)))
- info.title=materials.names[item]
- const usersText=[...users].map(id=>roster.get(id).ru).join(', ')
- if(editable)info.append(node('small','',usersText))
- line.append(icon,info)
- if(!editable){
-  line.append(node('strong','',fmt(count)))
-  return line
- }
- const amount=node('label','stock','На складе')
- const field=node('input','')
- field.type='number';field.min='0';field.max='999999999';field.step='1';field.inputMode='numeric'
- field.setAttribute('aria-label','На складе · '+matTitle(item))
- field.value=stock[item]??''
- field.placeholder='0'
- amount.append(field)
- const totals=node('div','totals')
- const left=node('b','')
- totals.append(node('small','','Нужно '+fmt(count)),left)
- function update(){
-  const diff=Math.max(0,count-(stock[item]||0))
-  left.textContent=diff?'Не хватает '+fmt(diff):'Хватает'
-  line.classList.toggle('enough',!diff)
- }
- field.oninput=()=>{
-  if(!field.validity.valid){
-   left.textContent='Введи целое число от 0 до 999 999 999'
-   return
-  }
-  stock[item]=Number(field.value)
-  try{localStorage.setItem(stockKey,JSON.stringify(stock))}catch{el('storageWarning').hidden=false}
-  update()
- }
- update()
- line.append(amount,totals)
+function matLine(item,count){
+ const title=item==='book'?'Наука обо всём, том III':spRef.names[item]
+ const line=node('div','cost')
+ line.append(asset(item==='book'?item:'mat-'+item),node('span','',title),node('b','',fmt(count)))
  return line
 }
-function drawCosts(c){
- const details=node('details','spBlock')
- details.append(node('summary','','Материалы до цели'),experience([c.id]))
- for(const [k,title] of Object.entries(matLabels)){
-  details.append(node('h4','',title))
-  const rows=required([c.id],{[k]:true})
-  for(const row of rows)details.append(matLine(row,false))
-  if(!rows.length)details.append(node('p','spHint','Цель достигнута'))
- }
- return details
-}
-function drawFarm(q,list){
- const note=node('div','spNote','Задай уровни каждого героя. По умолчанию выбран путь с первого уровня до максимума. Опыт и плата за уровни показаны отдельно. Общий запас вычитается один раз.')
- list.append(note)
- for(const [k,title] of Object.entries(matLabels)){
-  const b=node('button','chip'+(matMode[k]?' on':''),title)
-  b.setAttribute('aria-pressed',matMode[k])
-  b.onclick=()=>{
-   if(matMode[k]&&Object.values(matMode).filter(Boolean).length===1)return
-   matMode[k]=!matMode[k];render()
+function training(c){
+ const panel=node('div','train'),pairs=ranges(c.id)
+ const tracker=node('label','track','Показывать на карте · '+c.ru)
+ const checkbox=node('input','')
+ checkbox.type='checkbox';checkbox.checked=tracked.has(c.id)
+ checkbox.onchange=()=>toggleSet(tracked,c.id,'tracking')
+ tracker.prepend(checkbox)
+ for(const [key,title,indices] of [['ascension','Продвижение',[0]],['skill-materials','Навыки',[1,2,3,4,5]]]){
+  const box=block(title),totals=node('div','costs')
+  function refresh(){
+   const counts=remaining(c.id,key)
+   if(key==='ascension'){
+    const [xp,money]=levelBudget(c.id)
+    counts.book=Math.ceil(xp/10000)
+    counts.ounce=(counts.ounce||0)+money
+   }
+   totals.replaceChildren(...Object.entries(counts).filter(([,n])=>n).map(([id,n])=>matLine(id,n)))
+   if(!totals.children.length)totals.append(node('p','spHint','Цель достигнута'))
   }
-  el('filters').append(b)
+  const current=fold('Текущая прокачка')
+  for(const i of indices){
+   const label=i?skillNames[i-1]:'Уровень'
+   const scale=scales[i],pair=pairs[i],out=node('b','')
+   const caption=node('div','skrow',label)
+   if(i)caption.prepend(asset('skill-'+c.id+'-'+(i-1)))
+   caption.append(out)
+   const bars=[]
+   for(const j of [1,0]){
+    const bar=rangeBar((j?'Цель · ':'Сейчас · ')+label,scale.length-1,pair[j],value=>{
+     if(value!==pair[j]){
+      pair[j]=value
+      if(pair[0]>pair[1]){const other=bars[1-j];other.value=value;other.oninput()}
+      try{localStorage.setItem(progressKey,JSON.stringify(progress))}catch{el('storageWarning').hidden=false}
+      refresh()
+     }
+     out.textContent=pair.map(n=>scale[n]).join(' → ')
+    })
+    bars[j]=bar
+   }
+   box.append(caption,bars[1])
+   current.append(node('small','',label),bars[0])
+  }
+  box.append(current,totals)
+  if(key==='ascension')box.append(node('p','spHint','«+» — после прорыва. Унции включают уровни и прорывы. Тома III округлены вверх.'),tracker)
+  panel.append(box);refresh()
  }
- const picker=block('В плане · '+characters.filter(c=>planned.has(c.id)).length)
- const options=node('div','names')
- for(const c of characters){
-  const b=node('button','chip'+(planned.has(c.id)?' on':''),c.ru)
-  b.setAttribute('aria-pressed',planned.has(c.id))
-  b.onclick=()=>{toggleSet(planned,c.id,'plan');render()}
-  options.append(b)
- }
- picker.append(options)
+ return panel
+}
+const expanded=new Set()
+function drawFarm(q,list){
+ const picker=node('div','selectors')
  list.append(picker)
- const selected=characters.filter(c=>planned.has(c.id))
- if(!selected.length){
-  list.append(node('p','spNote','Выбери персонажей выше или в разделе «Кого качать».'))
-  return
+ for(const c of characters){
+  if(![c.name,c.ru,...Object.values(spRef.keys[c.id]).flat().map(i=>spRef.names[i])].join(' ').toLowerCase().includes(q))continue
+  const b=face(c)
+  b.setAttribute('aria-pressed',expanded.has(c.id))
+  b.onclick=()=>{if(expanded.has(c.id))expanded.delete(c.id);else expanded.add(c.id);render()}
+  picker.append(b)
+  if(expanded.has(c.id)){
+   const box=block(c.ru)
+   box.append(training(c));list.append(box)
+  }
  }
- const xp=node('div','')
- const box=block('Материалы и склад')
- for(const c of selected)list.append(editor(c,refresh,true))
- list.append(xp,box)
- refresh()
- function refresh(){
- xp.hidden=!matMode.ascension
- xp.replaceChildren(experience(selected.map(c=>c.id)))
- box.replaceChildren(node('h3','','Материалы и склад'))
- const entries=required(planned,matMode)
- if(!entries.length){
-  box.append(node('p','spNote','Для выбранных целей материалы не нужны'))
-  return
- }
- for(const row of entries){
-  if(!(matTitle(row.item)+' '+materials.names[row.item]+' '+[...row.users].map(id=>roster.get(id).ru).join(' ')).toLowerCase().includes(q))continue
-  box.append(matLine(row,true))
- }
- if(box.children.length===1)box.append(node('p','spNote','Совпадений нет'))
- }
+ el('emptyMsg').hidden=!!picker.children.length
 }

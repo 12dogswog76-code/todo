@@ -1,12 +1,12 @@
 'use strict'
-const pages=[['','Персонажи'],['events','События'],['banner','Баннеры'],['codes','Коды'],['end','Тир-лист'],['pull','Крутки'],['todo','Кого качать'],['mats','Что фармить'],['gear','Экипировка'],['squad','Отряды'],['cmp','Сравнение'],['map','Карта']]
+const pages=[['','Персонажи'],['events','События'],['banner','Баннеры'],['codes','Коды'],['end','Тир-лист'],['pull','Крутки'],['mats','Что фармить'],['gear','Экипировка'],['squad','Отряды'],['map','Карта']]
 const categories={motives:'Мотивы',implements:'Комплекты',epiphany:'Озарения'}
 const labels={'ATK':'Сила атаки','Break Exploit':'Эффект пробития','CRIT DMG':'Крит. урон','CRIT Rate':'Шанс крита','DEF':'Защита','HP':'Здоровье','Healing Bonus':'Бонус лечения','Resonance CRIT':'Крит. шанс резонанса','Resonance CRIT Multiplier':'Множитель крита резонанса','Stun Buildup Bonus':'Накопление оглушения','Ultimate Charge Efficiency':'Заряд ультимейта','Basic Attack':'Базовая атака','Passive':'Пассивный навык','Skill':'Навык','Tactical Assault':'Тактический штурм','Ultimate':'Ультимейт'}
 const roster=new Map(characters.map(c=>[c.id,c]))
 let section='',category='motives'
 function switchPage(id){
   section=id
-  el('search').hidden=!id||['pull','cmp','map'].includes(id)
+  el('search').hidden=!id||['pull','map'].includes(id)
   el('search').value=''
   el('search').placeholder=({mats:'Материал или персонаж',gear:'Предмет или персонаж',events:'Найти событие',banner:'Найти баннер',codes:'Найти код'})[id]||'Найти персонажа'
   el('search').setAttribute('aria-label',el('search').placeholder)
@@ -24,55 +24,109 @@ function face(c){
   return button
 }
 const duties={'Resonance Striker':'Урон резонанса','Skill Striker':'Урон навыков','Resonance Breaker':'Пробитие резонансом','Skill Breaker':'Пробитие навыками','Universal Support':'Поддержка','Resonance Support':'Усиление резонанса','Skill Support':'Усиление навыков','Sustain Healer':'Лечение'}
-function team(slots){
-  const wrap=node('div','spParty'),box=node('div','team'),hint=node('p','spHint')
-  const ids=slots.map(s=>s[0])
-  const swaps=fold('Замены по позициям')
-  const controls=[]
-  slots.forEach(([id,role,alts],i)=>{
-    if(!alts.length)return
-    const row=node('label','spSwap',duties[role])
-    const select=node('select','')
-    select.setAttribute('aria-label','Замена · '+roster.get(id).ru)
-    for(const key of new Set([id,...alts]))select.add(new Option(roster.get(key).ru,key))
-    select.onchange=()=>{
-      if(!ids.includes(select.value))ids[i]=select.value
-      refresh()
-    }
-    controls.push([select,i])
-    row.append(select)
-    swaps.append(row)
+const rolesSP=['Урон','Пробитие','Поддержка','Лечение']
+function job(id){
+ if(['alf','bentham','cinderella','detective','rex'].includes(id))return 0
+ if(['tinsley','captain-kaboom','cordelia','chief-inspector-lorin'].includes(id))return 1
+ return ['gratia','firtho','feys'].includes(id)?3:2
+}
+function teamTier(ids){
+ const [lead]=ids,has=(...keys)=>keys.some(k=>ids.includes(k))
+ if(!has('gratia','firtho','feys'))return ''
+ if(lead==='rex'&&has('grimm')&&has('tinsley','captain-kaboom','chief-inspector-lorin'))return 'T0.5'
+ if(lead==='tinsley'&&has('cynthia-ii')&&has('gucia'))return 'T1'
+ if(!has('tinsley','captain-kaboom'))return ''
+ if(lead==='cinderella'&&has('cynthia-ii'))return 'T0'
+ if(lead==='detective'&&has('susan','cynthia-ii'))return 'T0.5'
+ if(lead==='alf'&&has('morgane'))return 'T1.5'
+ if(lead==='bentham'&&has('argos','morgane'))return 'T2'
+ return ''
+}
+function parties(c){
+ const groups=spRef.revision[c.id].teams
+ if(groups.length)return groups.map(ids=>({ids,leader:true}))
+ return spRef.heroes[c.id].teams.map(slots=>({ids:slots.map(s=>s[0]),slots}))
+}
+function team({ids,leader,slots}){
+ const wrap=node('div','spParty'),box=node('div','team')
+ const [lead]=ids,has=id=>ids.includes(id)
+ const tier=teamTier(ids)
+ const name=id=>roster.get(id).ru
+ const style={alf:'Урон резонанса',bentham:'Урон резонанса',rex:'Урон резонанса',detective:'Быстрая смена',cinderella:'Урон навыков',tinsley:'Атакующая Тинсли'}
+ wrap.append(node('h4','', [tier,leader?style[lead]:'Silver Palace Build'].filter(Boolean).join(' · ')))
+ ids.forEach((id,i)=>{
+  const c=roster.get(id),btn=face(c)
+  const role=slots?duties[slots[i][1]]:i?duties[Object.values(spRef.heroes).flatMap(h=>h.teams.flat()).find(s=>s[0]===id)?.[1]]||rolesSP[job(id)]:style[id]
+  const foot=node('small','partyRole',role)
+  foot.prepend(icon(c.element))
+  btn.append(foot)
+  if(leader&&!i)btn.prepend(node('strong','captain','Лидер'))
+  box.append(btn)
+ })
+ wrap.append(box)
+ if(leader){
+  const opener=has('captain-kaboom')?'Переключайся с Капитана Кабума на лидера при первой возможности.':
+    has('cordelia')?'Начни с пробития Корделией.':has('chief-inspector-lorin')?'Пробивай защиту Лорин и возвращай Рекса на поле.':
+    lead==='tinsley'?'Тинсли совмещает оглушение и основной урон.':'Подготовь окно оглушения с Тинсли.'
+  const buff=has('morgane')?'Моргана повышает шанс критического удара резонанса.':has('argos')?'Аргос усиливает ледяной урон Бентама.':has('susan')?'Сьюзен усиливает урон Детектива.':has('grimm')?'Сохрани резонанс Рекса для усиления Гримма.':has('gucia')?'Сочетай усиления Гуции и Синтии II.':'Перед атакой лидера используй усиление Синтии II.'
+  wrap.append(node('p','spHint',opener+' '+buff+' Лечение — '+name(ids.find(id=>job(id)===3))+'.'))
+ }
+ return wrap
+}
+const squadFilter=new Set(),elementFilter=new Set()
+function drawSquads(list,matches){
+ const picker=node('div','selectors'),icons=node('div','names')
+ for(const [keys,options,container] of [[squadFilter,characters.map(c=>c.id),picker],[elementFilter,Object.keys(colors),icons]]){
+  for(const id of options){
+   const b=roster.has(id)?face(roster.get(id)):node('button','chip spElement')
+   if(!roster.has(id)){b.append(icon(id));b.title=elements[id]}
+   b.setAttribute('aria-pressed',keys.has(id))
+   b.disabled=keys===squadFilter&&keys.size>=3&&!keys.has(id)
+   b.onclick=()=>{if(keys.has(id))keys.delete(id);else keys.add(id);render()}
+   container.append(b)
+  }
+ }
+ const reset=node('button','chip','Сбросить')
+ reset.onclick=()=>{squadFilter.clear();elementFilter.clear();el('search').value='';render()}
+ icons.append(reset)
+ const head=block('Состав · до трёх персонажей')
+ const source=reference('','Рейтинг Prydwen · Мысленный эксперимент ↗')
+ source.href='https://www.prydwen.gg/silver-palace/team-tier-list'
+ head.append(picker,icons,source);list.append(head)
+ const teams=new Map()
+ for(const c of characters)for(const group of parties(c)){
+  const {ids}=group,key=[...ids].sort().join(',')
+  if(!ids.some(id=>matches(roster.get(id)))||![...squadFilter].every(id=>ids.includes(id))||![...elementFilter].every(e=>ids.some(id=>roster.get(id).element===e)))continue
+  if(!teams.has(key)||group.leader)teams.set(key,group)
+ }
+ for(const rank of ['T0','T0.5','T1','T1.5','T2','']){
+  const rows=[...teams.values()].filter(g=>teamTier(g.ids)===rank)
+  if(!rows.length)continue
+  list.append(node('h3','wide',rank||'Без оценки'))
+  for(const g of rows){const box=node('section','spBlock');box.append(team(g));list.append(box)}
+ }
+ if(!teams.size)list.append(node('p','spNote','Нет отрядов с таким составом'))
+}
+function drawTiers(list,matches){
+ const grid=node('div','ratings')
+ grid.append(node('span',''),...rolesSP.map(r=>node('b','',r)))
+ for(const tier of ['SS','S','A','B','C']){
+  const rows=characters.filter(c=>c.tier===tier&&matches(c))
+  if(!rows.length)continue
+  grid.append(node('strong','',tier))
+  rolesSP.forEach((_,i)=>{
+   const cell=node('div','')
+   for(const c of rows.filter(c=>job(c.id)===i)){
+    const btn=face(c),badge=node('i','elementBadge')
+    badge.append(icon(c.element));btn.append(badge);cell.append(btn)
+   }
+   grid.append(cell)
   })
-  function refresh(){
-    box.replaceChildren()
-    const lines=[]
-    slots.forEach(([,role],i)=>{
-      const c=roster.get(ids[i]),btn=face(c)
-      btn.append(node('small','',duties[role]))
-      box.append(btn)
-      if(role.endsWith('Striker'))lines.push(c.ru+' наносит основной урон '+(role.startsWith('Skill')?'навыками':'резонансом'))
-      if(role.endsWith('Breaker'))lines.push(c.ru+' отвечает за пробитие')
-      if(role.endsWith('Healer'))lines.push(c.ru+' лечит отряд')
-      if(role.endsWith('Support'))lines.push(c.ru+' '+({'Skill Support':'усиливает навыки','Resonance Support':'усиливает резонанс','Universal Support':'поддерживает отряд'})[role])
-    })
-    hint.textContent=lines.join('. ')+'.'
-    for(const [select,i] of controls){
-      select.value=ids[i]
-      for(const opt of select.options)opt.disabled=opt.value!==ids[i]&&ids.includes(opt.value)
-    }
-  }
-  refresh()
-  wrap.append(box,hint)
-  if(controls.length){
-    const reset=node('button','chip','Вернуть состав')
-    reset.onclick=()=>{slots.forEach(([id],i)=>ids[i]=id);refresh()}
-    swaps.append(node('p','spHint','Варианты для отдельных позиций. Совместимость нескольких замен не проверена.'),reset)
-    wrap.append(swaps)
-  }
-  return wrap
+ }
+ list.append(grid)
 }
 function gearLine([name,file],index){
-  const data=spRef.gear[name],details=node('details','spGear')
+  const data=spRef.gear[name]||spRef.extra[name],details=node('details','spGear')
   const row=node('summary','gearLine')
   const pic=node('img','')
   pic.src='items/'+file
@@ -116,6 +170,7 @@ function gearLine([name,file],index){
     effect.textContent=data.effect
     const text=data.main?'Озарение · '+data.main:'Бонус за четыре предмета'
     details.append(node('p','spHint',text))
+    if(data.rolls)details.append(node('p','spHint','Возможные доп. характеристики · '+data.rolls.map(x=>labels[x]||({'Max HP':'Здоровье','DMG Bonus':'Бонус урона','Non Break DMG':'Урон без пробития'})[x]||x).join(', ')))
   }
   details.append(effect,reference(data.url,'Silver Palace Build ↗'))
   return details
@@ -125,47 +180,70 @@ function block(title){
   box.append(node('h3','',title))
   return box
 }
-function prydwenBuild(c){
-  const rec=spRef.prydwen[c.id]
-  if(!rec)return node('p','spHint','Prydwen пока не опубликовал сборку для этого персонажа.')
-  const changed=Object.keys(categories).filter((k,i)=>builds[c.id][k][0][0]!==rec.items[i])
-  const description=changed.length?'Отличия · '+changed.map(k=>({motives:'мотив',implements:'комплект',epiphany:'озарение'}[k])).join(', '):'Экипировка совпадает'
-  const box=fold('Prydwen · '+description)
-  box.classList.add('spPryd')
-  for(const [i,k] of Object.keys(categories).entries()){
-    const item=Object.values(builds).flatMap(b=>b[k]).find(x=>x[0]===rec.items[i])
-    box.append(gearLine(item,changed.includes(k)?'Другой вариант':categories[k]))
-  }
-  for(const [key,value] of [['Катализаторы',rec.catalyst],['Характеристики',rec.stats],['Навыки',rec.skills]]){
-    const text=node('p','spEffect',value)
-    if(key==='Катализаторы')text.title=rec.original
-    box.append(node('b','spPrydTitle',key),text)
-  }
-  if(rec.team.length){
-    const group=node('div','spPrydTeam')
-    group.append(...rec.team.map(id=>face(roster.get(id))))
-    box.append(node('b','spPrydTitle','Отряд'),group)
-  }else box.append(node('p','spHint','Prydwen пока не указал отряд.'))
-  return box
+function asset(file,title=''){
+ const im=node('img','mini')
+ im.src='items/'+file+'.webp';im.alt=title;im.title=title
+ return im
+}
+function baseStats(c){
+ const rows=spRef.heroes[c.id].stats,box=block('Базовые характеристики'),numbers=node('div','numbers')
+ const level=node('b',''),slider=rangeBar('Уровень персонажа',rows.length-1,rows.length-1,i=>{
+  const [lv,...values]=rows[i];level.textContent='Ур. '+lv
+  numbers.replaceChildren(...values.map((v,j)=>{
+   const cell=node('div','')
+   cell.append(node('small','',['Здоровье','Атака','Защита'][j]),node('b','',fmt(v)))
+   return cell
+  }))
+ })
+ box.firstChild.append(level);box.append(slider,numbers)
+ return box
 }
 function drawGuide(c){
-  const data=builds[c.id],body=el('guideBody')
-  body.replaceChildren()
-  const top=block('Сборка · Silver Palace Build')
-  for(const k in categories){
-    top.append(gearLine(data[k][0],categories[k]))
-  }
-  let costs=drawCosts(c)
-  const controls=editor(c,()=>{
-    const next=drawCosts(c)
-    next.classList.add('upg')
-    next.open=costs.open
-    costs.replaceWith(next)
-    costs=next
+ const data=builds[c.id],body=el('guideBody'),hero=spRef.heroes[c.id]
+ body.replaceChildren()
+ const guide=spRef.revision[c.id],quick=spRef.prydwen[c.id]
+ const overview=[baseStats(c)]
+ const media=new Map(Object.values(builds).flatMap(row=>Object.keys(categories).flatMap(k=>row[k])))
+ for(const k of ['motives','epiphany','implements']){
+  const box=block(categories[k])
+  const ranked=guide[k].length?guide[k]:data[k].map(([name])=>[name,0])
+  ranked.forEach(([name,rank],i)=>{
+   const label=(i+1)+(rank?' · R'+rank:'')
+   const item=gearLine([name,media.get(name)||spRef.extra[name].file],String(label))
+   if(rank)item.querySelectorAll('.spRankButtons button')[Number(rank)-1]?.click()
+   box.append(item)
   })
-  const [stats,skills,copies]=kitPanels(c)
-  const overview=[top,prydwenBuild(c)]
-  const gear=[]
+  overview.push(box)
+ }
+ if(guide.catalysts.length){
+  const box=block('Катализаторы'),list=node('ol','priority')
+  const pairs=['Wolframite','Asphaltnium','Blaze Salts','Golden Topaz','Tourmaline']
+  guide.catalysts.forEach(([ru,en],i)=>{
+   if(i&&pairs.includes(guide.catalysts[i-1][1])){
+    list.lastChild.append(' = '+ru);list.lastChild.title+=' / '+en
+   }else{const li=node('li','',ru);li.title=en;list.append(li)}
+  })
+  box.append(list);overview.push(box)
+ }
+ for(const [key,title] of [['skills','Порядок прокачки'],['stats','Приоритет характеристик']]){
+  const box=block(title), list=node('ol','priority')
+  const entries=quick?.[key]?.split(' → ')||data[key].map(x=>labels[x]||x)
+  for(const entry of entries){
+   const li=node('li','')
+   for(const part of entry.split(' = ')){
+    if(li.childNodes.length)li.append(' = ')
+    if(key==='skills'&&skillNames.includes(part))li.append(asset('skill-'+c.id+'-'+skillNames.indexOf(part)))
+    li.append(part)
+   }
+   list.append(li)
+  }
+  box.append(list);overview.push(box)
+ }
+ const passive=block('Пассивный навык'),copies=fold('Дубликаты · рекомендуемый этап '+hero.best)
+ passive.firstChild.prepend(asset('skill-'+c.id+'-4'))
+ passive.append(node('p','spEffect',hero.skills[4]))
+ hero.copies.forEach((text,i)=>copies.append(node('h4','','Этап '+(i+1)),node('p','spEffect',text)))
+ overview.push(passive,copies)
   const tabs=el('spTabs')
   tabs.replaceChildren()
   function panel(label,content){
@@ -186,29 +264,10 @@ function drawGuide(c){
     tabs.append(button)
     body.append(page)
   }
-  for(const [key,title] of [['stats','Приоритет характеристик'],['skills','Порядок прокачки']]){
-    const box=block(title), list=node('ol','priority')
-    for(const entry of data[key]){
-      const li=node('li','',labels[entry]||entry)
-      li.title=labels[entry]||entry
-      list.append(li)
-    }
-    box.append(list)
-    overview.push(box)
-  }
   const teams=block('Отряды')
-  teams.append(...spRef.heroes[c.id].teams.map(team))
-  for(const k in categories){
-    const box=node('details','spBlock')
-    box.append(node('summary','',categories[k]+' · '+data[k].length))
-    box.append(...data[k].map(gearLine))
-    gear.push(box)
-  }
-  stats.open=controls.open=skills.open=gear[0].open=true
+  teams.append(...parties(c).map(team))
   panel('Сборка',overview)
-  panel('Прокачка',[controls,costs,stats])
-  panel('Навыки',[skills,copies])
-  panel('Экипировка',gear)
+  panel('Прокачка',[training(c)])
   panel('Отряды',[teams])
   tabs.firstChild.click()
   tabs.scrollLeft=0
@@ -221,8 +280,6 @@ function drawLibrary(q){
   list.dataset.view=section
   if(section==='banner'||section==='events')return drawSchedule(q,list)
   if(section==='pull')return pullHistory(list)
-  if(section==='todo')return priorityList(list,q)
-  if(section==='cmp')return comparison(list)
   if(section==='map')return mapView(list)
   if(section==='mats')return drawFarm(q,list)
   if(section==='codes')return drawCodes(q,list)
@@ -235,8 +292,8 @@ function drawLibrary(q){
       el('filters').append(b)
     }
     const items=new Map()
-    for(const c of characters)for(const item of builds[c.id][category]){
-      if(!matches(c)&&!(item[0]+' '+spRef.gear[item[0]].ru+' '+spRef.gear[item[0]].effect).toLowerCase().includes(q))continue
+    for(const c of characters)for(const item of [...builds[c.id][category],...spRef.revision[c.id][category].filter(([key])=>spRef.extra[key]).map(([key])=>[key,spRef.extra[key].file])]){
+      if(!matches(c)&&!(item[0]+' '+(spRef.gear[item[0]]||spRef.extra[item[0]]).ru+' '+(spRef.gear[item[0]]||spRef.extra[item[0]]).effect).toLowerCase().includes(q))continue
       if(!items.has(item[0]))items.set(item[0],{item,users:[]})
       items.get(item[0]).users.push(c)
     }
@@ -252,27 +309,7 @@ function drawLibrary(q){
       box.append(names)
       list.append(box)
     }
-  }else if(section==='squad'){
-    const seen=new Set()
-    for(const data of Object.values(spRef.heroes))for(const slots of data.teams){
-      const ids=slots.map(s=>s[0])
-      const id=[...ids].sort().join(',')
-      if(seen.has(id)||!ids.some(i=>matches(roster.get(i))))continue
-      seen.add(id)
-      const box=node('section','spBlock')
-      box.append(team(slots))
-      list.append(box)
-    }
-  }else{
-    for(const tier of ['SS','S','A','B','C']){
-      const rows=characters.filter(c=>c.tier===tier&&matches(c))
-      if(!rows.length)continue
-      const box=block(tier), row=node('div','tierRow')
-      row.append(...rows.map(face))
-      box.append(row)
-      list.append(box)
-    }
-  }
-
+  }else if(section==='squad')drawSquads(list,matches)
+  else drawTiers(list,matches)
   el('emptyMsg').hidden=!!list.children.length
 }

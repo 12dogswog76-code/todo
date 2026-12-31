@@ -2,8 +2,9 @@
 <html lang="ru" data-sec="zzz" data-catalog="sp">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src https://www.silverpalacebuild.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
 <link rel="icon" href="art/logo.svg">
+<link rel="preload" href="art/alf.webp" as="image">
 <title>Silver Palace · AlexTask</title>
 <link rel="stylesheet" href="zzz-base.css">
 <link rel="stylesheet" href="../design.css">
@@ -15,7 +16,7 @@
 <main class="wrap">
   <div class="top">
     <a class="dz-back" href="../app.html" aria-label="К разделам">← Разделы</a>
-    <div class="logo"><button class="logo-btn" id="homeBtn" aria-label="Silver Palace · К персонажам"><span class="mark"><img src="art/logo.svg" alt=""></span></button><span class="ver" id="ver">v11</span></div>
+    <div class="logo"><button class="logo-btn" id="homeBtn" aria-label="Silver Palace · К персонажам"><span class="mark"><img src="art/logo.svg" alt=""></span></button><span class="ver" id="ver">v12</span></div>
     <input hidden type="search" id="search" aria-label="Поиск">
   </div>
   <div class="fil" id="filters"></div>
@@ -24,7 +25,7 @@
   <div class="grid" id="grid"></div>
   <div id="library"></div>
   <div class="empty" id="emptyMsg" hidden>Под эти фильтры никто не подходит</div>
-  <footer id="foot">Имена и названия в рабочем переводе. Рейтинг и портреты из <a href="https://www.silverpalacebuild.com/characters">Silver Palace Build</a>. Состав сверен с <a href="https://www.prydwen.gg/silver-palace/characters">Prydwen</a>.</footer>
+  <footer id="foot">Имена и названия в рабочем переводе. Портреты и значки навыков с <a href="https://silverpalace.life/">Silver Palace Life</a>. Рейтинг из <a href="https://www.silverpalacebuild.com/characters">Silver Palace Build</a>. Состав сверен с <a href="https://www.prydwen.gg/silver-palace/characters">Prydwen</a>.</footer>
 </main>
 <dialog id="profile" aria-labelledby="name">
   <div id="sheet">
