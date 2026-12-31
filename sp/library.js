@@ -31,15 +31,9 @@ function job(id){
  return ['gratia','firtho','feys'].includes(id)?3:2
 }
 function teamTier(ids){
- const [lead]=ids,has=(...keys)=>keys.some(k=>ids.includes(k))
- if(!has('gratia','firtho','feys'))return ''
- if(lead==='rex'&&has('grimm')&&has('tinsley','captain-kaboom','chief-inspector-lorin'))return 'T0.5'
- if(lead==='tinsley'&&has('cynthia-ii')&&has('gucia'))return 'T1'
- if(!has('tinsley','captain-kaboom'))return ''
- if(lead==='cinderella'&&has('cynthia-ii'))return 'T0'
- if(lead==='detective'&&has('susan','cynthia-ii'))return 'T0.5'
- if(lead==='alf'&&has('morgane'))return 'T1.5'
- if(lead==='bentham'&&has('argos','morgane'))return 'T2'
+ for(const [tier,slots] of spRef.teamTiers){
+  if(slots[0].includes(ids[0])&&slots.every(slot=>slot.some(id=>ids.includes(id))))return tier
+ }
  return ''
 }
 function parties(c){
@@ -98,7 +92,7 @@ function drawSquads(list,matches){
   if(!ids.some(id=>matches(roster.get(id)))||![...squadFilter].every(id=>ids.includes(id))||![...elementFilter].every(e=>ids.some(id=>roster.get(id).element===e)))continue
   if(!teams.has(key)||group.leader)teams.set(key,group)
  }
- for(const rank of ['T0','T0.5','T1','T1.5','T2','']){
+ for(const rank of [...new Set(spRef.teamTiers.map(row=>row[0])),'']){
   const rows=[...teams.values()].filter(g=>teamTier(g.ids)===rank)
   if(!rows.length)continue
   list.append(node('h3','wide',rank||'Без оценки'))
