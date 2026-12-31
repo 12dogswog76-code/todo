@@ -95,6 +95,7 @@ function card(c){
 function matches(c,f){const set=({'Избранное':favorites,'Есть у меня':owned,'В плане':planned})[f];return f==='Все'||(set?set.has(c.id):c.element===f)}
 function render(){
   const q=el('search').value.toLowerCase().trim()
+  el('library').classList.remove('mapLarge')
   el('library').replaceChildren()
   el('grid').replaceChildren()
   el('filters').replaceChildren()
