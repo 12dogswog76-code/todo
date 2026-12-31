@@ -76,6 +76,10 @@
   const txtOf = el => clean(el ? el.textContent : '');
 
   const getDoc = async (url, raw=false) => {
+    if (globalThis.alexGuidePage) {
+      const text = await globalThis.alexGuidePage(url);
+      return raw ? text : new DOMParser().parseFromString(text, 'text/html');
+    }
     let last;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
