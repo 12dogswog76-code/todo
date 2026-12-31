@@ -414,3 +414,31 @@ body:has(#library.mapLarge){overflow:hidden}
 #library.mapLarge .spMap .spHint,#library.mapLarge .spMap .spSource{display:none}
 @media(max-width:480px){#library .mapSwitch button:last-of-type{margin-left:auto}}
 
+
+/* Акцент героя и общее стекло карточки */
+#profile #sheet .spPage{--acc:var(--el)}
+#profile #sheet :is(.gearGrid,.train) .spBlock{
+ background:rgba(255,255,255,.06);border:0;border-radius:22px;
+ box-shadow:inset 0 1px #ffffff24,inset 0 0 0 1px #ffffff0f
+}
+#profile #sheet .spPage :is(.origin,.gearLine small,.numbers b,.skrow b,.cost b,.track,.spRole,.spSource){color:var(--el)}
+#profile #sheet .spPage .gearLine small{font-weight:650}
+html[data-sec=zzz] #profile #sheet .spPage details>summary::after{
+ background:color-mix(in srgb,var(--el) 12%,transparent);
+ content:'❯';display:grid;place-items:center;line-height:1;font-size:12px;
+ color:var(--el);transform:rotate(90deg)
+}
+html[data-sec=zzz] #profile #sheet .spPage details[open]>summary::after{transform:rotate(270deg)}
+#profile #sheet .spPage .spRankButtons button[aria-pressed=true]{background:var(--el)}
+#library .ratings .roleTitle{display:flex;align-items:center;justify-content:center;gap:7px;background:#ffffff09;min-height:36px;border-radius:12px;text-transform:uppercase;letter-spacing:.04em;font-weight:800}
+.roleTitle svg{width:18px;height:18px;fill:currentColor;flex:none}
+@media(min-width:1300px){
+ #library[data-view=squad]{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #library[data-view=squad]>.spBlock:not(:first-child){padding:12px}
+ #library[data-view=squad] .team{gap:5px}
+ #library[data-view=squad] .member .partyRole{flex-direction:column;justify-content:flex-start;min-height:59px;font-size:11px;gap:3px}
+}
+@media(max-width:620px){
+ #library .ratings .roleTitle{flex-direction:column;gap:3px;letter-spacing:0;font-size:clamp(8px,2.4vw,11px);padding:4px 0}
+ .roleTitle svg{width:15px;height:15px}
+}

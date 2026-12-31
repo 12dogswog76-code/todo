@@ -108,7 +108,20 @@ function drawSquads(list,matches){
 }
 function drawTiers(list,matches){
  const grid=node('div','ratings')
- grid.append(node('span',''),...['DPS','Stunner','Support','Sustain'].map(r=>node('b','',r)))
+ grid.append(node('span',''))
+ const headers=[
+  ['DPS','#ff655f','M4 13V6a1.8 1.8 0 0 1 3.6 0v4h.6V4a1.8 1.8 0 0 1 3.6 0v6h.6V5a1.8 1.8 0 0 1 3.6 0v5h.6V7a1.8 1.8 0 0 1 3.6 0v7l-4 5v3H8v-3L4 13z'],
+  ['Stunner','#45c4ff','M4 3h12l5 5-6 6-4-4-8 9-2-2 8-9z'],
+  ['Amplifier','#ffdc56','M8 2h8v2h-1v6l6 10-1 2H4l-1-2 6-10V4H8zM11 4v7l-2 4h6l-2-4V4z'],
+  ['Sustain','#6ce8a4','M8 3h8v4h5l1 2v11H2V9l1-2h5zM10 5v2h4V5zM11 10v3H8v2h3v3h2v-3h3v-2h-3v-3z']
+ ]
+ for(const [label,color,d] of headers){
+  const title=node('b','roleTitle'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  const path=document.createElementNS(svg.namespaceURI,'path')
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true')
+  path.setAttribute('fill-rule','evenodd');path.setAttribute('d',d);svg.append(path)
+  title.style.color=color;title.append(svg,label);grid.append(title)
+ }
  for(const tier of ['SS','S','A','B','C']){
   const rows=characters.filter(c=>c.tier===tier&&matches(c))
   if(!rows.length)continue

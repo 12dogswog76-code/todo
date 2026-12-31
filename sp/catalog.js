@@ -137,7 +137,7 @@ function render(){
   el('emptyMsg').hidden=!!rows.length
 }
 el('search').oninput=render
-el('homeBtn').onclick=()=>{filter='Все';switchPage('')}
+el('homeBtn').onclick=()=>location.reload()
 el('profile').onclick=e=>{if(e.target===el('profile'))el('profile').close()}
 el('profile').addEventListener('close',()=>{if(section==='mats'||section==='map')render()})
 async function startSP(){
