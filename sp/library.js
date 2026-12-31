@@ -6,9 +6,9 @@ const roster=new Map(characters.map(c=>[c.id,c]))
 let section='',category='motives'
 function switchPage(id){
   section=id
-  el('search').hidden=!id||['pull','map'].includes(id)
+  el('search').hidden=!id||['pull','map','events'].includes(id)
   el('search').value=''
-  el('search').placeholder=({mats:'Материал или персонаж',gear:'Предмет или персонаж',events:'Найти событие',banner:'Найти баннер',codes:'Найти код'})[id]||'Найти персонажа'
+  el('search').placeholder=({mats:'Материал или персонаж',gear:'Предмет или персонаж',banner:'Найти баннер',codes:'Найти код'})[id]||'Найти персонажа'
   el('search').setAttribute('aria-label',el('search').placeholder)
   window.axGameBar(pages,id,switchPage)
   render()
@@ -57,7 +57,8 @@ function team({ids,leader,slots}){
  ids.forEach((id,i)=>{
   const c=roster.get(id),btn=face(c)
   const role=slots?duties[slots[i][1]]:i?duties[Object.values(spRef.heroes).flatMap(h=>h.teams.flat()).find(s=>s[0]===id)?.[1]]||rolesSP[job(id)]:style[id]
-  const foot=node('small','partyRole',role)
+  const foot=node('small','partyRole',role.replace('Пробитие резонансом','Стан · резонанс').replace('Пробитие навыками','Стан · навыки'))
+  foot.title=role
   foot.prepend(icon(c.element))
   btn.append(foot)
   if(leader&&!i)btn.prepend(node('strong','captain','Лидер'))
@@ -90,9 +91,7 @@ function drawSquads(list,matches){
  reset.onclick=()=>{squadFilter.clear();elementFilter.clear();el('search').value='';render()}
  icons.append(reset)
  const head=block('Состав · до трёх персонажей')
- const source=reference('','Рейтинг Prydwen · Мысленный эксперимент ↗')
- source.href='https://www.prydwen.gg/silver-palace/team-tier-list'
- head.append(picker,icons,source);list.append(head)
+ head.append(picker,icons);list.append(head)
  const teams=new Map()
  for(const c of characters)for(const group of parties(c)){
   const {ids}=group,key=[...ids].sort().join(',')
@@ -109,7 +108,7 @@ function drawSquads(list,matches){
 }
 function drawTiers(list,matches){
  const grid=node('div','ratings')
- grid.append(node('span',''),...rolesSP.map(r=>node('b','',r)))
+ grid.append(node('span',''),...['DPS','Stunner','Support','Sustain'].map(r=>node('b','',r)))
  for(const tier of ['SS','S','A','B','C']){
   const rows=characters.filter(c=>c.tier===tier&&matches(c))
   if(!rows.length)continue
@@ -198,23 +197,33 @@ function baseStats(c){
  box.firstChild.append(level);box.append(slider,numbers)
  return box
 }
+function gearChoices(id,key){
+ const main=spRef.revision[id][key]
+ const more=builds[id][key].filter(([name])=>!main.some(([n])=>n===name))
+ return [...main,...(key==='motives'&&main.length?[]:more.map(([name])=>[name,0,true]))]
+}
 function drawGuide(c){
  const data=builds[c.id],body=el('guideBody'),hero=spRef.heroes[c.id]
  body.replaceChildren()
  const guide=spRef.revision[c.id],quick=spRef.prydwen[c.id]
  const overview=[baseStats(c)]
+ const layout=node('div','gearGrid'),side=node('div','gearSide')
  const media=new Map(Object.values(builds).flatMap(row=>Object.keys(categories).flatMap(k=>row[k])))
  for(const k of ['motives','epiphany','implements']){
   const box=block(categories[k])
-  const ranked=guide[k].length?guide[k]:data[k].map(([name])=>[name,0])
-  ranked.forEach(([name,rank],i)=>{
-   const label=(i+1)+(rank?' · R'+rank:'')
+  const ranked=gearChoices(c.id,k)
+  box.dataset.gear=k
+  box.firstChild.append(node('small','origin',guide[k].length?'Prydwen':'SP Build'))
+  ranked.forEach(([name,rank,alt],i)=>{
+   const label=alt&&guide[k].length?'SP Build':(i+1)+(rank?' · R'+rank:'')
    const item=gearLine([name,media.get(name)||spRef.extra[name].file],String(label))
    if(rank)item.querySelectorAll('.spRankButtons button')[Number(rank)-1]?.click()
    box.append(item)
   })
-  overview.push(box)
+  if(k==='motives')layout.append(box)
+  else side.append(box)
  }
+ layout.append(side);overview.push(layout)
  if(guide.catalysts.length){
   const box=block('Катализаторы'),list=node('ol','priority')
   const pairs=['Wolframite','Asphaltnium','Blaze Salts','Golden Topaz','Tourmaline']
@@ -249,7 +258,7 @@ function drawGuide(c){
   function panel(label,content){
     const button=node('button','htab',label)
     const page=node('div','spPage')
-    for(const box of content)box.classList.add(box.tagName==='DETAILS'?'upg':'sect')
+    for(const box of content)if(!box.matches('.gearGrid,.train'))box.classList.add(box.tagName==='DETAILS'?'upg':'sect')
     page.append(...content)
     page.hidden=true
     button.onclick=()=>{
@@ -292,7 +301,9 @@ function drawLibrary(q){
       el('filters').append(b)
     }
     const items=new Map()
-    for(const c of characters)for(const item of [...builds[c.id][category],...spRef.revision[c.id][category].filter(([key])=>spRef.extra[key]).map(([key])=>[key,spRef.extra[key].file])]){
+    const media=new Map(Object.values(builds).flatMap(row=>row[category]))
+    for(const c of characters)for(const name of new Set([...builds[c.id][category],...spRef.revision[c.id][category]].map(([name])=>name))){
+      const item=[name,media.get(name)||spRef.extra[name].file]
       if(!matches(c)&&!(item[0]+' '+(spRef.gear[item[0]]||spRef.extra[item[0]]).ru+' '+(spRef.gear[item[0]]||spRef.extra[item[0]]).effect).toLowerCase().includes(q))continue
       if(!items.has(item[0]))items.set(item[0],{item,users:[]})
       items.get(item[0]).users.push(c)
@@ -302,7 +313,8 @@ function drawLibrary(q){
       box.append(gearLine(item))
       const names=node('div','names')
       for(const c of users){
-        const b=node('button','chip',c.ru)
+        const b=node('button','wearer'),pic=node('img','')
+        pic.src='art/'+c.id+'.webp';pic.alt=c.ru;b.title=c.ru;b.append(pic)
         b.onclick=()=>openProfile(c)
         names.append(b)
       }

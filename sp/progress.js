@@ -31,8 +31,8 @@ function remaining(id,key){
   const [a,b]=pairs[0].map(stage)
   costs.slice(a,b).forEach(add)
  }else{
-  for(const [a,b] of pairs.slice(1,5))costs.slice(6+a,6+b).forEach(add)
-  if(pairs[5][0]<pairs[5][1])add(costs[15])
+  for(const [,b] of pairs.slice(1,5))costs.slice(6,6+b).forEach(add)
+  if(pairs[5][1])add(costs[15])
  }
  return totals
 }

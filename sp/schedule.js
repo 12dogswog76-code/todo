@@ -22,7 +22,7 @@ function reference(path,text){
  a.target='_blank';a.rel='noopener noreferrer'
  return a
 }
-const eventColors={'Эндгейм':'#ffa951','События':'#73caff','Мини-игры':'#f1cb65','Пропуск':'#bb93ff','Вход':'#55e4af','Коллаборации':'#ff9fc6','Испытания':'#ff8976','Внешнее':'#90a4ff','Сюжет':'#bbd2e0'}
+const eventColors={'Эндгейм':'#f99983','События':'#91affe','Мини-игры':'#7bc6fc','Пропуск':'#cc9df9','Вход':'#65dcb0','Коллаборации':'#f5a1c7','Испытания':'#ff8976','Внешнее':'#a5a8b8','Сюжет':'#bbd2e0'}
 function kind([title,,,desc]){
  if(title==='Twitch Drops')return 'Внешнее'
  if(/пропуск/i.test(title))return 'Пропуск'
@@ -34,28 +34,77 @@ function kind([title,,,desc]){
  if(/испытан/i.test(desc+title))return 'Испытания'
  return 'События'
 }
-function roadmap(rows){
- const box=block('Календарь событий'),date=s=>Date.parse(s.slice(0,10))/86400000
- const a=Math.min(...rows.map(r=>date(r[1]))),b=Math.max(...rows.map(r=>date(r[2]||r[1])))+1
- box.classList.add('wide')
- for(const row of rows){
-  const [name,start,end]=row,bar=node('div','road'),track=node('div','trackTime'),fill=node('i','')
-  bar.append(node('span','',name),track,node('small','',dayLabel(start).slice(0,5)+(end?' – '+dayLabel(end).slice(0,5):'')))
-  fill.style.background=eventColors[kind(row)]
-  fill.style.left=100*(date(start)-a)/(b-a)+'%'
-  fill.style.width=100*(date(end||start)+1-date(start))/(b-a)+'%'
-  track.append(fill);box.append(bar)
+let eventGroup='В игре',eventTab='Сейчас',chosenEvent=null
+function eventStatus(row){
+ const state=phase(row)
+ if(state==='Дата начала')return 'Без срока'
+ return state==='Скоро'||state==='Завершено'?state:'Сейчас'
+}
+function calendarFilters(list,rows){
+ const categories=node('div','names wide'),tabs=node('div','names wide')
+ const selected=rows.filter(r=>eventGroup==='В игре'?kind(r)!=='Внешнее':kind(r)===eventGroup)
+ const choices=['Сейчас','Скоро','Завершено','Без срока']
+ if(!selected.some(r=>eventStatus(r)===eventTab)&&!chosenEvent)eventTab=choices.find(t=>selected.some(r=>eventStatus(r)===t))||'Сейчас'
+ function chip(parent,label,active,action){
+  const btn=node('button','chip'+(active?' on':''),label)
+  btn.setAttribute('aria-pressed',active);btn.onclick=()=>{chosenEvent=null;action();render()}
+  parent.append(btn)
  }
+ for(const group of ['В игре',...new Set(rows.map(kind))])chip(categories,group,eventGroup===group,()=>{eventGroup=group;eventTab='Сейчас'})
+ for(const tab of choices){
+  const n=selected.filter(r=>eventStatus(r)===tab).length
+  chip(tabs,tab+' · '+n,eventTab===tab,()=>eventTab=tab)
+  tabs.lastChild.disabled=!n
+ }
+ list.append(categories,roadmap(selected),tabs)
+ return selected.filter(r=>eventStatus(r)===eventTab)
+}
+function roadmap(rows){
+ const day=86400000,now=Date.now()/day+8/24
+ const start=Math.floor(now)-(new Date(now*day).getUTCDay()+6)%7
+ const stamp=s=>Date.parse(s+(s.includes('T')?':00':'T00:00:00')+'Z')/day
+ const fmtDay=n=>new Date(n*day).toLocaleDateString('ru',{day:'numeric',month:'short',timeZone:'UTC'})
+ const box=node('section','wide'),track=node('div',''),grid=node('div','roadGrid'),head=node('div','roadHead')
+ box.id='axRoad';track.id='axTrack'
+ for(let i=start;i<start+49;i+=7)head.append(node('span','',fmtDay(i)+' — '+fmtDay(i+6)))
+ grid.append(head)
+ let drag,moved=false
+ track.onpointerdown=e=>{moved=false;if(e.pointerType==='mouse'&&!e.button)drag=[e.clientX,track.scrollLeft]}
+ track.onpointermove=e=>{if(drag&&Math.abs(e.clientX-drag[0])>4){track.setPointerCapture(e.pointerId);moved=true;track.scrollLeft=drag[1]+drag[0]-e.clientX}}
+ track.onpointerup=track.onpointercancel=()=>drag=null
+ for(const row of rows){
+  const [name,from,to]=row,a=Math.max(0,stamp(from)-start)
+  const b=Math.min(49,to?stamp(to)-start+(to.includes('T')?1/1440:1):row[6]?49:stamp(from)-start+1)
+  if(a>=b)continue
+  const line=node('div','roadRow'),lane=node('div',''),today=node('i',''),bar=node('button','')
+  today.style.left=(now-start)*24+'px'
+  bar.title=name+' · '+dayLabel(from)+(to?' — '+dayLabel(to):'')
+  bar.append(node('span','',name))
+  bar.style.setProperty('--h',eventColors[kind(row)])
+  bar.style.left=a*24+'px';bar.style.width=Math.max(3,(b-a)*24)+'px'
+  bar.setAttribute('aria-pressed',chosenEvent===row)
+  bar.onclick=e=>{
+   if(moved&&e.detail)return
+   const x=track.scrollLeft,y=track.scrollTop
+   chosenEvent=row;eventTab=eventStatus(row);render()
+   el('axTrack').scrollLeft=x;el('axTrack').scrollTop=y
+   document.querySelector('.schedule.picked')?.scrollIntoView({block:'center',behavior:'smooth'})
+  }
+  lane.append(today,bar);line.append(lane);grid.append(line)
+ }
+ const title=node('header','','Календарь на 7 недель · '+(grid.children.length-1))
+ title.append(node('small','','Потяни влево, чтобы увидеть следующие недели'))
+ track.append(grid);box.append(title,track)
  return box
 }
 function drawSchedule(q,list){
  const banner=section==='banner'
- const rows=(banner?banners:events).filter(([name,,,desc,id])=>(name+' '+desc+' '+(roster.get(id)?.name||'')).toLowerCase().includes(q)).sort((a,b)=>a[1].localeCompare(b[1]))
+ let rows=(banner?banners:events).filter(([name,,,desc,id])=>(name+' '+desc+' '+(roster.get(id)?.name||'')).toLowerCase().includes(q)).sort((a,b)=>a[1].localeCompare(b[1]))
  const note=node('div','spNote','UTC+8 · Для событий без даты окончания отмечен только старт. ')
  note.append(reference(banner?'banners':'events','Календарь источника'))
  list.append(note)
  if(!rows.length){list.append(node('p','spNote','По запросу ничего не найдено'));return}
- if(!banner)list.append(roadmap(rows))
+ if(!banner)rows=calendarFilters(list,rows)
  for(const group of banner?['Сейчас','Скоро','Дата начала','Постоянно','Завершено']:Object.keys(eventColors)){
   const current=rows.filter(row=>group===(banner?({'Идёт':'Сейчас','День смены':'Сейчас'}[phase(row)]||phase(row)):kind(row)))
   if(!current.length)continue
@@ -64,6 +113,7 @@ function drawSchedule(q,list){
    const [name,start,end,desc,id]=row
    const box=block(name)
    box.classList.add('schedule')
+   if(!banner&&chosenEvent===row)box.classList.add('picked')
    box.style.setProperty('--tone',eventColors[group]||'var(--acc)')
    const date=node('div','dates',dayLabel(start)+(end?' — '+dayLabel(end):row[6]?'':' · окончание не указано'))
    const time=group==='Скоро'?start:end
@@ -72,7 +122,10 @@ function drawSchedule(q,list){
     const version=({'2026-12-14':'1.0 · Фаза 1','2027-01-04':'1.0 · Фаза 2','2027-01-25':'1.1'}[start.slice(0,10)])
     const days=time?Math.ceil((Date.parse(time+(time.includes('T')?':00':'T00:00:00')+'+08:00')-Date.now())/86400000):0
     box.prepend(node('small','state',[type,!row[6]&&version,days>0&&(group==='Скоро'?'До старта ':'Осталось ')+days+' дн.'].filter(Boolean).join(' · ')))
-    if(id&&type==='Персонаж')box.prepend(face(roster.get(id)))
+    if(id&&type==='Персонаж'){
+     const art=face(roster.get(id));art.classList.add('bannerArt')
+     box.classList.add('heroBanner');box.prepend(art)
+    }
     if(type==='Мотив'&&id){
      const item=builds[id].motives.find(([key])=>spRef.gear[key].ru===name)
      if(item)box.append(gearLine(item))
@@ -97,7 +150,8 @@ function drawCodes(q,list){
   for(const [item,count] of rewards){
    const line=node('p','')
    const file={'Унции':'mat-ounce','Наука обо всём, том III':'book','Золотая закладка симуляции':'ticket'}[item]
-   line.append(file?asset(file,item):item)
+   if(file)line.append(asset(file))
+   line.append(node('span','',item))
    line.append(node('b','',count.toLocaleString('ru-RU')))
    box.append(line)
   }
