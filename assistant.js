@@ -101,10 +101,10 @@ function identify(text){
  const found=[]
  for(const [index,row] of library.rows.entries()){
   const name=norm(row.персонаж)
-  const aliases=[name,norm(library.info.get(row)?.en)]
+  const aliases=[name,norm(library.info.get(row)?.en||library.info.get(row)?.имя)]
   if(name.endsWith('а'))for(const end of ['е','у','ы','и','ой'])aliases.push(name.slice(0,-1)+end)
-  if(library.game===4&&name.endsWith('ия'))aliases.push(name.slice(0,-1)+'и',name.slice(0,-1)+'ю')
-  if(library.game===4&&/[бвгджзклмнпрстфхцчшщ]$/.test(name))for(const end of ['а','у','ом','е'])aliases.push(name+end)
+  if(name.endsWith('ия'))aliases.push(name.slice(0,-1)+'и',name.slice(0,-1)+'ю')
+  if(/[бвгджзклмнпрстфхцчшщ]$/.test(name))for(const end of ['а','у','ом','е'])aliases.push(name+end)
   if(row.agent===1431)aliases.push('ешенгуан','ешуньгуан','е шенгуан','е шуньгуан')
   if(row.agent===1581)aliases.push('ремиела','ремиелы','ремиэлы','ремиэллы')
   for(const a of aliases){
@@ -118,7 +118,7 @@ function identify(text){
 function targets(row,keys=Object.keys(labels),extra=true){
  const cur=currentStats(row),lines=[]
  for(const k of keys){
-  const n=cur?.[k],goal=row.цели[k],unit=['cr','cd','dmg','penp'].includes(k)?'%':''
+  const n=cur?.[k],goal=row.цели[k],unit=['cr','cd','dmg','penp','elem'].includes(k)?'%':''
   const range=[...new Set((Array.isArray(goal)?goal:[]).filter(Number.isFinite))]
   const format=n=>Number(n.toFixed(2)).toLocaleString('ru-RU')
   if(!range.length&&n==null&&keys.length>2)continue
@@ -134,7 +134,7 @@ function targets(row,keys=Object.keys(labels),extra=true){
  }
  return lines
 }
-function equipment(text,hits){
+async function equipment(text,hits){
  const sig=norm(text).search(/сигн|фирменн/)
  const engines=Object.values(library.db.engines)
  const weapon=engines.find(w=>w.ru&&(' '+norm(text)+' ').includes(' '+norm(w.ru)+' '))
@@ -150,8 +150,15 @@ function equipment(text,hits){
  const group=roleNames[agent.prof]||agent.prof
  const line=w.ru+' · '+role+'\n'+target.персонаж+' · '+group+'\n'
  if(!w.prof||!agent.prof)return line+'Не хватает данных о специальности.'
- if(w.prof!==agent.prof)return line+'Специальности различаются. Базовые характеристики останутся, но пассивный эффект амплификатора не активируется.'
- return line+(own?'Это сигнатурный амплификатор агента. ':'')+'Специальности совпадают. Пассивный эффект доступен при выполнении его условий.'
+ let effect=''
+ lock(true);status('Проверяю эффект амплификатора…')
+ try{
+  const extra=library.extra??=await data('zzz-extra.json')
+  const description=extra.engines?.[w.id]?.p?.[1]
+  if(typeof description==='string')effect='\nЭффект на первом ранге · '+description
+ }catch{}finally{lock(false)}
+ if(w.prof!==agent.prof)return line+'Специальности различаются. Базовые характеристики останутся, но пассивный эффект амплификатора не активируется.'+effect
+ return line+(own?'Это сигнатурный амплификатор агента. ':'')+'Специальности совпадают. Пассивный эффект доступен при выполнении его условий.'+effect
 }
 async function liveAnswer(text){
  const game=library?.game
@@ -167,7 +174,7 @@ async function liveAnswer(text){
  const active=x=>(!x.from||x.from<=day)&&(!x.to||x.to>=day)
  if(banners&&!codes&&!events){
   const b=library.build?.banners
-  const lines=(b?.list||b||[]).filter(x=>x.from&&x.to&&active(x)).map(x=>(library.byId.get(x.id)?.персонаж||x.name)+' · до '+x.to)
+  const lines=(b?.list||b||[]).filter(x=>x.from&&x.to&&active(x)).map(x=>(library.byId.get(x.id??x.slug)?.персонаж||x.name)+' · до '+x.to)
   return lines.length?'Баннеры на '+day+'\n'+[...new Set(lines)].join('\n'):'В загруженном расписании нет баннеров с подтверждёнными датами на '+day+'.'
  }
  if(mats&&!codes&&!events&&!selectedZZZ)return 'Назови агента, для которого нужны материалы.'
@@ -240,8 +247,8 @@ function silverAnswer(text){
   const rows=(/баннер/.test(text)?db.banners:db.events).filter(([,a,b])=>!b||b>=now.slice(0,b.length))
   return 'Расписание UTC+8\n'+rows.map(([name,start,end,desc])=>name+' · '+start+(end?' — '+end:' · конец не указан')+' · '+desc).join('\n')
  }
- if(/крутк|гарант/.test(text))return 'Крутки → выбери баннер и запиши результаты. Лимитный персонаж — 100, лимитный мотив — 80, стандарт — 80, новичок — 50. В лимитных баннерах счётчик сбрасывает только баннерная 5★.'
- if(/карт[ауые]|где искать/.test(text))return 'Silver Palace → Карта → Загрузить карту. Справа или ниже показаны недостающие материалы из плана.'
+ if(/крутк|гарант/.test(text))return 'Крутки → импорт JSON из Silver Palace Lab или резервной копии AlexTask. Прямого экспорта из игры пока нет. Лимитный персонаж — 100, лимитный мотив — 80, стандарт — 80, новичок — 50. В лимитных баннерах счётчик сбрасывает только баннерная 5★.'
+ if(/карт[ауые]|где искать/.test(text))return 'Silver Palace → Карта. В прокачке персонажа отметь «Показывать на карте», чтобы видеть его материалы.'
  const row=library.rows[$('#hero').selectedIndex-1]
  if(!row)return 'Назови персонажа или выбери его вручную. Могу показать сборку, статы, прокачку, отряды, события, баннеры и коды.'
  const c=library.info.get(row),h=db.reference.heroes[c.id]
@@ -274,12 +281,51 @@ function silverAnswer(text){
   return prefix+row.сборка.join(' · ')+'\nМотив, ранг '+rank+' · '+item.effect.replaceAll('@',()=>item.values[rank-1][k++].replace('.',','))
  }
 }
+function guideAnswer(row,text){
+ const {game,byId,info,build,db}=library
+ const x=info.get(row)
+ const b=build?.agents?.[row.agent]||x.builds?.[0]||{}
+ const name=id=>byId.get(id)?.персонаж
+ const team=/команд|отряд|пачк|с кем (?:игр|став)/.test(text)
+ const skill=/прокач|навык|скилл|талант|что качать/.test(text)
+ const weapon=/оружи|амплификатор|какой арк|какие арки/.test(text)
+ const set=/артефакт|диск|набор|комплект|картридж|снаряжен/.test(text)
+ const full=/сборк|билд|как (?:собрать|одеть)|что ставить|гайд/.test(text)&&!/крит|восстан|атак|шанс|стат|[мт]о[ияе]|сравн|хват|добра|оцен|проверь|что улучш/.test(text)
+ if(team){
+  let lines=[]
+  if(game===0)lines=Object.values(b.teams||{}).flat().filter(t=>t?.ids?.length&&t.ids.every(name)).map(t=>t.ids.map(name).join(' · '))
+  if(game===1)lines=(b.teams||[]).filter(t=>t.slots?.length&&t.slots.every(slot=>slot.some(name))).map(t=>t.slots.map(slot=>slot.map(name).filter(Boolean).join(' / ')).join(' · '))
+  if(game===2)lines=(x.команды||[]).filter(t=>typeof t==='string').map(t=>t.split(', ').map(en=>library.rows.find(r=>info.get(r).имя===en)?.персонаж||en).join(' · '))
+  if(game===3)lines=(x.teams||[]).filter(t=>Array.isArray(t)&&t.length&&t.every(name)).map(t=>t.map(name).join(' · '))
+  return row.персонаж+' · '+(lines.length?'Примеры отрядов из гайда\n'+[...new Set(lines)].slice(0,4).join('\n'):'в гайде нет подтверждённых отрядов.')
+ }
+ if(!skill&&!weapon&&!set&&!full)return
+ const rows=[]
+ function add(title,items,catalog){
+  if(!Array.isArray(items)||!items.length)return
+  const values=items.map(v=>Object.values(catalog||{}).find(o=>norm(o.en)===norm(v))?.ru||v)
+  rows.push(title+' · '+values.join(' / '))
+ }
+ if(full||weapon)add(['Амплификаторы','Арки','Оружие','Оружие'][game],row.оружие,db.engines)
+ if(full||set){
+  add(['4 диска','Картриджи','Наборы','Артефакты'][game],row.комплекты,db.suits)
+  if(!game)add('2 диска',names(b.set2),db.suits)
+  if(!game)for(const slot of [4,5,6])if(b['disk'+slot])rows.push('Диск '+slot+' · '+b['disk'+slot])
+ }
+ if(full||skill){
+  const tr={'Chain Attack':'Цепочка атак','Special Attack':'Особая атака','Basic Attack':'Базовая атака','Assist':'Помощь','Dodge':'Уклонение','Support Skill':'Навык поддержки','Skill':'Навык','Basic':'Базовая атака','Passive':'Пассивный навык','Ult':'Ультимейт','Burst':'Взрыв стихии'}
+  const priority=(Array.isArray(row.навыки)?row.навыки.join(' → '):row.навыки||'')
+  if(typeof priority==='string'&&priority)rows.push('Приоритет навыков · '+priority.replace(/\b(?:Chain Attack|Special Attack|Basic Attack|Assist|Dodge|Support Skill|Skill|Basic|Passive|Ult|Burst)\b/g,key=>tr[key]))
+ }
+ if(full&&row.приоритет)rows.push('Приоритет характеристик · '+row.приоритет)
+ return row.персонаж+' · '+(rows.length?'по гайду\n'+rows.join('\n'):'в гайде нет рекомендаций по этому вопросу.')
+}
 async function gameAnswer(q){
- if(!library||library.game>1&&library.game!==4)return
+ if(!library)return
  const text=q.toLowerCase().replaceAll('ё','е')
  const hits=identify(text)
  if(!library.game&&/сигн(?:а|у|ы|ой|атур)|амплификатор|оружи|подойд/.test(text)&&!/сигнал/.test(text)){
-  const reply=equipment(text,hits)
+  const reply=await equipment(text,hits)
   if(reply){
    const recipient=hits.find(x=>reply.includes('\n'+x.row.персонаж+' · '))
    if(recipient){$('#hero').selectedIndex=recipient.index+1;$('#hero').onchange()}
@@ -295,21 +341,16 @@ async function gameAnswer(q){
  if(library.game===4)return silverAnswer(text)
  const info=await liveAnswer(text)
  if(info)return info
- const row=selectedZZZ
+ const row=library.rows[$('#hero').selectedIndex-1]
  if(!row){
-  if(!library.game&&/стат|крита|восстан|гайд|сборк|прокач/.test(text))return 'Назови агента в вопросе. Дальше можно спрашивать про него без имени.'
+  if(/стат|крит|восстан|гайд|сборк|прокач|оружи|диск|отряд|команд|талант/.test(text))return 'Назови персонажа в вопросе. Дальше можно спрашивать про него без имени.'
   return
  }
- if(/прокач|навык|скилл/.test(text)&&Array.isArray(row.навыки)){
-  const tr={'Chain Attack':'Цепочка атак','Special Attack':'Особая атака','Basic Attack':'Базовая атака','Assist':'Помощь','Dodge':'Уклонение'}
-  return row.персонаж+' · приоритет навыков по гайду\n'+row.навыки.map((x,i)=>(i+1)+'. '+(tr[x]||x)).join('\n')
- }
- if(/команд|отряд|пачк/.test(text)){
-  const teams=library.build.agents[row.agent]?.teams||{}
-  const lines=Object.values(teams).flat().filter(x=>x?.ids?.every(id=>library.byId.has(id))).map(x=>x.ids.map(id=>library.byId.get(id).персонаж).join(' · '))
-  if(lines.length)return 'Примеры отрядов из гайда\n'+[...new Set(lines)].slice(0,4).join('\n')
- }
- const keys=/восстан|реген|energy regen/.test(text)?['er']:/знани.*аномал/.test(text)?['ap']:/контрол.*аномал/.test(text)?['am']:/шанс|вероятност/.test(text)?['cr']:/крит.*урон|крит.*дамаг/.test(text)?['cd']:/крит/.test(text)?['cr','cd']:/пробив/.test(text)?['penp']:/атак/.test(text)?['atk']:/импульс/.test(text)?['im']:/защит/.test(text)?['def']:/здоров|хп/.test(text)?['hp']:null
+ const reply=guideAnswer(row,text)
+ if(reply)return reply
+ if(library.game>1)return
+ if(library.game===1&&asksStats(q)&&!/крит|шанс|атак|защит|здоров|цикл/.test(text))return compareStats(row)
+ const keys=/цикл/.test(text)?['cyc']:/восстан|реген|energy regen/.test(text)?['er']:/знани.*аномал/.test(text)?['ap']:/контрол.*аномал/.test(text)?['am']:/шанс|вероятност/.test(text)?['cr']:/крит.*урон|крит.*дамаг/.test(text)?['cd']:/крит/.test(text)?['cr','cd']:/пробив/.test(text)?['penp']:/атак/.test(text)?['atk']:/импульс/.test(text)?['im']:/защит/.test(text)?['def']:/здоров|хп/.test(text)?['hp']:null
  if(keys&&(/восстан|реген|по гайду|сколько|какой|какая|покажи|надо|нужно|крит/.test(text)||text.length<22)){
   const lines=targets(row,keys)
   if(/не хватает|еще нужно|добрат/.test(text)&&currentStats(row))return compareStats(row)
@@ -317,12 +358,13 @@ async function gameAnswer(q){
  }
 }
 
-const labels={atk:'Атака',hp:'HP',def:'Защита',im:'Импульс',cr:'Шанс крита',cd:'Крит. урон',ap:'Знание аномалии',am:'Контроль аномалии',er:'Восст. энергии',penp:'Процент пробивания',pen:'Пробивание',dmg:'Бонус стихии'}
+const labels={atk:'Атака',hp:'HP',def:'Защита',im:'Импульс',cr:'Шанс крита',cd:'Крит. урон',ap:'Знание аномалии',am:'Контроль аномалии',er:'Восст. энергии',penp:'Процент пробивания',pen:'Пробивание',dmg:'Бонус урона',cyc:'Интенсивность цикла',elem:'Урон стихии',brk:'Разрушение'}
 function currentStats(row){
  // Same recovery rule as ZZZ. Never mix a missing agent into a non-empty profile.
  const read=key=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
- const current=read('alexey_zzz_v1')
- const p=(Object.keys(current).length?current:read('alexey_zzz_v1_bak'))[row.agent]
+ if(!library||library.game>1)return null
+ const current=library.game===0?read('alexey_zzz_v1'):null
+ const p=library.game===1?{have:true,cur:read('nte-my-'+row.agent)}:(Object.keys(current).length?current:read('alexey_zzz_v1_bak'))[row.agent]
  if(!p?.have||!p.cur)return null
  const currentValues={}
  for(const k of Object.keys(labels)){
@@ -354,7 +396,7 @@ function compareStats(row){
    continue
   }
   const lo=range[0],hi=Number.isFinite(range[1])?range[1]:lo
-  const v=cur[k],pct=['cr','cd','dmg'].includes(k)
+  const v=cur[k],pct=['cr','cd','dmg','penp','elem'].includes(k)
   if(!Number.isFinite(v)){missing.push(name);continue}
   const unit=pct?'%':'',delta=pct?' п. п.':''
   const text=name+' — '+fmt(v)+unit+' / '+fmt(lo)+(hi>lo?'–'+fmt(hi):'')+unit
@@ -422,6 +464,7 @@ async function loadGame(){
  library=null;states[1].log=[];selectedZZZ=null;refreshStats()
 
  const id=++loadId,game=$('#title').selectedIndex,hero=$('#hero')
+ hero.onchange=null
  guide='';hero.replaceChildren();$('#facts').textContent='Загрузка…';render()
  try{
  const paths=[['zzz-db.json','zzz-guide.json'],['nte/nte-db.json','nte/nte-guide.json'],['ef/data/ef-db.json'],['gen/db.json'],['sp/snapshot.json']][game]
@@ -430,16 +473,18 @@ async function loadGame(){
  const rows=game===4?silverRows(db,info):Object.values(db.agents||db.персонажи).map(x=>{
  const name=x.ru||x.имяРу||x.name||x.en
  const b=build?.agents[game===0?x.id:x.slug]||x.builds?.[0]||x
- const row={agent:game===0?x.id:null,персонаж:name,цели:b.goals||{},оружие:names(b.engines||b.arcs||b.weapons||b.лучшееОружие),комплекты:names(b.set4||b.carts||b.artifacts||b.лучшиеНаборы),позиции:[b.disk4,b.disk5,b.disk6].filter(Boolean),
+ const row={agent:game===0?x.id:x.slug||x.id,персонаж:name,цели:b.goals||{},оружие:names(b.engines||b.arcs||b.weapons||b.лучшееОружие),комплекты:names(b.set4||b.carts||b.artifacts||b.лучшиеНаборы||b.sets?.map?.(a=>Array.isArray(a)?a.join(' + '):a)),позиции:[b.disk4,b.disk5,b.disk6].filter(Boolean),
+ ...(game===3?{навыки:b.talents,позиции:b.stats,стихия:x.element}:{}),
+ ...(game===2?{стихия:x.стихияРу,класс:x.классРу}:{}),
  ...(game<2?{стихия:x.element||x.el,роль:x.prof||x.role,фракция:b.faction,приоритет:b.substats||b.subs,навыки:b.skills,команды:b.teams?.slice?.(0,2),примечания:b.goalNotes}:{})}
  info.set(row,x);return row
  }).filter(x=>x.персонаж).sort((a,b)=>a.персонаж.localeCompare(b.персонаж,'ru'))
  library={game,rows,info,db,build,byId:new Map(rows.map(r=>[r.agent,r]))}
- $('#manual').open=game>1&&game!==4
- if(game<2||game===4)hero.add(new Option('Из вопроса'))
+ $('#manual').open=false
+ hero.add(new Option('Из вопроса'))
  for(let x of rows)hero.add(new Option(x.персонаж))
  hero.onchange=()=>{
- const active=rows[hero.selectedIndex-(game<2||game===4?1:0)]
+ const active=rows[hero.selectedIndex-1]
  selectedZZZ=game===0?active:null;refreshStats()
  if(!active){guide=$('#title').value+' · Персонаж не указан. Для персонального вопроса уточни имя.';$('#facts').textContent=guide;render();return}
  if(game===4){guide='Silver Palace · '+guideText(active);$('#facts').textContent=guide;render();return}
@@ -560,9 +605,10 @@ async function pdfText(buf){
   }else if(!head.includes('/Filter'))text=raw.slice(start,end)
   if(/\bBT\b|begincmap/.test(text))streams.push({text,id:head.match(/(\d+)\s+0\s+obj/)?.[1]})
  }
- const maps=new Map(),fonts=new Map(),names=new Map()
+ const maps=new Map(),fonts=new Map(),names=new Map(),objects=new Map(),pageFonts=new Map()
  for(const obj of raw.matchAll(/(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g)){
   const head=obj[2].split('stream')[0]
+  objects.set(obj[1],head)
   const ref=head.match(/\/ToUnicode\s+(\d+)\s+0\s+R/)
   if(ref)fonts.set(obj[1],ref[1])
   for(const entry of head.matchAll(/\/([A-Za-z0-9._+-]+)\s+(\d+)\s+0\s+R/g)){
@@ -570,17 +616,37 @@ async function pdfText(buf){
    names.get(entry[1]).add(entry[2])
   }
  }
- const utf16=s=>String.fromCharCode(...(s.match(/.{4}/g)||[]).map(h=>parseInt(h,16)))
+ // Разные страницы могут переиспользовать имя /F1 для разных шрифтов.
+ const resolve=(head,key)=>{
+  const id=head.match(new RegExp('/'+key+'\\s+(\\d+)\\s+0\\s+R'))?.[1]
+  return id?objects.get(id)||'':head
+ }
+ for(const body of objects.values()){
+  if(!/\/Type\s*\/Page\b/.test(body))continue
+  const refs=body.match(/\/Contents\s*(\[[^\]]*\]|\d+\s+0\s+R)/)?.[1]
+  if(!refs)continue
+  const local=new Map(),head=resolve(resolve(body,'Resources'),'Font')
+  for(const entry of head.matchAll(/\/([A-Za-z0-9._+-]+)\s+(\d+)\s+0\s+R/g)){
+   if(fonts.has(entry[2]))local.set(entry[1],entry[2])
+  }
+  for(const ref of refs.matchAll(/(\d+)\s+0\s+R/g)){
+   if(pageFonts.has(ref[1]))pageFonts.set(ref[1],null)
+   else pageFonts.set(ref[1],local)
+  }
+ }
+ const utf16=s=>s.replace(/.{4}/g,h=>String.fromCharCode(parseInt(h,16)))
  for(const {text:s,id} of streams.filter(s=>s.text.includes('begincmap'))){
   const map=new Map()
   maps.set(id,map)
   for(const block of s.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))for(const p of block[1].matchAll(/<([0-9a-f]{2,4})>\s*<([0-9a-f]{4,16})>/ig)){
    const key=p[1].toUpperCase(),v=utf16(p[2]);if(map.has(key)&&map.get(key)!==v)throw Error();map.set(key,v)
   }
-  for(const block of s.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))for(const p of block[1].matchAll(/<([0-9a-f]{2,4})>\s*<([0-9a-f]{2,4})>\s*<([0-9a-f]{4})>/ig)){
+  for(const block of s.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))for(const p of block[1].matchAll(/<([0-9a-f]{2,4})>\s*<([0-9a-f]{2,4})>\s*(?:<([0-9a-f]{4})>|\[([^\]]*)\])/ig)){
    const n=parseInt(p[2],16)-parseInt(p[1],16)
    if(n<0||n>4096||(budget-=n+1)<0)throw Error()
-   for(let i=0;i<=n;i++){const k=(parseInt(p[1],16)+i).toString(16).padStart(p[1].length,'0').toUpperCase(),v=String.fromCharCode(parseInt(p[3],16)+i)
+   const values=p[4]===undefined?null:[...p[4].matchAll(/<((?:[\da-f]{4}){1,4})>/ig)].map(x=>utf16(x[1]))
+   if(values&&values.length!==n+1)throw Error()
+   for(let i=0;i<=n;i++){const k=(parseInt(p[1],16)+i).toString(16).padStart(p[1].length,'0').toUpperCase(),v=values?values[i]:String.fromCharCode(parseInt(p[3],16)+i)
     if(map.has(k)&&map.get(k)!==v)throw Error();map.set(k,v)}
   }
  }
@@ -596,11 +662,13 @@ async function pdfText(buf){
   }return r
  }
  const lines=[]
- for(const {text:s} of streams)for(const obj of s.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)){
+ for(const {text:s,id} of streams)for(const obj of s.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)){
   const line=[]
+  map=fallback
   for(const tok of obj[1].matchAll(/\(((?:\\[\s\S]|[^\\()])*)\)|<([\da-fA-F]+)>|\bT[dD]\b|T\*|\/([A-Za-z0-9._+-]+)\s+[\d.-]+\s+Tf\b/g)){
    if(tok[3]){
-    const refs=[...(names.get(tok[3])||[])].filter(x=>fonts.has(x))
+    const local=pageFonts.get(id)?.get(tok[3])
+    const refs=local?[local]:[...(names.get(tok[3])||[])].filter(x=>fonts.has(x))
     map=refs.length===1?maps.get(fonts.get(refs[0]))||fallback:fallback
     continue
    }
@@ -616,7 +684,7 @@ async function pdfText(buf){
  return {text,pages}
 }
 function resetFile(){
- fileId++;doc=fragment=null;$('#source').value=$('#result').value='';$('#source').hidden=$('#select').hidden=true
+ fileId++;doc=fragment=null;states[2].log=[];$('#source').value=$('#result').value='';$('#source').hidden=$('#select').hidden=true
  $('#filename').textContent='Текст, код или PDF с текстовым слоем. До 4 МБ.'
 }
 $('#file').onchange=async e=>{
@@ -639,8 +707,9 @@ $('#file').onchange=async e=>{
 }
 $('#select').onclick=()=>{
  if(!doc)return
+ fragment=null;states[2].log=[];render()
  const s=$('#source'),start=s.selectionStart,end=s.selectionEnd,value=s.value.slice(start,end)
- if(/-----BEGIN [^\n]*PRIVATE KEY-----|\b(?:api[_-]?key|password|access_token|authorization|client_secret)\s*[:=]\s*\S+/i.test(value)){status('В тексте возможен секрет. Выбери фрагмент без учётных данных.');return}
+ if(/-----BEGIN [^\n]*PRIVATE KEY-----|\b(?:api[_-]?key|password|access_token|authorization|client_secret|cookie|refresh_token)["']?\s*[:=]\s*\S+|\bBearer\s+\S+|\b(?:github_pat_|ghp_)[\w-]{12,}/i.test(value)){status('В тексте возможен секрет. Выбери фрагмент без учётных данных.');return}
  if(!value.trim()||value.length>2800){status('Выдели от 1 до 2800 символов.');return}
  const originalIndex=i=>i+(s.value.slice(0,i).match(/\n/g)||[]).length
  const index=i=>{if(!doc.text.includes('\r\n'))return i
@@ -746,7 +815,7 @@ $('#pdf').onclick=()=>{
  status(positioned?'Позиции строк и размер страниц сохранены. Проверь шрифты.':'Новая копия сформирована с текстовым слоем и новой разбивкой страниц.')
 }
 $('#clear').onclick=()=>{
- if(mode===1&&library?.game<2){$('#hero').selectedIndex=0;$('#hero').onchange()}
+ if(mode===1&&library){$('#hero').selectedIndex=0;$('#hero').onchange()}
  states[mode]={log:[],draft:''};$('#ask').value='';status('')
  if(mode===2){resetFile();$('#file').value=''}
  render()
@@ -783,7 +852,7 @@ async function send(){
  if(prompt.length>4000){status('Сократи запрос на '+(prompt.length-4000)+' символов.');return}
  let messages=[{role:'user',content:prompt}],size=prompt.length
  if(mode!==2)for(let i=st.log.length-2;i>=0&&messages.length<13;i-=2){
-  const pair=st.log.slice(i,i+2);if(pair.some(x=>x.local))continue;size+=pair[0].content.length+pair[1].content.length
+  const pair=st.log.slice(i,i+2);if(pair.some(x=>x.local))continue;if(mode===1&&pair[0].guide!==guide)break;size+=pair[0].content.length+pair[1].content.length
   if(size>10000)break
   messages.unshift(...pair)
  }
@@ -795,7 +864,7 @@ async function send(){
  if(!r.ok||typeof v.content!=='string'||!v.content.trim()){status(r.status===429?'Лимит запросов. Повтори позже.':'Не удалось получить ответ. Запрос сохранён в поле.');return}
  $('#model').textContent=v.model||'Gemma 4'
  if(mode===2){fragment.done=true;$('#result').value=v.content;status('Проверь текст перед сохранением. Ответ модели может быть неполным.')}
- else{st.log.push({role:'user',content:q},{role:'assistant',content:v.content});status('')}
+ else{st.log.push({role:'user',content:q,guide:mode===1?guide:null},{role:'assistant',content:v.content});status('')}
  st.draft='';ask.value=''
  }catch{status(control.signal.aborted?'Сервер не ответил за 25 секунд. Запрос сохранён.':'Нет ответа сервера. Текст остался в поле.')}
  finally{clearTimeout(timer);lock(false);render();if(!$('#box').hidden)ask.focus({preventScroll:true})}
