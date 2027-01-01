@@ -387,7 +387,7 @@ function bannersArt(){
  }
 }
 function setup(){
- by('axSetup').innerHTML='<label><input id="axArt" type="checkbox" '+(prefs.art?'checked':'')+'> Обложки текущих баннеров</label>'+['hideAgenda','hideFeed'].map((k,i)=>'<label><input type="checkbox" data-show="'+k+'" '+(prefs[k]?'':'checked')+'> '+['События всех игр','Telegram'][i]+'</label>').join('')+'<hr>'+order.map((k,i)=>'<div class="rowx"><strong><label><input type="checkbox" data-show="'+k+'" '+(prefs[k]?'':'checked')+'> '+labels[k]+'</label></strong>'+(i?'<button data-up="'+i+'">Выше</button>':'')+'</div>').join('');
+ by('axSetup').innerHTML='<button type="button" data-ax-history>История версий</button><hr><label><input id="axArt" type="checkbox" '+(prefs.art?'checked':'')+'> Обложки текущих баннеров</label>'+['hideAgenda','hideFeed'].map((k,i)=>'<label><input type="checkbox" data-show="'+k+'" '+(prefs[k]?'':'checked')+'> '+['События всех игр','Telegram'][i]+'</label>').join('')+'<hr>'+order.map((k,i)=>'<div class="rowx"><strong><label><input type="checkbox" data-show="'+k+'" '+(prefs[k]?'':'checked')+'> '+labels[k]+'</label></strong>'+(i?'<button data-up="'+i+'">Выше</button>':'')+'</div>').join('');
  prefs.order=order;save('ax-home',prefs);paint()
 }
 by('axSetup').onclick=v=>{let i=+v.target.dataset.up;if(i){order.splice(i-1,0,order.splice(i,1)[0]);setup()}};

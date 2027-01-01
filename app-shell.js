@@ -37,72 +37,67 @@ function скачано() {
   try { return JSON.parse(localStorage.getItem(LS_OFF)) || {}; } catch (e) { return {}; }
 }
 
-// Отметка в localStorage — это память о нажатии, а не факт. Кэш мог быть
-// очищен браузером, а приложение открыться в другом профиле, и человек видел
-// бы «скачано» там, где скачанного нет. Поэтому проверяем по-настоящему:
-// берём из группы до 12 файлов вразброс и спрашиваем кэш, лежат ли они.
-// Хватает трёх из четырёх: пара файлов из списка может отсутствовать на
-// сервере (404 при скачивании), и раньше один такой файл на месте «первого»
-// или «последнего» снимал отметку со всей группы — скачанное «пропадало».
-async function правдаСкачано(группа) {
-  const файлы = (СПИСОК && СПИСОК.groups[группа]) || [];
-  if (!файлы.length) return false;
-  const cache = await caches.open(IMG_CACHE);
-  const n = Math.min(12, файлы.length);
-  let есть = 0;
-  for (let i = 0; i < n; i++) {
-    const п = файлы[Math.floor(i * (файлы.length - 1) / Math.max(1, n - 1))];
-    if (await cache.match(п)) есть++;
-  }
-  return есть / n >= 0.75;
+// У старых отметок нет хеша. Предлагаем проверить группу повторно.
+// Совпадающие файлы при такой проверке останутся локальными.
+async function офлайнХеш(данные) {
+  const digest = await crypto.subtle.digest('SHA-256', данные);
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
-
-// Сверяем отметки с кэшем и чистим те, что не подтвердились.
+async function подписьГруппы(g) {
+  const список = СПИСОК.groups[g].map(path => [path, СПИСОК.revisions[path]]);
+  return офлайнХеш(new TextEncoder().encode(JSON.stringify(список)));
+}
 async function сверить() {
-  const было = скачано();
-  let менялось = false;
-  for (const г of Object.keys(было)) {
-    if (!(await правдаСкачано(г))) { delete было[г]; менялось = true; }
+  const было = скачано(), есть = {};
+  if (!Object.keys(было).length) return есть;
+  const cache = await caches.open(IMG_CACHE);
+  const keys = new Set((await cache.keys()).map(k => k.url));
+  for (const g of Object.keys(ИМЕНА)) {
+    const paths = СПИСОК.groups[g];
+    if (было[g] && paths?.length && было[g] === await подписьГруппы(g) &&
+        paths.every(path => keys.has(new URL(path,location.href).href))) есть[g] = было[g];
   }
-  if (менялось) {
-    try { localStorage.setItem(LS_OFF, JSON.stringify(было)); } catch (e) {}
-  }
-  return было;
+  return есть;
 }
-function отметить(g) {
+async function отметить(группы) {
   const o = скачано();
-  o[g] = Date.now();
-  try { localStorage.setItem(LS_OFF, JSON.stringify(o)); } catch (e) {}
+  for (const g of группы) o[g] = await подписьГруппы(g);
+  try { localStorage.setItem(LS_OFF, JSON.stringify(o)); } catch {}
 }
-
-// Размер группы считаем не по файлам на диске, а по ответам сети: точных
-// размеров у нас нет, поэтому берём приблизительные из самого списка.
 async function загрузитьСписок() {
+  $('go').disabled = true;
+  let было;
   try {
-    const r = await fetch('offline-list.json', { cache: 'no-store' });
-    СПИСОК = await r.json();
-  } catch (e) {
-    // Внутри собранного приложения списка нет и не нужно: все файлы лежат
-    // рядом с запускающим файлом, качать нечего.
-    $('size').textContent = 'файлы уже внутри приложения — докачивать нечего';
+    const r = await fetch('offline-list.json', { cache:'no-store', redirect:'error',
+      headers:{'X-AlexTask-Offline':'verify'}, signal:AbortSignal.timeout(20000) });
+    if (!r.ok) throw Error();
+    const список = await r.json();
+    const { groups, revisions } = список;
+    const known = Object.keys(ИМЕНА).filter(g => groups?.[g]?.length);
+    if (!known.length || !known.every(g => Array.isArray(groups[g]) && groups[g].every(path =>
+      typeof path === 'string' && /^[\w.-]+(?:\/[\w.-]+)*$/.test(path) &&
+      !path.split('/').some(s => s === '.' || s === '..') && !/^(?:api|releases)\//i.test(path) &&
+      /^[A-Za-z0-9+/]{43}=$/.test(revisions?.[path])))) throw Error();
+    СПИСОК = список;
+    было = await сверить();
+  } catch {
+    СПИСОК = null;
+    $('size').textContent = 'Не удалось проверить обновления. Сохранённые файлы доступны без сети.';
     $('groups').innerHTML = '';
-    $('go').disabled = true;
     $('stop').disabled = true;
-    $('say').textContent = 'Это окно — собранное приложение: страницы, данные и ' +
-      'картинки лежат внутри него. Интернет нужен только там же, где и в браузере: ' +
-      'коды, события, облако, профиль Enka.';
     return;
   }
-  const было = await сверить();
+  $('go').disabled = false;
+  const прежде = скачано();
   $('groups').innerHTML = Object.keys(ИМЕНА).filter(g => (СПИСОК.groups[g] || []).length)
     .map(g => {
       const n = СПИСОК.groups[g].length;
       const есть = было[g];
       return '<label class="g"><input type="checkbox" data-g="' + g + '"' +
-        (ПОУМОЛЧАНИЮ.indexOf(g) >= 0 && !есть ? ' checked' : '') + '>' +
+        ((прежде[g] || ПОУМОЛЧАНИЮ.includes(g)) && !есть ? ' checked' : '') + '>' +
         '<div><b>' + ИМЕНА[g][0] + '</b><div style="color:var(--tx2);font-size:11px">' +
         ИМЕНА[g][1] + '</div></div>' +
-        '<em>' + n + (есть ? ' ✓' : '') + '</em></label>';
+        '<em>' + n + (есть ? ' ✓' : прежде[g] ? ' · обновить' : '') + '</em></label>';
     }).join('');
   const всего = Object.values(СПИСОК.groups).reduce((n, l) => n + l.length, 0);
   $('size').innerHTML = 'файлов на сайте: <b>' + всего + '</b> · ' +
@@ -113,54 +108,79 @@ async function загрузитьСписок() {
 // одному это слишком долго. Восемь за раз — золотая середина.
 async function качать(файлы, шаг) {
   const cache = await caches.open(IMG_CACHE);
-  let сделано = 0, ошибок = 0;
+  const оболочки = (await caches.keys()).filter(name => /^moi-dela-v\d+$/.test(name));
+  const shell = оболочки.length ? await caches.open(оболочки.at(-1)) : null;
+  const вОболочке = new Set(shell ? (await shell.keys()).map(req => req.url) : []);
+  let сделано = 0, ошибок = 0, загружено = 0;
   const пачка = 8;
   for (let i = 0; i < файлы.length; i += пачка) {
     if (стоп) break;
     await Promise.all(файлы.slice(i, i + пачка).map(async путь => {
       try {
         const уже = await cache.match(путь);
-        if (уже) { сделано++; return; }
-        const r = await fetch(путь, { cache: 'no-cache' });
-        if (r && r.ok) await cache.put(путь, r.clone());
-        else ошибок++;
+        const хеш = СПИСОК.revisions[путь];
+        if (уже && уже.status === 200 && await офлайнХеш(await уже.arrayBuffer()) === хеш) {
+          сделано++; return;
+        }
+        if (вОболочке.has(new URL(путь,location.href).href)) {
+          const копия = await shell.match(путь);
+          if (копия?.status === 200 && await офлайнХеш(await копия.clone().arrayBuffer()) === хеш) {
+            await cache.put(путь, копия);
+            сделано++; return;
+          }
+        }
+        // Запрос проходит мимо cache-first веток SW. Старый файл заменяем
+        // только после проверки полного ответа, включая повтор после обрыва.
+        const r = await fetch(путь, { cache:'no-cache', redirect:'error',
+          headers:{'X-AlexTask-Offline':'verify'}, signal:AbortSignal.timeout(30000) });
+        if (r.status !== 200 || await офлайнХеш(await r.clone().arrayBuffer()) !== хеш) throw Error();
+        await cache.put(путь, r);
+        загружено++;
       } catch (e) { ошибок++; }
       сделано++;
     }));
     шаг(сделано, ошибок);
   }
-  return { сделано, ошибок };
+  return { сделано, ошибок, загружено };
 }
 
 async function поехали() {
-  if (идёт) return;
+  if (идёт || !СПИСОК) return;
   const группы = [...document.querySelectorAll('[data-g]')].filter(x => x.checked).map(x => x.dataset.g);
   if (!группы.length) { $('say').textContent = 'отметь, что скачивать'; return; }
   идёт = true; стоп = false;
   // Без «постоянного» хранилища браузер вправе выкинуть кэш при нехватке места.
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
   $('go').disabled = true; $('stop').disabled = false;
-  const файлы = [];
-  группы.forEach(g => (СПИСОК.groups[g] || []).forEach(p => файлы.push(p)));
+  const файлы = [...new Set(группы.flatMap(g => СПИСОК.groups[g]))];
   let последнее = 0;
   const t0 = Date.now();
-  const { сделано, ошибок } = await качать(файлы, (n, err) => {
-    $('pb').style.width = Math.round(n * 100 / файлы.length) + '%';
-    if (Date.now() - последнее < 250) return;
-    последнее = Date.now();
-    $('say').textContent = 'скачано ' + n + ' из ' + файлы.length +
-      (err ? ' · не нашлось: ' + err : '');
-  });
-  if (!стоп && !ошибок) группы.forEach(отметить);
-  идёт = false;
-  $('go').disabled = false; $('stop').disabled = true;
+  let итог;
+  try {
+    итог = await качать(файлы, (n, err) => {
+      $('pb').style.width = Math.round(n * 100 / файлы.length) + '%';
+      if (Date.now() - последнее < 250) return;
+      последнее = Date.now();
+      $('say').textContent = 'Проверено ' + n + ' из ' + файлы.length +
+        (err ? ' · не нашлось: ' + err : '');
+    });
+    if (!стоп && !итог.ошибок) await отметить(группы);
+  } catch {
+    $('say').textContent = 'Не удалось сохранить офлайн-копию. Проверь свободное место и повтори загрузку.';
+    return;
+  } finally {
+    идёт = false;
+    $('go').disabled = false; $('stop').disabled = true;
+  }
+  const { сделано, ошибок, загружено } = итог;
   $('pb').style.width = стоп ? '0' : '100%';
   const сек = Math.round((Date.now() - t0) / 1000);
   $('say').textContent = стоп
-    ? 'остановлено, скачано ' + сделано + ' из ' + файлы.length
-    : 'готово: ' + сделано + ' файлов за ' + сек + ' c' +
-      (ошибок ? ' · не нашлось: ' + ошибок : '') + '. Теперь это открывается без сети.';
-  загрузитьСписок();
+    ? 'Остановлено. Проверено ' + сделано + ' из ' + файлы.length
+    : 'Проверено ' + сделано + ' за ' + сек + ' с · загружено ' + загружено +
+      (ошибок ? ' · не обновлено ' + ошибок + '. Повтори загрузку.' : '. Офлайн-копия готова.');
+  состояние();
+  await загрузитьСписок();
 }
 
 async function очистить() {
@@ -209,7 +229,9 @@ if(bundledAndroid){
  if('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('message',e=>{
    const m=e.data;if(m?.type!=='ax-cache-state')return;
-   const label=m.error?'Офлайн-копия · повторим позже':m.done===m.total?'Офлайн-копия готова · '+m.total+' файлов':'Офлайн-копия · '+m.done+' / '+m.total;
+   const label=m.error?'Офлайн-копия · повторим позже':m.done===m.total?
+    'Офлайн-копия готова · '+m.total+' файлов'+(m.downloaded?' · загружено '+m.downloaded:''):
+    'Офлайн-копия · '+m.done+' / '+m.total;
    displaySync(label);try{localStorage.setItem('ax-offline-status',label)}catch{}
   });
   const kick=()=>{
@@ -227,7 +249,7 @@ if(bundledAndroid){
 }else{
 состояние();
 загрузитьСписок();
-window.addEventListener('online', состояние);
+window.addEventListener('online', () => { состояние(); if (!идёт) загрузитьСписок(); });
 window.addEventListener('offline', состояние);
 $('go').onclick = поехали;
 $('stop').onclick = () => { стоп = true; };

@@ -47,6 +47,30 @@
   a{color:inherit}
   .wrap{max-width:1320px;margin:0 auto;position:relative}
 
+  #axRelease,#axChanges{color:var(--tx);border:1px solid color-mix(in srgb,var(--acc) 24%,var(--line));border-radius:20px;box-shadow:inset 0 1px #ffffff0d,0 12px 40px #0002;overflow-wrap:anywhere}
+  #axRelease:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 22px;padding:16px 20px;background:linear-gradient(110deg,color-mix(in srgb,var(--acc) 12%,transparent),#ffffff04);backdrop-filter:blur(16px)}
+  #axRelease>div:first-child{flex:1 1 270px;min-width:0}
+  #axRelease strong{font:700 17px/1.35 var(--body)}
+  #axRelease [role=status]{color:var(--tx2);font-size:14px;margin-top:4px}
+  #axRelease progress{width:100%;height:7px;accent-color:var(--acc)}
+  .axActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .axActions button{font:600 14px var(--body);cursor:pointer;padding:10px 16px;min-height:44px;background:#ffffff0b;border:1px solid #ffffff1a;border-radius:14px;color:inherit}
+  #axRelease button:first-child,#axChanges button:first-child:not(:only-child){color:#0a1714;background:var(--acc)}
+  .axActions button:disabled{opacity:.55;cursor:progress}
+  .axActions button:hover{filter:brightness(1.12)}
+  #axChanges{background:color-mix(in srgb,var(--pan) 94%,transparent);backdrop-filter:blur(24px);width:min(510px,94vw);max-height:86dvh;padding:0}
+  #axChanges[open]{display:flex;flex-direction:column}
+  #axChanges::backdrop{background:#01061099;backdrop-filter:blur(5px)}
+  #axChanges h2{font:700 22px var(--body);margin:0;padding:20px 22px;border-bottom:1px solid var(--line2)}
+  .axVersions{overflow:auto;overscroll-behavior:contain;padding:0 22px}
+  .axVersions section{padding:18px 0}
+  .axVersions section+section{border-top:1px solid var(--line2)}
+  .axVersions small{font-weight:700;color:var(--acc)}
+  .axVersions h3{margin:6px 0;font:700 17px var(--body)}
+  .axVersions ul{padding-left:18px;margin:6px 0 0;font-size:15px;line-height:1.55}
+  .axVersions li::marker{color:var(--acc)}
+  #axChanges .axActions{justify-content:flex-end;padding:14px 20px;border-top:1px solid var(--line2)}
+  @media(max-width:520px){#axRelease:not([hidden]){padding:14px}#axRelease .axActions{width:100%}#axRelease button{flex:1;padding:8px 6px}}
   /* ── шапка ─────────────────────────────────────────────────────────────── */
   .hd{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;margin-bottom:26px;
     padding-bottom:18px;border-bottom:1px solid var(--line);position:relative}
@@ -313,10 +337,12 @@
     </div>
   </details>
 </div>
-<script src="app-shell.js?v=12" defer></script>
-<script src="app-news.js?v=15" defer></script>
+<script src="app-shell.js?v=13" defer></script>
+
+<script src="app-news.js?v=16" defer></script>
+
 <script src="home.js?v=17" defer></script>
-<script src="focus.js?v=18" defer></script>
+<script src="focus.js?v=19" defer></script>
 <!-- menu.js здесь ничего не рисует, только запоминает «вошли через оболочку» -
      по этой метке разделы показывают кнопку «← Разделы». -->
 <script src="menu.js?v=7" defer></script>

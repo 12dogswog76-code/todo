@@ -431,3 +431,126 @@
     if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - (кеш.t || 0) > СВЕЖЕСТЬ) забрать(false);
   });
 })();
+
+// Журнал оболочки. Новые записи добавляются сверху, версии отдельно для каждой платформы.
+;(()=>{
+ const root=document.querySelector('#root'),header=root?.querySelector('.hd')
+ if(!header||document.getElementById('axRelease'))return
+ const releases=[
+  ['site','136','Обновления и история версий',['На главной видно, сколько места займёт загрузка. Можно посмотреть изменения и обновиться позже.','В настройках «Сегодня» появилась история версий.']],
+  ['site','135','Помощник для пяти игр',['Выбери персонажа или назови его в вопросе. Помощник подскажет экипировку и отряды из гайда.','В NTE можно сравнить свои характеристики с рекомендациями.']],
+  ['site','134','Silver Palace',['Для трёх событий добавлены иллюстрации и награды.']],
+  ['windows','2.7.2','Обновления на главной',['Перед установкой видно размер обновления и список изменений. Во время загрузки отображается прогресс.']],
+  ['windows','2.7.1','Silver Palace без интернета',['Все пять игр доступны сразу после установки. В Silver Palace можно открыть персонажей и сборки даже без сети.']],
+  ['windows','2.7.0','Первый запуск без сети',['Страницы четырёх игр и изображения входят в установщик.']],
+  ['windows','2.6.10','Загрузка по частям',['Приложение может получать крупные обновления прямо из окна AlexTask.']],
+  ['android','1.2.0','Пять игр без сети',['В приложение встроены справочники и изображения пяти игр, включая Silver Palace. Онлайн-карты и новые данные требуют интернета.']]
+ ]
+ const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el}
+ const button=(label,action)=>{const el=node('button',label);el.type='button';el.onclick=action;return el}
+ const read=k=>{try{return localStorage.getItem('ax-release-'+k)}catch{return null}}
+ const save=(k,v)=>{try{localStorage.setItem('ax-release-'+k,v)}catch{}}
+ function cmp(a,b){
+  const aa=a.split('.'),bb=b.split('.')
+  for(let i=0;i<Math.max(aa.length,bb.length);i++){const d=Number(aa[i]||0)-Number(bb[i]||0);if(d)return d}
+  return 0
+ }
+ const valid=v=>typeof v==='string'&&/^\d{1,5}(\.\d{1,5}){2,3}$/.test(v)
+ const site=releases.find(r=>r[0]==='site')[1]
+ const names={site:'Сайт',windows:'Windows',android:'Android'}
+ const notice=node('section');notice.id='axRelease';notice.hidden=true
+ const heading=node('strong'),info=node('div'),detail=node('div'),bar=node('progress'),actions=node('div',null,'axActions')
+ info.append(heading,detail,bar);bar.max=100;bar.hidden=true;bar.setAttribute('aria-label','Загрузка обновления')
+ detail.setAttribute('role','status')
+ notice.append(info,actions);header.after(notice)
+ const dialog=node('dialog');dialog.id='axChanges';dialog.setAttribute('aria-labelledby','axChangeTitle')
+ const title=node('h2');title.id='axChangeTitle'
+ const list=node('div',null,'axVersions'),foot=node('div',null,'axActions')
+ dialog.append(title,list,foot);document.body.append(dialog)
+ let platform,current,offer,busy=false,seenSite=read('site')
+ const history=()=>show('История версий',releases.filter(([p,v])=>p==='site'||(p===platform&&cmp(v,current)<=0)))
+ document.addEventListener('click',e=>{if(e.target.closest?.('[data-ax-history]'))history()})
+ function show(label,rows,canInstall=false){
+  title.textContent=label;list.replaceChildren();foot.replaceChildren()
+  for(const [p,v,caption,notes] of rows){
+   const section=node('section')
+   section.append(node('small',names[p]+' · '+v),node('h3',caption))
+   const ul=node('ul')
+   for(const note of notes)ul.append(node('li',note))
+   section.append(ul);list.append(section)
+  }
+  if(canInstall&&!busy)foot.append(button('Обновить',()=>{dialog.close();install()}))
+  foot.append(button('Закрыть',()=>dialog.close()))
+  if(!dialog.open)dialog.showModal()
+  list.scrollTop=0
+ }
+ const between=(p,a,b)=>releases.filter(([k,v])=>k===p&&cmp(v,a)>0&&cmp(v,b)<=0)
+ function notes(p,a,b,extra){
+  const rows=between(p,a,b)
+  if(!rows.some(r=>cmp(r[1],b)===0))rows.unshift([p,b,'Обновление AlexTask',[extra||'Описание этой версии пока недоступно.']])
+  return rows
+ }
+ function paint(){
+  notice.hidden=false;actions.replaceChildren();bar.hidden=true
+  if(!offer){
+   if(seenSite===site){notice.hidden=true;return}
+   heading.textContent='Что нового в AlexTask';detail.textContent=releases[0][2]
+   actions.append(button('Посмотреть',()=>{show('Изменения на сайте',between('site',seenSite||'0',site));save('site',site);seenSite=site;paint()}))
+   return
+  }
+  const {version,size,notes:extra}=offer
+  heading.textContent='Доступно обновление AlexTask '+version
+  detail.textContent=names[platform]+' · '+(size/1048576).toLocaleString('ru-RU',{maximumFractionDigits:1})+' МБ'
+  actions.append(button('Обновить',install),button('Что нового?',()=>show('Что нового?',notes(platform,current,version,extra),true)))
+ }
+ function progress(n,text){
+  bar.hidden=false
+  if(Number.isFinite(n))bar.value=Math.min(100,Math.max(0,n));else bar.removeAttribute('value')
+  detail.textContent=text||'Загружено '+Math.round(bar.value)+'%'
+ }
+ function finish(text){busy=false;paint();if(text)detail.textContent=text}
+ async function install(){
+  if(!offer||busy)return
+  busy=true;actions.firstChild.disabled=true;progress(0,'Подготовка загрузки…')
+  save(platform+'-pending',JSON.stringify({from:current,to:offer.version,notes:offer.notes}))
+  try{
+   if(platform==='windows'){window.chrome.webview.postMessage('ax-update-install:'+offer.version);return}
+   await offer.install(progress);finish('Открой APK в загрузках и подтверди установку.')
+  }catch{finish('Не удалось скачать обновление. Проверь подключение и повтори попытку.')}
+ }
+ window.axClientVersion=(p,v)=>{
+  if(!['windows','android'].includes(p)||!valid(v))return
+  const last=read(p)
+  platform=p;current=v
+  if(valid(last)&&cmp(v,last)>0){
+   let pending
+   try{pending=JSON.parse(read(p+'-pending'))}catch{}
+   show('Установлена версия '+v,notes(p,last,v,pending?.to===v?pending.notes:null))
+  }
+  save(p,v)
+ }
+ window.axClientUpdate=d=>{
+  if(!d||!valid(d.version)||!valid(d.current)||cmp(d.version,d.current)<=0||!Number.isSafeInteger(d.size)||d.size<=0||!['android','windows'].includes(d.platform))return
+  window.axClientVersion(d.platform,d.current);offer=d;paint()
+ }
+ paint()
+ const bridge=window.chrome?.webview
+ if(bridge){
+  bridge.addEventListener('message',e=>{
+   const d=e.data
+   if(d?.type!=='ax-update'||d.platform!=='windows'||!valid(d.current))return
+   window.axClientVersion('windows',d.current)
+   if(d.state==='available'){busy=false;window.axClientUpdate(d)}
+   if(d.state==='current'){offer=null;busy=false;paint()}
+   if(d.state==='error'&&offer)finish('Обновление прервано. Можно повторить попытку.')
+   if(['downloading','installing'].includes(d.state)){
+    if(!offer)window.axClientUpdate(d)
+    if(!offer)return
+    busy=true;actions.firstChild.disabled=true;progress(d.progress,d.state==='installing'?'Запуск установщика…':'Загрузка · '+d.progress+'%')
+   }
+  })
+  const check=()=>{if(!busy)bridge.postMessage('ax-update?')}
+  check();window.addEventListener('pageshow',e=>{if(e.persisted)check()})
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()})
+ }
+})()

@@ -19,7 +19,7 @@
 // v14: появился обработчик push. Без него уведомления не показывались вовсе:
 // воркер их исправно отправлял, браузер исправно получал, а показать было
 // некому — сюда доезжало событие, которое никто не слушал.
-const CACHE = 'moi-dela-v135';
+const CACHE = 'moi-dela-v136';
 // Картинки — в отдельном кэше без номера версии. Раньше они лежали вместе со
 // страницами, и при каждом обновлении сайта старый кэш удалялся целиком: браузер
 // заново тянул около десяти мегабайт артов и значков. На хорошем канале это
@@ -64,11 +64,24 @@ const ASSETS = ['./sp/index.html','./sp/catalog.css','./sp/zzz-base.css','./sp/s
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE).then(async c=>{
-      const queue=ASSETS.slice();
+      // Не загружаем неизменившиеся ресурсы оболочки при смене CACHE.
+      // Список берём с сервера ровно один раз, до обработки очереди.
+      let revisions;
+      try {
+        const manifest=await offlineManifest();
+        revisions=manifest.revisions;
+        await c.put('./offline-list.json',manifest.response);
+      } catch {}
+      const queue=ASSETS.filter(path=>path!=='./offline-list.json');
       await Promise.all([1,2,3].map(async()=>{while(queue.length){
-        const path=queue.shift();
-        try{const res=await fetch(path,{priority:'low',signal:AbortSignal.timeout(9000)});
-          if(res.ok)await c.put(path,res)
+        const path=queue.shift(),hash=revisions?.[path.slice(2)];
+        try{
+          if(hash){
+            const old=await caches.match(path);
+            if(await sameOfflineContent(old,hash)){await c.put(path,old);continue}
+          }
+          const res=await fetch(path,{priority:'low',redirect:'error',signal:AbortSignal.timeout(9000)});
+          if(res.ok&&(!hash||await sameOfflineContent(res,hash)))await c.put(path,res)
         }catch{}
       }}))
     })
@@ -100,6 +113,9 @@ self.addEventListener('fetch', e => {
   // данные, кешировать их здесь нельзя — иначе после прокачки трекер будет
   // показывать вчерашнюю витрину. Свой кеш у воркера уже есть.
   if (url.pathname.indexOf('/api/') === 0 || url.pathname.startsWith('/releases/')) return;
+
+  // При ручной загрузке проверка SHA-256 в app-shell.js идёт до записи в кэш.
+  if(e.request.headers.get('X-AlexTask-Offline')==='verify')return;
 
   // В Windows OCR доступен из постоянного кэша.
   if (url.pathname.startsWith('/nte/ocr/')) {
@@ -317,13 +333,23 @@ async function fileDigest(res){
 async function offlineAsset(cache,path){
  return await cache.match(path)||await (await caches.open(IMG_CACHE)).match(path);
 }
-async function syncFiles(){
+async function sameOfflineContent(response,hash){
+ if(response?.status!==200)return false;
+ try{return await fileDigest(response.clone())===hash}catch{return false}
+}
+async function offlineManifest(){
  const manifest=await fetch('/offline-list.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
  if(!manifest.ok)throw Error('offline-list');
- const {groups,revisions}=await manifest.json();
+ const {groups,revisions}=await manifest.clone().json();
  const paths=[...new Set(Object.values(groups).flat())];
- if(!paths.length||!paths.every(p=>typeof p==='string'&&/^[\w.-]+(?:\/[\w.-]+)*$/.test(p)&&!p.split('/').some(s=>s==='.'||s==='..')&&!/^(api|releases)\//i.test(p)&&typeof revisions?.[p]==='string'))throw Error('offline-list format');
+ if(!paths.length||!paths.every(p=>typeof p==='string'&&/^[\w.-]+(?:\/[\w.-]+)*$/.test(p)&&!p.split('/').some(s=>s==='.'||s==='..')&&!/^(api|releases)\//i.test(p)&&/^[A-Za-z0-9+/]{43}=$/.test(revisions?.[p])))throw Error('offline-list format');
+ return {paths,revisions,response:manifest};
+}
+async function syncFiles(){
+ const {paths,revisions}=await offlineManifest();
  const cache=await caches.open(IMG_CACHE);
+ const shell=await caches.open(CACHE);
+ const shellKeys=new Set((await shell.keys()).map(k=>k.url));
  const previous=await (await cache.match(checkpoint))?.json().catch(()=>({}))||{};
  const keys=new Set((await cache.keys()).map(k=>k.url));
  const present=Object.create(null),queue=[];
@@ -332,18 +358,24 @@ async function syncFiles(){
   if(found&&previous[p]===revisions[p])present[p]=previous[p];
   else queue.push({p,found})
  }
- let done=paths.length-queue.length,fail=0;
+ let done=paths.length-queue.length,fail=0,downloaded=0;
  await syncReport({done,total:paths.length});
  const start=Date.now();
  for(let offset=0;offset<queue.length;offset+=3){
   if(!navigator.onLine||fail>=9||Date.now()-start>48000)break;
   await Promise.all(queue.slice(offset,offset+3).map(async({p,found})=>{
    try{
-    const old=found&&!previous[p]?await cache.match(p):null;
-    if(!old||await fileDigest(old)!==revisions[p]){
-     const res=await fetch('/'+p,{cache:'no-cache',redirect:'error',priority:'low',signal:AbortSignal.timeout(30000)});
-     if(res.status!==200||await fileDigest(res.clone())!==revisions[p])throw Error('content');
-     await cache.put(p,res)
+    const old=found?await cache.match(p):null;
+    if(!await sameOfflineContent(old,revisions[p])){
+     // При установке новая оболочка уже могла получить файл из сети.
+     const saved=shellKeys.has(new URL(p,self.location.href).href)?await shell.match(p):null;
+     if(await sameOfflineContent(saved,revisions[p]))await cache.put(p,saved);
+     else {
+      const res=await fetch('/'+p,{cache:'no-cache',redirect:'error',priority:'low',signal:AbortSignal.timeout(30000)});
+      if(!await sameOfflineContent(res,revisions[p]))throw Error('content');
+      await cache.put(p,res);
+      if(!res.headers.has('X-AlexTask-Pack'))downloaded++
+     }
     }
     present[p]=revisions[p];done++
    }catch{fail++}
@@ -355,7 +387,7 @@ async function syncFiles(){
  }
  if(queue.length)await cache.put(checkpoint,new Response(JSON.stringify(present)));
  if(done===paths.length)lastSync=Date.now();
- await syncReport({done,total:paths.length,error:fail>0})
+ await syncReport({done,total:paths.length,downloaded,error:fail>0})
 }
 self.addEventListener('message',event=>{
  if(event.data!=='ax-sync-offline'||!event.source?.url||new URL(event.source.url).origin!==location.origin)return;
